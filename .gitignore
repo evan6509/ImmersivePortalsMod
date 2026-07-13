@@ -32,6 +32,10 @@ deps/
 
 .DS_Store
 
+# agent notes
+
+*.note
+
 # eclipse
 
 *.launch
