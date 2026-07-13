@@ -67,44 +67,45 @@ public class AlternateDimensions {
         McHelper.newResourceLocation("immersive_portals:bright_void")
     );
     
-    public static final DimensionTemplate SKYLAND_TEMPLATE = new DimensionTemplate(
-        SURFACE_TYPE,
-        (server, dimensionTypeHolder) -> new LevelStem(
-            dimensionTypeHolder,
-            createSkylandGenerator(
-                server.registryAccess(), server.getWorldData().worldGenOptions().seed()
-            )
-        )
-    );
-    
-    public static final DimensionTemplate BRIGHT_SKYLAND_TEMPLATE = new DimensionTemplate(
-        SURFACE_TYPE_BRIGHT,
-        (server, dimensionTypeHolder) -> new LevelStem(
-            dimensionTypeHolder,
-            createSkylandGenerator(
-                server.registryAccess(), server.getWorldData().worldGenOptions().seed()
-            )
-        )
-    );
-    
-    public static final DimensionTemplate CHAOS_TEMPLATE = new DimensionTemplate(
-        SURFACE_TYPE,
-        (server, dimensionTypeHolder) -> new LevelStem(
-            dimensionTypeHolder,
-            createErrorTerrainGenerator(
-                server.getWorldData().worldGenOptions().seed(),
-                server.registryAccess()
-            )
-        )
-    );
-    
-    public static final DimensionTemplate BRIGHT_VOID_TEMPLATE = new DimensionTemplate(
-        SURFACE_TYPE_BRIGHT,
-        (server, dimensionTypeHolder) -> new LevelStem(
-            dimensionTypeHolder,
-            createVoidGenerator(server.registryAccess())
-        )
-    );
+    // TODO: re-implement without DimLib
+//    public static final DimensionTemplate SKYLAND_TEMPLATE = new DimensionTemplate(
+//        SURFACE_TYPE,
+//        (server, dimensionTypeHolder) -> new LevelStem(
+//            dimensionTypeHolder,
+//            createSkylandGenerator(
+//                server.registryAccess(), server.getWorldData().worldGenOptions().seed()
+//            )
+//        )
+//    );
+//    
+//    public static final DimensionTemplate BRIGHT_SKYLAND_TEMPLATE = new DimensionTemplate(
+//        SURFACE_TYPE_BRIGHT,
+//        (server, dimensionTypeHolder) -> new LevelStem(
+//            dimensionTypeHolder,
+//            createSkylandGenerator(
+//                server.registryAccess(), server.getWorldData().worldGenOptions().seed()
+//            )
+//        )
+//    );
+//    
+//    public static final DimensionTemplate CHAOS_TEMPLATE = new DimensionTemplate(
+//        SURFACE_TYPE,
+//        (server, dimensionTypeHolder) -> new LevelStem(
+//            dimensionTypeHolder,
+//            createErrorTerrainGenerator(
+//                server.getWorldData().worldGenOptions().seed(),
+//                server.registryAccess()
+//            )
+//        )
+//    );
+//    
+//    public static final DimensionTemplate BRIGHT_VOID_TEMPLATE = new DimensionTemplate(
+//        SURFACE_TYPE_BRIGHT,
+//        (server, dimensionTypeHolder) -> new LevelStem(
+//            dimensionTypeHolder,
+//            createVoidGenerator(server.registryAccess())
+//        )
+//    );
     
     
     public static void init() {
@@ -120,18 +121,19 @@ public class AlternateDimensions {
         
         ServerTickEvents.END_SERVER_TICK.register(AlternateDimensions::tick);
         
-        DimensionTemplate.registerDimensionTemplate(
-            "skyland", SKYLAND_TEMPLATE
-        );
-        DimensionTemplate.registerDimensionTemplate(
-            "bright_skyland", BRIGHT_SKYLAND_TEMPLATE
-        );
-        DimensionTemplate.registerDimensionTemplate(
-            "chaos", CHAOS_TEMPLATE
-        );
-        DimensionTemplate.registerDimensionTemplate(
-            "bright_void", BRIGHT_VOID_TEMPLATE
-        );
+        // TODO: re-implement without DimLib
+//        DimensionTemplate.registerDimensionTemplate(
+//            "skyland", SKYLAND_TEMPLATE
+//        );
+//        DimensionTemplate.registerDimensionTemplate(
+//            "bright_skyland", BRIGHT_SKYLAND_TEMPLATE
+//        );
+//        DimensionTemplate.registerDimensionTemplate(
+//            "chaos", CHAOS_TEMPLATE
+//        );
+//        DimensionTemplate.registerDimensionTemplate(
+//            "bright_void", BRIGHT_VOID_TEMPLATE
+//        );
     }
     
     private static void addAltDimsIfUsedInDimStack(
@@ -141,45 +143,46 @@ public class AlternateDimensions {
             return;
         }
         
-        if (dimStackInfo.hasDimension(BRIGHT_SKYLAND)) {
-            DimensionAPI.addDimensionIfNotExists(
-                server,
-                BRIGHT_SKYLAND.location(),
-                () -> BRIGHT_SKYLAND_TEMPLATE.createLevelStem(server)
-            );
-        }
-        
-        if (dimStackInfo.hasDimension(SKYLAND)) {
-            DimensionAPI.addDimensionIfNotExists(
-                server,
-                SKYLAND.location(),
-                () -> SKYLAND_TEMPLATE.createLevelStem(server)
-            );
-        }
-        
-        if (dimStackInfo.hasDimension(CHAOS)) {
-            DimensionAPI.addDimensionIfNotExists(
-                server,
-                CHAOS.location(),
-                () -> CHAOS_TEMPLATE.createLevelStem(server)
-            );
-        }
-        
-        if (dimStackInfo.hasDimension(VOID)) {
-            DimensionAPI.addDimensionIfNotExists(
-                server,
-                VOID.location(),
-                () -> DimensionTemplate.VOID_TEMPLATE.createLevelStem(server)
-            );
-        }
-        
-        if (dimStackInfo.hasDimension(BRIGHT_VOID)) {
-            DimensionAPI.addDimensionIfNotExists(
-                server,
-                BRIGHT_VOID.location(),
-                () -> BRIGHT_VOID_TEMPLATE.createLevelStem(server)
-            );
-        }
+        // TODO: re-implement without DimLib
+//        if (dimStackInfo.hasDimension(BRIGHT_SKYLAND)) {
+//            DimensionAPI.addDimensionIfNotExists(
+//                server,
+//                BRIGHT_SKYLAND.location(),
+//                () -> BRIGHT_SKYLAND_TEMPLATE.createLevelStem(server)
+//            );
+//        }
+//        
+//        if (dimStackInfo.hasDimension(SKYLAND)) {
+//            DimensionAPI.addDimensionIfNotExists(
+//                server,
+//                SKYLAND.location(),
+//                () -> SKYLAND_TEMPLATE.createLevelStem(server)
+//            );
+//        }
+//        
+//        if (dimStackInfo.hasDimension(CHAOS)) {
+//            DimensionAPI.addDimensionIfNotExists(
+//                server,
+//                CHAOS.location(),
+//                () -> CHAOS_TEMPLATE.createLevelStem(server)
+//            );
+//        }
+//        
+//        if (dimStackInfo.hasDimension(VOID)) {
+//            DimensionAPI.addDimensionIfNotExists(
+//                server,
+//                VOID.location(),
+//                () -> DimensionTemplate.VOID_TEMPLATE.createLevelStem(server)
+//            );
+//        }
+//        
+//        if (dimStackInfo.hasDimension(BRIGHT_VOID)) {
+//            DimensionAPI.addDimensionIfNotExists(
+//                server,
+//                BRIGHT_VOID.location(),
+//                () -> BRIGHT_VOID_TEMPLATE.createLevelStem(server)
+//            );
+//        }
         
     }
     

@@ -28,7 +28,8 @@ import org.apache.commons.lang3.Validate;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
-import qouteall.dimlib.api.DimensionAPI;
+// TODO: re-implement without DimLib
+// import qouteall.dimlib.api.DimensionAPI;
 import qouteall.imm_ptl.core.CHelper;
 import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.IPCGlobal;
@@ -78,13 +79,14 @@ public class GlobalPortalStorage extends SavedData {
             }
         });
         
-        DimensionAPI.SERVER_DIMENSION_DYNAMIC_UPDATE_EVENT.register((server, dims) -> {
-            for (ServerLevel world : server.getAllLevels()) {
-                GlobalPortalStorage gps = get(world);
-                gps.clearAbnormalPortals(server);
-                gps.syncToAllPlayers();
-            }
-        });
+        // TODO: re-implement without DimLib
+//        DimensionAPI.SERVER_DIMENSION_DYNAMIC_UPDATE_EVENT.register((server, dims) -> {
+//            for (ServerLevel world : server.getAllLevels()) {
+//                GlobalPortalStorage gps = get(world);
+//                gps.clearAbnormalPortals(server);
+//                gps.syncToAllPlayers();
+//            }
+//        });
         
         if (!O_O.isDedicatedServer()) {
             initClient();

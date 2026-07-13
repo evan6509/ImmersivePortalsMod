@@ -5,7 +5,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.Lifecycle;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.Util;
+// import net.minecraft.Util;  // removed in MC 26.2
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
@@ -80,15 +80,17 @@ public class CustomPortalGeneration {
         });
     
     private static final MappedRegistry<MapCodec<CustomPortalGeneration>> SCHEMA_REGISTRY =
-        Util.make(() -> {
-            MappedRegistry<MapCodec<CustomPortalGeneration>> registry = new MappedRegistry<>(
-                SCHEMA_KEY, Lifecycle.stable()
-            );
-            Registry.register(
-                registry, McHelper.newResourceLocation("imm_ptl:v1"), codecV1
-            );
-            return registry;
-        });
+        createSchemaRegistry();
+
+    private static MappedRegistry<MapCodec<CustomPortalGeneration>> createSchemaRegistry() {
+        MappedRegistry<MapCodec<CustomPortalGeneration>> registry = new MappedRegistry<>(
+            SCHEMA_KEY, Lifecycle.stable()
+        );
+        Registry.register(
+            registry, McHelper.newResourceLocation("imm_ptl:v1"), codecV1
+        );
+        return registry;
+    }
     
     public static final MapCodec<CustomPortalGeneration> MAP_CODEC =
         SCHEMA_REGISTRY.byNameCodec().dispatchMap(

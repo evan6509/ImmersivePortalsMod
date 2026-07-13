@@ -18,7 +18,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
-import qouteall.dimlib.api.DimensionAPI;
+// TODO: re-implement without DimLib
+// import qouteall.dimlib.api.DimensionAPI;
 import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.ducks.IEChunkMap;
 import qouteall.imm_ptl.core.mixin.common.chunk_sync.IEServerCommonPacketListenerImpl;
@@ -45,9 +46,10 @@ public class ImmPtlChunkTracking {
         ServerTickEvents.END_SERVER_TICK.register(ImmPtlChunkTracking::tick);
         IPGlobal.SERVER_CLEANUP_EVENT.register(ImmPtlChunkTracking::cleanup);
         
-        DimensionAPI.SERVER_PRE_REMOVE_DIMENSION_EVENT.register(
-            ImmPtlChunkTracking::onDimensionRemove
-        );
+        // TODO: re-implement without DimLib
+//        DimensionAPI.SERVER_PRE_REMOVE_DIMENSION_EVENT.register(
+//            ImmPtlChunkTracking::onDimensionRemove
+//        );
     }
     
     public static void onChunkProvidedDeferred(LevelChunk chunk) {

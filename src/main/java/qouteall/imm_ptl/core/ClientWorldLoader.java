@@ -26,7 +26,8 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import qouteall.dimlib.api.DimensionAPI;
+// TODO: re-implement without DimLib
+// import qouteall.dimlib.api.DimensionAPI;
 import qouteall.imm_ptl.core.ducks.IECamera;
 import qouteall.imm_ptl.core.ducks.IEClientPlayNetworkHandler;
 import qouteall.imm_ptl.core.ducks.IEClientWorld;
@@ -82,18 +83,19 @@ public class ClientWorldLoader {
     private static boolean isWorldSwitched = false;
     
     public static void init() {
-        DimensionAPI.CLIENT_DIMENSION_UPDATE_EVENT.register((serverDimensions) -> {
-            if (getIsInitialized()) {
-                List<ResourceKey<Level>> dimensionsToRemove =
-                    CLIENT_WORLD_MAP.keySet().stream()
-                        .filter(dim -> !serverDimensions.contains(dim)).toList();
-                
-                for (ResourceKey<Level> dim : dimensionsToRemove) {
-                    disposeDimensionDynamically(dim);
-                }
-                
-            }
-        });
+        // TODO: re-implement without DimLib
+//        DimensionAPI.CLIENT_DIMENSION_UPDATE_EVENT.register((serverDimensions) -> {
+//            if (getIsInitialized()) {
+//                List<ResourceKey<Level>> dimensionsToRemove =
+//                    CLIENT_WORLD_MAP.keySet().stream()
+//                        .filter(dim -> !serverDimensions.contains(dim)).toList();
+//
+//                for (ResourceKey<Level> dim : dimensionsToRemove) {
+//                    disposeDimensionDynamically(dim);
+//                }
+//
+//            }
+//        });
         
         IPCGlobal.CLIENT_EXIT_EVENT.register(() -> {
             dimIdToDimTypeId = null;

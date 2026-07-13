@@ -10,9 +10,12 @@ import qouteall.q_misc_util.Helper;
 import qouteall.q_misc_util.MiscHelper;
 import qouteall.q_misc_util.my_util.MyTaskList;
 
+import java.util.UUID;
 import java.util.function.Consumer;
 
 public class IPGlobal {
+    
+    public static final UUID NIL_UUID = new UUID(0L, 0L);
     
     public static ConfigHolder<IPConfig> configHolder;
     

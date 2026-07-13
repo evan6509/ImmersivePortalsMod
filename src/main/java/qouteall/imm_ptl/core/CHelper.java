@@ -3,7 +3,7 @@ package qouteall.imm_ptl.core;
 import com.mojang.logging.LogUtils;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.Util;
+// import net.minecraft.Util;  // removed in MC 26.2
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -103,9 +103,9 @@ public class CHelper {
             (result) -> {
                 if (result) {
                     try {
-                        Util.getPlatform().openUri(new URI(link));
+                        java.awt.Desktop.getDesktop().browse(new URI(link));
                     }
-                    catch (URISyntaxException e) {
+                    catch (Exception e) {
                         e.printStackTrace();
                     }
                 }

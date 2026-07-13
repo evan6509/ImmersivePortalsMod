@@ -18,7 +18,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
-import qouteall.dimlib.api.DimensionAPI;
+// TODO: re-implement without DimLib
+// import qouteall.dimlib.api.DimensionAPI;
 import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.platform_specific.IPConfig;
 import qouteall.imm_ptl.core.platform_specific.O_O;
@@ -45,12 +46,13 @@ public class DimStackManagement {
             return;
         }
         
-        DimensionAPI.SERVER_DIMENSIONS_LOAD_EVENT.register(server -> {
-            if (dimStackToApply != null) {
-                DimensionStackAPI.DIMENSION_STACK_PRE_UPDATE_EVENT.invoker()
-                    .run(server, dimStackToApply);
-            }
-        });
+        // TODO: re-implement without DimLib
+//        DimensionAPI.SERVER_DIMENSIONS_LOAD_EVENT.register(server -> {
+//            if (dimStackToApply != null) {
+//                DimensionStackAPI.DIMENSION_STACK_PRE_UPDATE_EVENT.invoker()
+//                    .run(server, dimStackToApply);
+//            }
+//        });
     }
     
     private static boolean isDimStackEnabled() {

@@ -1,10 +1,9 @@
 package qouteall.imm_ptl.core.portal;
 
-import com.mojang.datafixers.util.Pair;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.Tuple;
+import org.apache.commons.lang3.tuple.Pair;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.ClipContext;
@@ -343,7 +342,7 @@ public class PortalManipulation {
     public static Portal placePortal(double width, double height, Entity entity) {
         Vec3 playerLook = entity.getLookAngle();
         
-        Tuple<BlockHitResult, List<Portal>> rayTrace =
+        Pair<BlockHitResult, List<Portal>> rayTrace =
             IPMcHelper.rayTrace(
                 entity.level(),
                 new ClipContext(
@@ -356,7 +355,7 @@ public class PortalManipulation {
                 true
             );
         
-        BlockHitResult hitResult = rayTrace.getA();
+        BlockHitResult hitResult = rayTrace.getLeft();
         List<Portal> hitPortals = rayTrace.getB();
         
         if (IPMcHelper.hitResultIsMissedOrNull(hitResult)) {
@@ -481,7 +480,7 @@ public class PortalManipulation {
      * Use {@link PortalUtils#raytracePortals(Level, Vec3, Vec3, boolean, Predicate)}
      */
     @Deprecated
-    public static Optional<Pair<Portal, Vec3>> raytracePortals(
+    public static Optional<com.mojang.datafixers.util.Pair<Portal, Vec3>> raytracePortals(
         Level world, Vec3 from, Vec3 to, boolean includeGlobalPortal
     ) {
         return PortalCommand.raytracePortals(world, from, to, includeGlobalPortal);

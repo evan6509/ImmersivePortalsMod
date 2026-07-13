@@ -7,7 +7,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.ChatFormatting;
-import net.minecraft.Util;
+// import net.minecraft.Util;  // removed in MC 26.2
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -32,6 +32,7 @@ import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ForkJoinPool;
 
 @SuppressWarnings("resource")
 public class IPModInfoChecking {
@@ -143,7 +144,7 @@ public class IPModInfoChecking {
     
     @Environment(EnvType.CLIENT)
     public static void initClient() {
-        Util.backgroundExecutor().execute(() -> {
+        ForkJoinPool.commonPool().execute(() -> {
             if (!IPGlobal.checkModInfoFromInternet) {
                 return;
             }

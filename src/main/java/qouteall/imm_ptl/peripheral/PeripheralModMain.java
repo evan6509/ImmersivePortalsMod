@@ -14,7 +14,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.chunk.ChunkGenerator;
-import qouteall.dimlib.api.DimensionAPI;
+// TODO: re-implement without DimLib
+// import qouteall.dimlib.api.DimensionAPI;
 import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.peripheral.alternate_dimension.AlternateDimensions;
 import qouteall.imm_ptl.peripheral.alternate_dimension.ChaosBiomeSource;
@@ -68,7 +69,8 @@ public class PeripheralModMain {
         
         AlternateDimensions.init();
         
-        DimensionAPI.suppressExperimentalWarningForNamespace("immersive_portals");
+        // TODO: re-implement without DimLib
+//        DimensionAPI.suppressExperimentalWarningForNamespace("immersive_portals");
         
         PortalWandItem.init();
         

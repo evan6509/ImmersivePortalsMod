@@ -6,8 +6,8 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.util.Tuple;
 import net.minecraft.world.phys.Vec3;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.Validate;
 import org.jetbrains.annotations.Nullable;
 import qouteall.imm_ptl.core.portal.Portal;
@@ -367,9 +367,9 @@ public class BlockPortalShape {
     public void initPortalAxisShape(Portal portal, Vec3 center, Direction facing) {
         Validate.isTrue(facing.getAxis() == axis);
         
-        Tuple<Direction, Direction> perpendicularDirections = Helper.getPerpendicularDirections(facing);
-        Direction wDirection = perpendicularDirections.getA();
-        Direction hDirection = perpendicularDirections.getB();
+        Pair<Direction, Direction> perpendicularDirections = Helper.getPerpendicularDirections(facing);
+        Direction wDirection = perpendicularDirections.getLeft();
+        Direction hDirection = perpendicularDirections.getRight();
         
         portal.setAxisW(Vec3.atLowerCornerOf(wDirection.getNormal()));
         portal.setAxisH(Vec3.atLowerCornerOf(hDirection.getNormal()));
@@ -449,10 +449,10 @@ public class BlockPortalShape {
     public static boolean isSquareShape(BlockPortalShape shape, int length) {
         BlockPos areaSize = shape.innerAreaBox.getSize();
         
-        Tuple<Direction.Axis, Direction.Axis> xs = Helper.getAnotherTwoAxis(shape.axis);
+        Pair<Direction.Axis, Direction.Axis> xs = Helper.getAnotherTwoAxis(shape.axis);
         
-        return Helper.getCoordinate(areaSize, xs.getA()) == length &&
-            Helper.getCoordinate(areaSize, xs.getB()) == length &&
+        return Helper.getCoordinate(areaSize, xs.getLeft()) == length &&
+            Helper.getCoordinate(areaSize, xs.getRight()) == length &&
             shape.area.size() == (length * length);
     }
     
@@ -460,7 +460,7 @@ public class BlockPortalShape {
         Direction.Axis axis,
         int length
     ) {
-        Tuple<Direction, Direction> perpendicularDirections = Helper.getPerpendicularDirections(
+        Pair<Direction, Direction> perpendicularDirections = Helper.getPerpendicularDirections(
             Direction.fromAxisAndDirection(axis, Direction.AxisDirection.POSITIVE)
         );
         
@@ -469,8 +469,8 @@ public class BlockPortalShape {
         for (int i = 0; i < length; i++) {
             for (int j = 0; j < length; j++) {
                 area.add(
-                    BlockPos.ZERO.relative(perpendicularDirections.getA(), i)
-                        .relative(perpendicularDirections.getB(), j)
+                    BlockPos.ZERO.relative(perpendicularDirections.getLeft(), i)
+                        .relative(perpendicularDirections.getRight(), j)
                 );
             }
         }

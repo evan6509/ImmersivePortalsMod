@@ -11,7 +11,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.util.Tuple;
+import org.apache.commons.lang3.tuple.Pair;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -117,7 +117,7 @@ public class IPMcHelper {
      * @author LoganDark
      */
     @SuppressWarnings("WeakerAccess")
-    public static List<Tuple<Portal, Vec3>> rayTracePortals(
+    public static List<Pair<Portal, Vec3>> rayTracePortals(
         Level world,
         Vec3 start,
         Vec3 end,
@@ -141,21 +141,21 @@ public class IPMcHelper {
         
         // Make a list of all portals actually intersecting with this line, and then sort them by the distance from the
         // start position. Nearest portals first.
-        List<Tuple<Portal, Vec3>> hits = new ArrayList<>();
+        List<Pair<Portal, Vec3>> hits = new ArrayList<>();
         
         nearby.forEach(portal -> {
             if (filter == null || filter.test(portal)) {
                 Vec3 intersection = portal.rayTrace(start, end);
                 
                 if (intersection != null) {
-                    hits.add(new Tuple<>(portal, intersection));
+                    hits.add(Pair.of(portal, intersection));
                 }
             }
         });
         
         hits.sort((pair1, pair2) -> {
-            Vec3 intersection1 = pair1.getB();
-            Vec3 intersection2 = pair2.getB();
+            Vec3 intersection1 = pair1.getRight();
+            Vec3 intersection2 = pair2.getRight();
             
             // Return a negative number if intersection1 is smaller (should come first)
             return (int) Math.signum(intersection1.distanceToSqr(start) - intersection2.distanceToSqr(
@@ -189,7 +189,7 @@ public class IPMcHelper {
      * @author LoganDark
      * @see IPMcHelper#rayTrace(World, RaycastContext, boolean, List)
      */
-    private static Tuple<BlockHitResult, List<Portal>> rayTrace(
+    private static Pair<BlockHitResult, List<Portal>> rayTrace(
         Level world,
         ClipContext context,
         boolean includeGlobalPortals,
@@ -202,7 +202,7 @@ public class IPMcHelper {
         if (portals.size() > IPGlobal.maxPortalLayer) {
             Vec3 diff = end.subtract(start);
             
-            return new Tuple<>(
+            return Pair.of(
                 BlockHitResult.miss(
                     end,
                     Direction.getNearest(diff.x, diff.y, diff.z),
@@ -215,16 +215,16 @@ public class IPMcHelper {
         // First ray trace normally
         BlockHitResult hitResult = world.clip(context);
         
-        List<Tuple<Portal, Vec3>> rayTracedPortals =
+        List<Pair<Portal, Vec3>> rayTracedPortals =
             rayTracePortals(world, start, end, includeGlobalPortals, Portal::isInteractable);
         
         if (rayTracedPortals.isEmpty()) {
-            return new Tuple<>(hitResult, portals);
+            return Pair.of(hitResult, portals);
         }
         
-        Tuple<Portal, Vec3> portalHit = rayTracedPortals.get(0);
-        Portal portal = portalHit.getA();
-        Vec3 intersection = portalHit.getB();
+        Pair<Portal, Vec3> portalHit = rayTracedPortals.get(0);
+        Portal portal = portalHit.getLeft();
+        Vec3 intersection = portalHit.getRight();
         
         // If the portal is not closer, return the hit result we just got
         if (hitResult.getLocation().distanceToSqr(start) < intersection.distanceToSqr(start)) {
@@ -241,7 +241,7 @@ public class IPMcHelper {
         
         portals.add(portal);
         Level destWorld = portal.getDestinationWorld();
-        Tuple<BlockHitResult, List<Portal>> recursion = withSwitchedContext(
+        Pair<BlockHitResult, List<Portal>> recursion = withSwitchedContext(
             destWorld,
             () -> rayTrace(destWorld, context, includeGlobalPortals, portals)
         );
@@ -267,7 +267,7 @@ public class IPMcHelper {
      * @author LoganDark
      */
     @SuppressWarnings("WeakerAccess")
-    public static Tuple<BlockHitResult, List<Portal>> rayTrace(
+    public static Pair<BlockHitResult, List<Portal>> rayTrace(
         Level world,
         ClipContext context,
         boolean includeGlobalPortals

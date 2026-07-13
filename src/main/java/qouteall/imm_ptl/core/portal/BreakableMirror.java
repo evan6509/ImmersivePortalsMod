@@ -4,7 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.Tuple;
+import org.apache.commons.lang3.tuple.Pair;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -196,9 +196,9 @@ public class BreakableMirror extends Mirror {
         breakableMirror.setDestination(pos);
         breakableMirror.setDestDim(world.dimension());
         
-        Tuple<Direction, Direction> perpendicularDirections = Helper.getPerpendicularDirections(facing);
-        Direction wDirection = perpendicularDirections.getA();
-        Direction hDirection = perpendicularDirections.getB();
+        Pair<Direction, Direction> perpendicularDirections = Helper.getPerpendicularDirections(facing);
+        Direction wDirection = perpendicularDirections.getLeft();
+        Direction hDirection = perpendicularDirections.getRight();
         breakableMirror.setWidth(Helper.getCoordinate(Helper.getBoxSize(wallBox), wDirection.getAxis()));
         breakableMirror.setHeight(Helper.getCoordinate(Helper.getBoxSize(wallBox), hDirection.getAxis()));
         breakableMirror.setAxisW(Vec3.atLowerCornerOf(wDirection.getNormal()));

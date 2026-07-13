@@ -2,7 +2,7 @@ package qouteall.imm_ptl.core.portal;
 
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.fabricmc.fabric.api.object.builder.v1.block.FabricBlockSettings;
+// import net.fabricmc.fabric.api.object.builder.v1.block.FabricBlockSettings; // removed in newer Fabric
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
@@ -51,7 +51,7 @@ public class PortalPlaceholderBlock extends Block {
     );
     
     public static final PortalPlaceholderBlock instance = new PortalPlaceholderBlock(
-        FabricBlockSettings.create()
+        Block.Properties.of()
             .noCollission()
             .sound(SoundType.GLASS)
             .strength(1.0f, 0)

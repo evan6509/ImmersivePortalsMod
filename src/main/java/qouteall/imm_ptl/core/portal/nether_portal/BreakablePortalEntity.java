@@ -3,7 +3,7 @@ package qouteall.imm_ptl.core.portal.nether_portal;
 import com.mojang.logging.LogUtils;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.Util;
+// import net.minecraft.Util;  // removed in MC 26.2
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -76,7 +76,7 @@ public abstract class BreakablePortalEntity extends Portal {
         reversePortalId = Helper.getUuid(compoundTag, "reversePortalId");
         if (reversePortalId == null) {
             Helper.err("missing reverse portal id " + compoundTag);
-            reversePortalId = Util.NIL_UUID;
+            reversePortalId = IPGlobal.NIL_UUID;
         }
         
         unbreakable = compoundTag.getBoolean("unbreakable");
@@ -281,11 +281,11 @@ public abstract class BreakablePortalEntity extends Portal {
     }
     
     public boolean isOneWay() {
-        return reversePortalId.equals(Util.NIL_UUID);
+        return reversePortalId.equals(IPGlobal.NIL_UUID);
     }
     
     public void markOneWay() {
-        reversePortalId = Util.NIL_UUID;
+        reversePortalId = IPGlobal.NIL_UUID;
     }
     
     public OverlayInfo getActualOverlay() {

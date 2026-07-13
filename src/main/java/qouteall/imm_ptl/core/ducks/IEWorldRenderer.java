@@ -2,7 +2,8 @@ package qouteall.imm_ptl.core.ducks;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
-import net.minecraft.client.renderer.MultiBufferSource;
+// TODO: MC 26.2 removed MultiBufferSource; need to update to new rendering API
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.RenderBuffers;
 import net.minecraft.client.renderer.ViewArea;
@@ -23,7 +24,7 @@ public interface IEWorldRenderer {
         double cameraZ,
         float partialTick,
         PoseStack matrixStack,
-        MultiBufferSource vertexConsumerProvider
+        SubmitNodeCollector vertexConsumerProvider
     );
     
     PostChain portal_getTransparencyShader();

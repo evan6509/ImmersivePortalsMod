@@ -5,7 +5,7 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.Util;
+// import net.minecraft.Util;  // removed in MC 26.2
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -26,7 +26,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -73,6 +73,7 @@ import qouteall.q_misc_util.my_util.TriangleConsumer;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -125,7 +126,7 @@ public class Portal extends Entity implements
     
     /**
      * If not null, this portal can only be accessed by one player
-     * If it's {@link Util#NIL_UUID} the portal can only be accessed by entities
+     * If it's {@link java.util.UUID#fromString(String) NIL_UUID} the portal can only be accessed by entities
      * TODO change to entity selector in future versions.
      */
     @Nullable
@@ -708,7 +709,7 @@ public class Portal extends Entity implements
         }
         else {
             if (specificPlayerId != null) {
-                if (!specificPlayerId.equals(Util.NIL_UUID)) {
+                if (!specificPlayerId.equals(IPGlobal.NIL_UUID)) {
                     // it can only be used by the player
                     return false;
                 }

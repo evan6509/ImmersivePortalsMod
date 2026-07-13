@@ -5,7 +5,7 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
-import net.minecraft.util.Tuple;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.Validate;
 import qouteall.imm_ptl.core.portal.nether_portal.BlockPortalShape;
 import qouteall.imm_ptl.core.portal.nether_portal.FastBlockPortalShape;
@@ -104,11 +104,11 @@ public class DiligentMatcher {
         ArrayList<IntBox> boxList = decomposeShape(shape, area);
         
         IntArrayList sideLenList = new IntArrayList();
-        Tuple<Direction.Axis, Direction.Axis> axs = Helper.getAnotherTwoAxis(shape.axis);
+        Pair<Direction.Axis, Direction.Axis> axs = Helper.getAnotherTwoAxis(shape.axis);
         for (IntBox box : boxList) {
             BlockPos boxSize = box.getSize();
-            int a = Helper.getCoordinate(boxSize, axs.getA());
-            int b = Helper.getCoordinate(boxSize, axs.getB());
+            int a = Helper.getCoordinate(boxSize, axs.getLeft());
+            int b = Helper.getCoordinate(boxSize, axs.getRight());
             sideLenList.add(a);
             sideLenList.add(b);
         }
@@ -152,9 +152,9 @@ public class DiligentMatcher {
         BlockPortalShape shape,
         int multiplyFactor
     ) {
-        Tuple<Direction.Axis, Direction.Axis> axs = Helper.getAnotherTwoAxis(shape.axis);
-        Vec3i v1 = Direction.fromAxisAndDirection(axs.getA(), Direction.AxisDirection.POSITIVE).getNormal();
-        Vec3i v2 = Direction.fromAxisAndDirection(axs.getB(), Direction.AxisDirection.POSITIVE).getNormal();
+        Pair<Direction.Axis, Direction.Axis> axs = Helper.getAnotherTwoAxis(shape.axis);
+        Vec3i v1 = Direction.fromAxisAndDirection(axs.getLeft(), Direction.AxisDirection.POSITIVE).getNormal();
+        Vec3i v2 = Direction.fromAxisAndDirection(axs.getRight(), Direction.AxisDirection.POSITIVE).getNormal();
         
         return new BlockPortalShape(
             shape.area.stream().flatMap(
