@@ -44,20 +44,19 @@
     "q_misc_util.mixins.json"
   ],
   "depends": {
-    "fabricloader": ">=0.7.4",
-    "fabric-api": ">=0.109.0",
-    "minecraft": ["1.21", "1.21.1"],
-    "dimlib": "*"
+    "fabricloader": ">=0.19.0",
+    "fabric-api": ">=0.152.0",
+    "minecraft": ">=26.2",
+    "java": ">=25"
   },
   "breaks": {
     "optifabric": "*",
     "pehkui": "<3.4.1",
-    "viafabric-mc119": "*",
     "resolutioncontrol": "*",
     "canvas": "*",
     "cardboard": "*",
-    "iris": ["<1.8.0", ">1.8.0"],
-    "sodium": ["<0.6.0", ">0.6.0"],
+    "iris": ["<1.11.0", ">1.11.1"],
+    "sodium": ["<0.9.0", ">0.9.1"],
     "gravity_api": "*",
     "vmp": "*"
   },

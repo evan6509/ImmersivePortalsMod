@@ -6,31 +6,45 @@ Minecraft Fabric mod (multiversion). Creates portal mechanics between dimensions
 
 ## Build & Test
 
-- **Build:** `./gradlew build`
+- **Build:** `./gradlew build -x test` (tests disabled by default; no test infra configured)
 - **Run client:** `./gradlew runClient`
 - **Run server:** `./gradlew runServer`
 - **Clean:** `./gradlew clean`
-- Check `build.gradle` / `gradle.properties` for the Minecraft version, mappings channel, and Fabric loader version — these change per branch.
+- Check `build.gradle` / `gradle.properties` for Minecraft version, mappings channel, loader version — change per branch.
 
-## Project Structure (expected)
+## Commit Rule
 
-- `src/main/java/` — main source
-- `src/main/resources/` — mod metadata (`fabric.mod.json`), mixin configs
-- `versions/` or `src/main/java/.../versions/` — cross-version compatibility shims
-- Mixin-heavy: look for `@Mixin` targets in `src/main/java/.../mixin/`
+After every successful `./gradlew build`, commit. `git status` / `git diff` / `git log --oneline -3`, then stage all and commit with a descriptive message.
+
+## Project Structure
+
+- `src/main/java/qouteall/imm_ptl/core/` — core mod (portal entities, rendering, chunk loading, collision, teleportation, mixins)
+- `src/main/java/qouteall/imm_ptl/peripheral/` — peripheral features (wand items, dim stack, alternate dimensions)
+- `src/main/java/qouteall/q_misc_util/` — shared utilities, math, dimension ID mapping
+- `src/main/resources/` — fabric.mod.json, 6 mixin configs, accesswidener, shaders, lang, textures
+- Mixin-heavy: 150+ mixins across `core/mixin/`, `peripheral/mixin/`, `core/compat/mixin/`
+
+## Entrypoints
+
+| Entrypoint | Class |
+|---|---|
+| `main` | `PeripheralModEntry`, `IPModEntry`, `MiscUtilModEntry` |
+| `client` | `PeripheralModEntryClient`, `IPModEntryClient`, `MiscUtilModEntryClient` |
+| `server` | `IPModEntryDedicatedServer` |
+| `modmenu` | `IPModMenuConfigEntry` |
 
 ## Conventions
 
-- Follow existing code style (tabs vs spaces, import order) observed in neighboring files.
-- Mixins reference obfuscated names — use `@Shadow`, `@Inject`, `@Redirect` patterns consistently.
-- `fabric.mod.json` declares entrypoints, mixin configs, and dependencies.
+- Mixins reference obfuscated names — use `@Shadow`, `@Inject`, `@Redirect` consistently.
+- Add compat mixins to the correct config JSON + `IPCompatMixinPlugin`.
+- `fabric.mod.json` declares entrypoints, 5 mixin configs, accesswidener, and dependency constraints.
+- Accesswidener in `imm_ptl.accesswidener` — add entries there for inaccessible members.
+- No test infra — two JUnit test files exist but tests are skipped in build.
 
 ## Key Commands
 
 | Command | Purpose |
 |---|---|
-| `./gradlew build` | Full build |
+| `./gradlew build -x test` | Full build |
 | `./gradlew runClient` | Launch Minecraft with mod |
 | `./gradlew runServer` | Launch dedicated server |
-
-Update this file as the project evolves.
