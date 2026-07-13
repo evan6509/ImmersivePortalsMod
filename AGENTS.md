@@ -1,50 +1,64 @@
 # Immersive Portals — Agent Guide
 
-## Project
+Minecraft Fabric mod (multiversion, **no longer maintained**). Creates see-through portals between dimensions/locations.
 
-Minecraft Fabric mod (multiversion). Creates portal mechanics between dimensions/locations.
+Mod ID `immersive_portals` (aliases: `iportal`, `imm_ptl_core`, `immersive_portals_core`).
 
-## Build & Test
+## Build
 
-- **Build:** `./gradlew build -x test` (tests disabled by default; no test infra configured)
-- **Run client:** `./gradlew runClient`
-- **Run server:** `./gradlew runServer`
-- **Clean:** `./gradlew clean`
-- Check `build.gradle` / `gradle.properties` for Minecraft version, mappings channel, loader version — change per branch.
+Build: `./gradlew build -x test` (no test infra — 2 JUnit stubs exist but unused)
 
-## Commit Rule
+Run client: `./gradlew runClient` | Run server: `./gradlew runServer`
 
-After every successful `./gradlew build`, commit. `git status` / `git diff` / `git log --oneline -3`, then stage all and commit with a descriptive message.
+Clean: `./gradlew clean`
 
-## Project Structure
+**Check `git status` before building** — working tree may have uncommitted deletions that break compilation. Restore with `git checkout -- <file>`.
 
-- `src/main/java/qouteall/imm_ptl/core/` — core mod (portal entities, rendering, chunk loading, collision, teleportation, mixins)
-- `src/main/java/qouteall/imm_ptl/peripheral/` — peripheral features (wand items, dim stack, alternate dimensions)
-- `src/main/java/qouteall/q_misc_util/` — shared utilities, math, dimension ID mapping
-- `src/main/resources/` — fabric.mod.json, 6 mixin configs, accesswidener, shaders, lang, textures
-- Mixin-heavy: 150+ mixins across `core/mixin/`, `peripheral/mixin/`, `core/compat/mixin/`
-
-## Entrypoints
-
-| Entrypoint | Class |
+| Config | Value |
 |---|---|
-| `main` | `PeripheralModEntry`, `IPModEntry`, `MiscUtilModEntry` |
-| `client` | `PeripheralModEntryClient`, `IPModEntryClient`, `MiscUtilModEntryClient` |
-| `server` | `IPModEntryDedicatedServer` |
-| `modmenu` | `IPModMenuConfigEntry` |
+| Java target | 25 |
+| Gradle wrapper | 9.6.1 |
+| Minecraft | 26.2 |
+| Fabric Loader | 0.19.3 |
+| Branch | `26.2` |
 
-## Conventions
+No CI, no linters, no formatters, no pre-commit hooks.
 
-- Mixins reference obfuscated names — use `@Shadow`, `@Inject`, `@Redirect` consistently.
-- Add compat mixins to the correct config JSON + `IPCompatMixinPlugin`.
-- `fabric.mod.json` declares entrypoints, 5 mixin configs, accesswidener, and dependency constraints.
-- Accesswidener in `imm_ptl.accesswidener` — add entries there for inaccessible members.
-- No test infra — two JUnit test files exist but tests are skipped in build.
+## Architecture — 3 sub-modules
 
-## Key Commands
+| Module | Main entrypoint | Source package |
+|---|---|---|
+| Core | `IPModEntry` (mod init, RequiemCompat, entity/block reg) | `qouteall.imm_ptl.core` |
+| Peripheral | `PeripheralModEntry` (blocks, items, tabs, chunk gen, biome src) | `qouteall.imm_ptl.peripheral` |
+| Misc Util | `MiscUtilModEntry` (RPC, networking, dim ID init) | `qouteall.q_misc_util` |
 
-| Command | Purpose |
-|---|---|
-| `./gradlew build -x test` | Full build |
-| `./gradlew runClient` | Launch Minecraft with mod |
-| `./gradlew runServer` | Launch dedicated server |
+Client entrypoints: `IPModEntryClient`, `MiscUtilModEntryClient` (both exist). `PeripheralModEntryClient` is declared in `fabric.mod.json` but **deleted in working tree**.
+
+Server: `IPModEntryDedicatedServer` | ModMenu: `IPModMenuConfigEntry`.
+
+## Mixins — 133 declared targets, 5 configs, 3 plugins
+
+| Config | Required | Plugin | Targets (common + client) |
+|---|---|---|---|
+| `imm_ptl.mixins.json` | yes | `IPMixinPlugin` | 75 + 31 (parsed from JSON) |
+| `imm_ptl_peripheral.mixins.json` | yes | `IPPeripheralMixinPlugin` | 10 + 8 (sources deleted in tree) |
+| `imm_ptl_fabric.mixins.json` | yes | none | 2 + 2 |
+| `imm_ptl_compat.mixins.json` | **no** | `IPCompatMixinPlugin` | 0 (all plugin-gated by mod check) |
+| `q_misc_util.mixins.json` | yes | none | 3 + 2 |
+
+Compat mixins are **opt-in**: `IPCompatMixinPlugin.shouldApplyMixin()` checks for sodium, iris, flywheel, cardinal-components via `FabricLoader`. Config is `required: false`.
+
+Access widener: `src/main/resources/imm_ptl.accesswidener` (13 active entries).
+
+## Key conventions
+
+- **Mojang mappings** (obf names in mixin targets)
+- Mixins use `@Shadow`, `@Inject` (`HEAD`/`RETURN`/`TAIL`), `@Redirect`, `@Unique`, `@Mutable`
+- Interface-extending mixins prefixed `IE`, injection mixins prefixed `Mixin`, suffixes indicate purpose (`_C`=client, `_P`=portal_gen, `_CVB`=change_vanilla_behavior, `_Debug`, `_Redirect`)
+- `@IPVanillaCopy` annotation on vanilla method copies
+- Package naming: `qouteall.imm_ptl.core.mixin.{common,client}.{feature}/`
+- `fabric.mod.json` declares mod aliases, Sodium/Iris version pins, Lithium & Dashloader shader disables, Polymer networking disable, and `fabric-renderer-indigo:force_compatibility: true`
+
+## Commit rule
+
+After every successful `./gradlew build`: `git status && git diff && git log --oneline -3`, then stage all and commit with a descriptive message.
