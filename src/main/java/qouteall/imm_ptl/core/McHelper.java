@@ -19,7 +19,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ChunkMap;
@@ -86,12 +86,12 @@ public class McHelper {
     
     public static final Placeholder placeholder = new Placeholder();
     
-    public static ResourceLocation newResourceLocation(String a, String b) {
-        return ResourceLocation.fromNamespaceAndPath(a, b);
+    public static Identifier newResourceLocation(String a, String b) {
+        return Identifier.of(a, b);
     }
     
-    public static ResourceLocation newResourceLocation(String a) {
-        return ResourceLocation.parse(a);
+    public static Identifier newResourceLocation(String a) {
+        return Identifier.of(a);
     }
     
     @Deprecated
@@ -740,7 +740,7 @@ public class McHelper {
     }
     
     
-    public static ResourceLocation dimensionTypeId(ResourceKey<Level> dimType) {
+    public static Identifier dimensionTypeId(ResourceKey<Level> dimType) {
         return dimType.location();
     }
     
@@ -893,7 +893,7 @@ public class McHelper {
         );
     }
     
-    public static String readTextResource(ResourceLocation identifier) {
+    public static String readTextResource(Identifier identifier) {
         String result = null;
         try {
             InputStream inputStream =

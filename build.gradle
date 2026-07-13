@@ -51,20 +51,17 @@ dependencies {
 
     compileOnly "maven.modrinth:modmenu:${modmenu_version}"
 
-    compileOnly "${project.sodium_path}"
-    compileOnly "${project.iris_path}"
-
     // TODO: port DimLib and GravityChanger to 26.2
     // compileOnly("com.github.qouteall:GravityChanger:${gravity_changer_version}")
     // api("com.github.iPortalTeam:DimLib:${dimlib_version}")
     // include("com.github.iPortalTeam:DimLib:${dimlib_version}")
 
     if (project.enable_sodium.equals('true')) {
-        runtimeOnly "${project.sodium_path}"
+        compileOnly "${project.sodium_path}"
     }
 
     if (project.enable_iris.equals('true')) {
-        runtimeOnly "${project.iris_path}"
+        compileOnly "${project.iris_path}"
         implementation "org.anarres:jcpp:1.4.14"
         implementation 'io.github.douira:glsl-transformer:2.0.0-pre13'
         implementation 'org.antlr:antlr4-runtime:4.11.1'

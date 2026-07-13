@@ -20,7 +20,6 @@ import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.Validate;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
-import qouteall.dimlib.api.DimensionAPI;
 import qouteall.imm_ptl.core.IPMcHelper;
 import qouteall.imm_ptl.core.IPPerServerInfo;
 import qouteall.imm_ptl.core.McHelper;
@@ -76,9 +75,10 @@ public class ServerTeleportationManager {
             }
         );
         
-        DimensionAPI.SERVER_PRE_REMOVE_DIMENSION_EVENT.register(
-            world -> of(world.getServer()).evacuatePlayersFromDimension(world)
-        );
+        // FIXME: dimlib removed
+//        DimensionAPI.SERVER_PRE_REMOVE_DIMENSION_EVENT.register(
+//            world -> of(world.getServer()).evacuatePlayersFromDimension(world)
+//        );
     }
     
     public ServerTeleportationManager() {
