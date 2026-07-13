@@ -78,6 +78,103 @@ Enable in `gradle.properties`:
 
 After every successful `./gradlew build`: `git status && git diff && git log --oneline -3`, then stage all and commit with a descriptive message.
 
-## Current port status
+## Current port status (Jul 2026)
 
 The mod is being ported to MC 26.2. Core compilation and functionality are the first priority; Sodium/Iris/GravityChanger compat source sets are disabled by default and will be ported after core features work.
+
+### Phase 0 ✅ -- Infrastructure
+- Source-set gating for Sodium/Iris/GravityChanger compat
+- Dependency updates (modmenu 20.0.0-beta.4, gravity_changer unofficial port 1.5.0-beta.1)
+- Fabric.mod.json version constraints updated
+- Access widener updated (removed Program$Type)
+
+### Phase 1 🔄 -- Rendering API Port (~200 errors remaining)
+- Simple import package moves: DONE
+- EntityRenderer type parameter fix: DONE
+- DelegatedChunkGenerator port: DONE
+- Batch import fixes (20+ categories): DONE
+
+### Remaining error categories
+
+| Group | Files | Count | Description |
+|---|---|---|---|
+| NBT/DataComponent | Portal.java, PortalExtension.java, PortalAnimation.java, DQuaternion.java | ~60 | `addAdditionalSaveData(CompoundTag)` → `addAdditionalSaveData(ValueOutput)`; data components return `Optional` |
+| Shader mixins | MixinShaderInstance, MixinProgram, MixinGameRenderer_Shaders, ShaderCodeTransformation | ~20 | `@Shadow` references removed `ShaderInstance`/`Program`/`Shader` classes |
+| MultiBufferSource usages | MixinLevelRenderer, OverlayRendering, wand files | ~40 | Code still calls `.endBatch()`, `.getBuffer()` methods on removed API |
+| GuiGraphics removal | DimStack screens, GuiHelper, ExampleGuiPortalRendering, MixinGui_Overlay | ~30 | `GuiGraphics` removed; GUI rendering API changed |
+| Misc | MixinLevelRenderer_BeforeIris, MixinParticleEngine, FrontClipping | ~50 | Various method signature mismatches from removed API classes |
+
+### MC 26.2 API Change Reference
+
+| Old (removed) | New (MC 26.2) |
+|---|---|
+| `com.mojang.blaze3d.platform.GlStateManager` | `com.mojang.blaze3d.opengl.GlStateManager` |
+| `com.mojang.blaze3d.shaders.Uniform` | `com.mojang.blaze3d.opengl.Uniform` |
+| `com.mojang.blaze3d.platform.GlDebug` | `com.mojang.blaze3d.opengl.GlDebug` |
+| `com.mojang.blaze3d.platform.GlUtil` | `com.mojang.blaze3d.opengl.GlUtil` |
+| `net.minecraft.client.renderer.LightTexture` | `net.minecraft.client.renderer.Lightmap` |
+| `net.minecraft.client.renderer.FogRenderer` | `net.minecraft.client.renderer.fog.FogRenderer` |
+| `net.minecraft.client.renderer.block.model.BakedQuad` | `net.minecraft.client.resources.model.geometry.BakedQuad` |
+| `net.minecraft.client.renderer.BlockRenderDispatcher` | REMOVED -- use `ModelBlockRenderer` / `SubmitNodeCollector.submitBlockModel()` |
+| `net.minecraft.client.renderer.ShaderInstance` | REMOVED -- use `RenderPipeline` / `ShaderManager` / `GlProgram` |
+| `com.mojang.blaze3d.shaders.Program` | REMOVED -- `GlShaderModule` (compiled) + `RenderPipeline` (declarative) |
+| `com.mojang.blaze3d.shaders.Program$Type` | `com.mojang.blaze3d.shaders.ShaderType` (VERTEX/FRAGMENT enum) |
+| `com.mojang.blaze3d.shaders.Shader` | REMOVED |
+| `net.minecraft.client.renderer.MultiBufferSource` | `net.minecraft.client.renderer.SubmitNodeCollector` |
+| `net.minecraft.client.renderer.MultiBufferSource.BufferSource` | `net.minecraft.client.renderer.SubmitNodeStorage` |
+| `net.minecraft.client.renderer.RenderType` | `net.minecraft.client.renderer.rendertype.RenderType` |
+| `net.minecraft.client.renderer.RenderTypes` (static factories) | `net.minecraft.client.renderer.rendertype.RenderTypes` (same API, new package) |
+| `com.mojang.blaze3d.vertex.BufferUploader` | REMOVED -- use `StagedVertexBuffer` |
+| `com.mojang.blaze3d.vertex.Tesselator` | REMOVED -- use `BufferBuilder` + `ByteBufferBuilder` |
+| `com.mojang.blaze3d.vertex.VertexBuffer` | `net.minecraft.client.renderer.StagedVertexBuffer` |
+| `net.minecraft.client.resources.model.BakedModel` | REMOVED -- use `BlockStateModel` / `UnbakedModel` |
+| `net.minecraft.client.gui.GuiGraphics` | REMOVED -- new GUI rendering via `GuiRenderState` |
+| `net.minecraft.client.gui.screens.ReceivingLevelScreen` | `net.minecraft.client.gui.screens.LevelLoadingScreen` |
+| `net.minecraft.Util` | REMOVED -- `backgroundExecutor()` → `ForkJoinPool.commonPool()` |
+| `net.minecraft.util.Tuple` | REMOVED -- use `org.apache.commons.lang3.tuple.Pair` |
+| `net.minecraft.world.InteractionResultHolder<A>` | `net.minecraft.world.InteractionResult` (interface) |
+| `net.minecraft.server.level.progress.ChunkProgressListener` | `net.minecraft.server.level.progress.LevelLoadListener` |
+| `net.minecraft.server.level.ChunkTaskPriorityQueueSorter` | REMOVED |
+| `net.minecraft.util.thread.ProcessorMailbox` | REMOVED |
+| `net.minecraft.world.level.GameRules` | `net.minecraft.world.level.gamerules.GameRules` |
+| `net.minecraft.world.level.levelgen.GenerationStep$Carving` | REMOVED from `ChunkGenerator.applyCarvers()` signature |
+| `net.minecraft.util.random.WeightedRandomList` | `net.minecraft.util.random.WeightedList` |
+| `EntityRenderer<T>` (1 type param) | `EntityRenderer<T extends Entity, S extends EntityRenderState>` (2 type params) |
+
+### New rendering flow
+
+**Entity rendering (old → new):**
+```java
+// OLD: EntityRenderer<T>
+class MyRenderer extends EntityRenderer<MyEntity> {
+    void render(MyEntity entity, float yaw, float tick,
+                PoseStack stack, MultiBufferSource src, int light) {}
+}
+// NEW: EntityRenderer<T, S>
+class MyRenderer extends EntityRenderer<MyEntity, EntityRenderState> {
+    EntityRenderState createRenderState() { return new EntityRenderState(); }
+    void extractRenderState(MyEntity entity, EntityRenderState state, float partialTick) {
+        super.extractRenderState(entity, state, partialTick);
+    }
+    void submit(EntityRenderState state, PoseStack stack,
+                SubmitNodeCollector collector, CameraRenderState camera) {}
+}
+```
+
+**Shader (old → new):**
+```java
+// OLD: ShaderInstance shader = new ShaderInstance(...);
+// NEW: RenderPipeline pipeline = RenderPipeline.builder()
+//     .withLocation("my_shader")
+//     .withVertexShader("core/my_shader")
+//     .withFragmentShader("core/my_shader")
+//     .build();
+```
+
+**Delta time:**
+```java
+// OLD: float partialTick
+// NEW: DeltaTracker delta
+//     delta.getGameTimeDeltaPartialTick(false)
+//     delta.getGameTimeDeltaTicks()
+```
