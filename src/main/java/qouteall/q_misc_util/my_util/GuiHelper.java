@@ -2,7 +2,7 @@ package qouteall.q_misc_util.my_util;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+// GuiGraphics removed in MC 26.2
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.network.chat.Component;
 

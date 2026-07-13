@@ -1,7 +1,7 @@
 package qouteall.imm_ptl.core.mixin.client.render.shader;
 
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.ShaderInstance;
+// ShaderInstance removed in MC 26.2
 import net.minecraft.server.packs.resources.ResourceProvider;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;

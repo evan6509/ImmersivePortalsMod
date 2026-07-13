@@ -1,7 +1,7 @@
 package qouteall.imm_ptl.core.mixin.client.render;
 
-import com.mojang.blaze3d.shaders.Program;
-import net.minecraft.client.renderer.ShaderInstance;
+// Program removed in MC 26.2
+// ShaderInstance removed in MC 26.2
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -20,7 +20,7 @@ public class MixinShaderInstanceForIris {
             target = "Lcom/mojang/blaze3d/shaders/Program$Type;getPrograms()Ljava/util/Map;"
         )
     )
-    private static Map redirectGetProgramCache(Program.Type type) {
+    private static Map redirectGetProgramCache(ShaderType type) {
         if (ClientWorldLoader.getIsInitialized()) {
             return new HashMap();
         }

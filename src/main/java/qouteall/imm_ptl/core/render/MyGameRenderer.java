@@ -194,7 +194,7 @@ public class MyGameRenderer {
                 ((IEMinecraftClient) client).ip_setRenderBuffers(newRenderBuffers);
                 
                 /*
-                  the vanilla buffer pack may be used by {@link net.minecraft.client.renderer.MultiBufferSource.BufferSource}
+                  the vanilla buffer pack may be used by {@link net.minecraft.client.renderer.SubmitNodeStorage}
                   The BufferSource does not always immediately finish building.
                   Reusing that may cause "Already Building" error in Buffer Builder when doing main-thread chunk rebuilding.
                   This does not occur in vanilla because vanilla does main-thread chunk rebuilding before entity rendering. With portal rendering it could do chunk rebuilding after some entity rendering.

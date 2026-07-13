@@ -1,8 +1,8 @@
 package qouteall.imm_ptl.core.mixin.client.render.shader;
 
-import com.mojang.blaze3d.shaders.Shader;
+// Shader removed in MC 26.2
 import com.mojang.blaze3d.opengl.Uniform;
-import net.minecraft.client.renderer.ShaderInstance;
+// ShaderInstance removed in MC 26.2
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;

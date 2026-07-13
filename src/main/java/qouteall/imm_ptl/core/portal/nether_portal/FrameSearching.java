@@ -1,6 +1,6 @@
 package qouteall.imm_ptl.core.portal.nether_portal;
 
-// import net.minecraft.Util;  // removed in MC 26.2
+// // Util removed in MC 26.2  // removed in MC 26.2
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;

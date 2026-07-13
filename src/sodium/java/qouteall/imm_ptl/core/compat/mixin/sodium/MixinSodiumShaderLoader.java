@@ -3,7 +3,7 @@ package qouteall.imm_ptl.core.compat.mixin.sodium;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
-import com.mojang.blaze3d.shaders.Program;
+// Program removed in MC 26.2
 import net.caffeinemc.mods.sodium.client.gl.shader.ShaderLoader;
 import net.caffeinemc.mods.sodium.client.gl.shader.ShaderType;
 import net.minecraft.resources.Identifier;
@@ -30,7 +30,7 @@ public abstract class MixinSodiumShaderLoader {
     ) {
         String shaderSource = operation.call(name);
         shaderSource = ShaderCodeTransformation.transform(
-            shaderType == ShaderType.VERTEX ? Program.Type.VERTEX : Program.Type.FRAGMENT,
+            shaderType == ShaderType.VERTEX ? ShaderType.VERTEX : ShaderType.FRAGMENT,
             name.toString(), shaderSource
         );
         return shaderSource;

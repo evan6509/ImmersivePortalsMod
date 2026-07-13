@@ -9,7 +9,8 @@ import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
+// removed in MC 26.2
+import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -19,7 +20,8 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
+// InteractionResultHolder removed in MC 26.2
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -292,7 +294,7 @@ public class PortalWandItem extends Item {
     
     @Environment(EnvType.CLIENT)
     public static void clientRender(
-        LocalPlayer player, ItemStack itemStack, PoseStack poseStack, MultiBufferSource.BufferSource bufferSource,
+        LocalPlayer player, ItemStack itemStack, PoseStack poseStack, SubmitNodeStorage bufferSource,
         double camX, double camY, double camZ
     ) {
         if (!instructionInformed) {

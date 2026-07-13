@@ -1,6 +1,6 @@
 package qouteall.imm_ptl.core.compat.mixin.iris;
 
-import com.mojang.blaze3d.shaders.Program;
+// Program removed in MC 26.2
 import net.irisshaders.iris.pipeline.transform.PatchShaderType;
 import net.irisshaders.iris.pipeline.transform.TransformPatcher;
 import net.irisshaders.iris.pipeline.transform.parameter.Parameters;
@@ -32,7 +32,7 @@ public class MixinIrisTransformPatcher {
         Map<PatchShaderType, String> map = cir.getReturnValue();
         String code = map.get(PatchShaderType.VERTEX);
         if (code != null) {
-            String transformed = ShaderCodeTransformation.transform(Program.Type.VERTEX, "iris_" + name, code);
+            String transformed = ShaderCodeTransformation.transform(ShaderType.VERTEX, "iris_" + name, code);
             map.put(PatchShaderType.VERTEX, transformed);
         }
     }
@@ -58,21 +58,21 @@ public class MixinIrisTransformPatcher {
 //            immptlPatched = true;
 //            terrainSolidVertex = terrainSolidVertex.map(code ->
 //                ShaderCodeTransformation.transform(
-//                    Program.Type.VERTEX,
+//                    ShaderType.VERTEX,
 //                    "iris_sodium_terrain_vertex",
 //                    code
 //                )
 //            );
 //            terrainCutoutVertex = terrainCutoutVertex.map(code ->
 //                ShaderCodeTransformation.transform(
-//                    Program.Type.VERTEX,
+//                    ShaderType.VERTEX,
 //                    "iris_sodium_terrain_vertex",
 //                    code
 //                )
 //            );
 //            translucentVertex = translucentVertex.map(code ->
 //                ShaderCodeTransformation.transform(
-//                    Program.Type.VERTEX,
+//                    ShaderType.VERTEX,
 //                    "iris_sodium_terrain_vertex",
 //                    code
 //                )

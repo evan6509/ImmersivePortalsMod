@@ -5,7 +5,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexBuffer;
+import net.minecraft.client.renderer.StagedVertexBuffer; // ported from VertexBuffer
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -15,7 +15,8 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.Lightmap;
-import net.minecraft.client.renderer.MultiBufferSource;
+// removed in MC 26.2
+import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.RenderBuffers;
 import net.minecraft.client.renderer.ViewArea;
@@ -108,19 +109,19 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
     
     @Shadow
     @Nullable
-    private VertexBuffer starBuffer;
+    private StagedVertexBuffer starBuffer;
     
     @Shadow
     @Nullable
-    private VertexBuffer skyBuffer;
+    private StagedVertexBuffer skyBuffer;
     
     @Shadow
     @Nullable
-    private VertexBuffer darkBuffer;
+    private StagedVertexBuffer darkBuffer;
     
     @Shadow
     @Nullable
-    private VertexBuffer cloudBuffer;
+    private StagedVertexBuffer cloudBuffer;
     
     @Shadow
     protected abstract void deinitTransparency();
