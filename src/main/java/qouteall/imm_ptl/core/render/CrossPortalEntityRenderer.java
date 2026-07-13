@@ -6,7 +6,7 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -297,15 +297,14 @@ public class CrossPortalEntityRenderer {
                 newCameraPos
             );
             
-            MultiBufferSource.BufferSource consumers = client.renderBuffers().bufferSource();
+            SubmitNodeStorage submitNodeStorage = new SubmitNodeStorage();
             ((IEWorldRenderer) client.levelRenderer).ip_myRenderEntity(
                 entity,
                 newCameraPos.x, newCameraPos.y, newCameraPos.z,
                 RenderStates.getPartialTick(), matrixStack,
-                consumers
+                submitNodeStorage
             );
-            //immediately invoke draw call
-            consumers.endBatch();
+            // TODO: port submit node storage flush for MC 26.2
         }
         finally {
             matrixStack.popPose();
