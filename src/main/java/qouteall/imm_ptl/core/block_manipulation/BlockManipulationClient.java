@@ -5,7 +5,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.util.Tuple;
+import org.apache.commons.lang3.tuple.Pair;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -205,10 +205,10 @@ public class BlockManipulationClient {
         HitResult effectiveHitResult;
         
         if (transformHitResult && (remoteHitResult instanceof BlockHitResult blockHitResult)) {
-            Tuple<BlockHitResult, ResourceKey<Level>> r =
+            Pair<BlockHitResult, ResourceKey<Level>> r =
                 BlockManipulationServer.getHitResultForPlacing(remoteWorld, blockHitResult);
-            effectiveHitResult = r.getA();
-            remoteWorld = ClientWorldLoader.getWorld(r.getB());
+            effectiveHitResult = r.getLeft();
+            remoteWorld = ClientWorldLoader.getWorld(r.getRight());
             Validate.notNull(remoteWorld);
             Validate.notNull(effectiveHitResult);
         }

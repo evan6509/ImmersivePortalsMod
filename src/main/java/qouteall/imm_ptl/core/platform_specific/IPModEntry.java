@@ -30,8 +30,15 @@ public class IPModEntry implements ModInitializer {
         }
         
         if (FabricLoader.getInstance().isModLoaded("gravity_changer_q")) {
-            GravityChangerInterface.invoker = new GravityChangerInterface.OnGravityChangerPresent();
             Helper.log("Gravity API is present");
+            try {
+                GravityChangerInterface.invoker = (GravityChangerInterface.Invoker)
+                    Class.forName("qouteall.imm_ptl.core.compat.GravityChangerInterfaceOnPresent")
+                        .getDeclaredConstructor().newInstance();
+            }
+            catch (Exception e) {
+                Helper.err("Gravity API is present but the compat source set is not compiled: " + e);
+            }
         }
         else {
             Helper.log("Gravity API is not present");

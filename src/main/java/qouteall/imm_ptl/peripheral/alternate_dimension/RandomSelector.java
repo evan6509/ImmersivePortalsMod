@@ -1,6 +1,6 @@
 package qouteall.imm_ptl.peripheral.alternate_dimension;
 
-import net.minecraft.util.Tuple;
+import org.apache.commons.lang3.tuple.Pair;
 import qouteall.q_misc_util.Helper;
 
 import java.util.ArrayList;
@@ -13,12 +13,12 @@ public class RandomSelector<T> {
     private int[] subWeightSum;
     private int weightSum;
     
-    public RandomSelector(List<Tuple<T, Integer>> data) {
+    public RandomSelector(List<Pair<T, Integer>> data) {
         entries = data.stream().map(Tuple::getA).toArray();
         
         subWeightSum = Helper.mapReduce(
             data.stream(),
-            (preSum, curr) -> preSum + curr.getB(),
+            (preSum, curr) -> preSum + curr.getRight(),
             new Helper.SimpleBox<>((Integer) 0)
         ).mapToInt(i -> i).toArray();
         
@@ -49,13 +49,13 @@ public class RandomSelector<T> {
     }
     
     public static class Builder<A> {
-        private ArrayList<Tuple<A, Integer>> data = new ArrayList<>();
+        private ArrayList<Pair<A, Integer>> data = new ArrayList<>();
         
         public Builder() {
         }
         
         public Builder<A> add(int weight, A element) {
-            data.add(new Tuple<>(element, weight));
+            data.add(Pair.of(element, weight));
             return this;
         }
         

@@ -20,8 +20,9 @@ import net.minecraft.world.level.levelgen.FlatLevelSource;
 import net.minecraft.world.level.levelgen.flat.FlatLayerInfo;
 import net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorSettings;
 import org.jetbrains.annotations.Nullable;
-import qouteall.dimlib.DimensionTemplate;
-import qouteall.dimlib.api.DimensionAPI;
+// TODO: re-implement without DimLib
+// import qouteall.dimlib.DimensionTemplate;
+// import qouteall.dimlib.api.DimensionAPI;
 import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.core.ducks.IEWorld;
 import qouteall.imm_ptl.peripheral.dim_stack.DimStackInfo;

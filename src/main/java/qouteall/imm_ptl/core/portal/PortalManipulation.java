@@ -356,7 +356,7 @@ public class PortalManipulation {
             );
         
         BlockHitResult hitResult = rayTrace.getLeft();
-        List<Portal> hitPortals = rayTrace.getB();
+        List<Portal> hitPortals = rayTrace.getRight();
         
         if (IPMcHelper.hitResultIsMissedOrNull(hitResult)) {
             return null;

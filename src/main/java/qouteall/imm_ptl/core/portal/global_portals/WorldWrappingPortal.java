@@ -89,8 +89,8 @@ public class WorldWrappingPortal extends GlobalTrackedPortal {
         
         portal.setAxisW(Vec3.atLowerCornerOf(axises.getLeft().getNormal()));
         portal.setAxisH(Vec3.atLowerCornerOf(axises.getRight().getNormal()));
-        portal.setWidth(Helper.getCoordinate(areaSize, axises.getA().getAxis()));
-        portal.setHeight(Helper.getCoordinate(areaSize, axises.getB().getAxis()));
+        portal.setWidth(Helper.getCoordinate(areaSize, axises.getLeft().getAxis()));
+        portal.setHeight(Helper.getCoordinate(areaSize, axises.getRight().getAxis()));
         
         portal.setDestDim(serverWorld.dimension());
     }

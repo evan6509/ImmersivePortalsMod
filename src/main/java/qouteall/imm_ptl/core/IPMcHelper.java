@@ -228,7 +228,7 @@ public class IPMcHelper {
         
         // If the portal is not closer, return the hit result we just got
         if (hitResult.getLocation().distanceToSqr(start) < intersection.distanceToSqr(start)) {
-            return new Tuple<>(hitResult, portals);
+            return Pair.of(hitResult, portals);
         }
         
         // If the portal is closer, recurse

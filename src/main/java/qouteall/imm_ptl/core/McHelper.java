@@ -7,7 +7,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
-import net.minecraft.Util;
+import java.util.concurrent.ForkJoinPool;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -165,7 +165,7 @@ public class McHelper {
                     };
                 }
             },
-            Util.backgroundExecutor()
+            ForkJoinPool.commonPool()
         );
         ServerTaskList.of(server).addTask(() -> {
             if (future.isDone()) {

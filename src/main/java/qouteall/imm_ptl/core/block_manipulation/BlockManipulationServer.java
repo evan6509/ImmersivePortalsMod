@@ -13,7 +13,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
-import net.minecraft.util.Tuple;
+import org.apache.commons.lang3.tuple.Pair;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -97,7 +97,7 @@ public class BlockManipulationServer {
         );
     }
     
-    public static Tuple<BlockHitResult, ResourceKey<Level>> getHitResultForPlacing(
+    public static Pair<BlockHitResult, ResourceKey<Level>> getHitResultForPlacing(
         Level world,
         BlockHitResult blockHitResult
     ) {
@@ -117,7 +117,7 @@ public class BlockManipulationServer {
         ).findFirst().orElse(null);
         
         if (portal == null) {
-            return new Tuple<>(blockHitResult, world.dimension());
+            return Pair.of(blockHitResult, world.dimension());
         }
         
         Vec3 newCenter = portal.transformPoint(hitCenter.add(sideVec.scale(0.501)));
@@ -130,7 +130,7 @@ public class BlockManipulationServer {
             blockHitResult.isInside()
         );
         
-        return new Tuple<>(newHitResult, portal.getDestDim());
+        return Pair.of(newHitResult, portal.getDestDim());
     }
     
     public static class RemoteCallables {

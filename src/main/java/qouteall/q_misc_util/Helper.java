@@ -17,7 +17,7 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Tuple;
+import org.apache.commons.lang3.tuple.Pair;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -308,8 +308,8 @@ public class Helper {
         throw new RuntimeException();
     }
     
-    public static <A, B> Tuple<B, A> swaped(Tuple<A, B> p) {
-        return new Tuple<>(p.getB(), p.getA());
+    public static <A, B> Pair<B, A> swaped(Pair<A, B> p) {
+        return Pair.of(p.getRight(), p.getLeft());
     }
     
     public static <T> T uniqueOfThree(T a, T b, T c) {
@@ -341,14 +341,14 @@ public class Helper {
         );
     }
     
-    public static Tuple<Direction.Axis, Direction.Axis> getAnotherTwoAxis(Direction.Axis axis) {
+    public static Pair<Direction.Axis, Direction.Axis> getAnotherTwoAxis(Direction.Axis axis) {
         switch (axis) {
             case X:
-                return new Tuple<>(Direction.Axis.Y, Direction.Axis.Z);
+                return Pair.of(Direction.Axis.Y, Direction.Axis.Z);
             case Y:
-                return new Tuple<>(Direction.Axis.Z, Direction.Axis.X);
+                return Pair.of(Direction.Axis.Z, Direction.Axis.X);
             case Z:
-                return new Tuple<>(Direction.Axis.X, Direction.Axis.Y);
+                return Pair.of(Direction.Axis.X, Direction.Axis.Y);
         }
         throw new IllegalArgumentException();
     }
@@ -370,33 +370,33 @@ public class Helper {
     }
     
     public static Direction[] getAnotherFourDirections(Direction.Axis axisOfNormal) {
-        Tuple<Direction.Axis, Direction.Axis> anotherTwoAxis = getAnotherTwoAxis(
+        Pair<Direction.Axis, Direction.Axis> anotherTwoAxis = getAnotherTwoAxis(
             axisOfNormal
         );
         return new Direction[]{
             Direction.get(
-                Direction.AxisDirection.POSITIVE, anotherTwoAxis.getA()
+                Direction.AxisDirection.POSITIVE, anotherTwoAxis.getLeft()
             ),
             Direction.get(
-                Direction.AxisDirection.POSITIVE, anotherTwoAxis.getB()
+                Direction.AxisDirection.POSITIVE, anotherTwoAxis.getRight()
             ),
             Direction.get(
-                Direction.AxisDirection.NEGATIVE, anotherTwoAxis.getA()
+                Direction.AxisDirection.NEGATIVE, anotherTwoAxis.getLeft()
             ),
             Direction.get(
-                Direction.AxisDirection.NEGATIVE, anotherTwoAxis.getB()
+                Direction.AxisDirection.NEGATIVE, anotherTwoAxis.getRight()
             )
         };
     }
     
-    public static Tuple<Direction, Direction> getPerpendicularDirections(Direction facing) {
-        Tuple<Direction.Axis, Direction.Axis> axises = getAnotherTwoAxis(facing.getAxis());
+    public static Pair<Direction, Direction> getPerpendicularDirections(Direction facing) {
+        Pair<Direction.Axis, Direction.Axis> axises = getAnotherTwoAxis(facing.getAxis());
         if (facing.getAxisDirection() == Direction.AxisDirection.NEGATIVE) {
-            axises = new Tuple<>(axises.getB(), axises.getA());
+            axises = Pair.of(axises.getRight(), axises.getLeft());
         }
-        return new Tuple<>(
-            Direction.get(Direction.AxisDirection.POSITIVE, axises.getA()),
-            Direction.get(Direction.AxisDirection.POSITIVE, axises.getB())
+        return Pair.of(
+            Direction.get(Direction.AxisDirection.POSITIVE, axises.getLeft()),
+            Direction.get(Direction.AxisDirection.POSITIVE, axises.getRight())
         );
     }
     
@@ -575,13 +575,13 @@ public class Helper {
         return stringBuilder.toString();
     }
     
-    public static <A, B> Stream<Tuple<A, B>> composeTwoStreamsWithEqualLength(
+    public static <A, B> Stream<Pair<A, B>> composeTwoStreamsWithEqualLength(
         Stream<A> a,
         Stream<B> b
     ) {
         Iterator<A> aIterator = a.iterator();
         Iterator<B> bIterator = b.iterator();
-        Iterator<Tuple<A, B>> iterator = new Iterator<Tuple<A, B>>() {
+        Iterator<Pair<A, B>> iterator = new Iterator<Pair<A, B>>() {
             
             @Override
             public boolean hasNext() {
@@ -590,8 +590,8 @@ public class Helper {
             }
             
             @Override
-            public Tuple<A, B> next() {
-                return new Tuple<>(aIterator.next(), bIterator.next());
+            public Pair<A, B> next() {
+                return Pair.of(aIterator.next(), bIterator.next());
             }
         };
         
@@ -903,10 +903,10 @@ public class Helper {
         Stream<T> newStream = Streams.stream(iterator);
         return mapReduce(
             newStream,
-            (Tuple<T, S> lastPair, T curr) ->
-                new Tuple<T, S>(curr, function.apply(lastPair.getA(), curr)),
-            new SimpleBox<>(new Tuple<T, S>(firstValue, null))
-        ).map(pair -> pair.getB());
+            (Pair<T, S> lastPair, T curr) ->
+                new Pair<T, S>(curr, function.apply(lastPair.getLeft(), curr)),
+            new SimpleBox<>(new Pair<T, S>(firstValue, null))
+        ).map(pair -> pair.getRight());
     }
     
     public static <T> T makeIntoExpression(T t, Consumer<T> func) {

@@ -7,7 +7,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Direction;
-import net.minecraft.util.Tuple;
+import org.apache.commons.lang3.tuple.Pair;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -179,11 +179,11 @@ public class TransformationManager {
             
             DQuaternion newRawCameraRotation = immediateFinalRot.hamiltonProduct(newGravityRot.getConjugated());
             
-            Tuple<Double, Double> pitchYaw =
+            Pair<Double, Double> pitchYaw =
                 DQuaternion.getPitchYawFromRotation(newRawCameraRotation);
             
-            float finalYaw = (float) (double) (pitchYaw.getB());
-            float finalPitch = (float) (double) (pitchYaw.getA());
+            float finalYaw = (float) (double) (pitchYaw.getRight());
+            float finalPitch = (float) (double) (pitchYaw.getLeft());
             
             if (finalPitch > 90) {
                 finalPitch = 90 - (finalPitch - 90);

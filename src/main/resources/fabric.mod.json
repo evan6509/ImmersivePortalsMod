@@ -36,13 +36,7 @@
       "qouteall.imm_ptl.core.platform_specific.IPModMenuConfigEntry"
     ]
   },
-  "mixins": [
-    "imm_ptl_peripheral.mixins.json",
-    "imm_ptl.mixins.json",
-    "imm_ptl_fabric.mixins.json",
-    "imm_ptl_compat.mixins.json",
-    "q_misc_util.mixins.json"
-  ],
+  "mixins": "__IMMPTL_MIXINS__",
   "depends": {
     "fabricloader": ">=0.19.0",
     "fabric-api": ">=0.152.0",
@@ -55,8 +49,8 @@
     "resolutioncontrol": "*",
     "canvas": "*",
     "cardboard": "*",
-    "iris": ["<1.11.0", ">1.11.1"],
-    "sodium": ["<0.9.0", ">0.9.1"],
+    "iris": "<1.11.0",
+    "sodium": "<0.9.0",
     "gravity_api": "*",
     "vmp": "*"
   },

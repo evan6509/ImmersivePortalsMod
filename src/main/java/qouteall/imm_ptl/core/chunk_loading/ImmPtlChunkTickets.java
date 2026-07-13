@@ -60,8 +60,8 @@ import java.util.concurrent.Executor;
 public class ImmPtlChunkTickets {
     private static final Logger LOGGER = LogUtils.getLogger();
     
-    public static final TicketType<ChunkPos> TICKET_TYPE =
-        TicketType.create("imm_ptl", Comparator.comparingLong(ChunkPos::toLong));
+    public static final TicketType TICKET_TYPE =
+        new TicketType(TicketType.NO_TIMEOUT, 0);
     
     // for debugging
     @SuppressWarnings("FieldMayBeFinal")
