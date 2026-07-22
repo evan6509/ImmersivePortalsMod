@@ -1,6 +1,5 @@
 package qouteall.imm_ptl.core;
 
-import com.mojang.blaze3d.opengl.GlUtil; // ported
 import io.netty.buffer.Unpooled;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -177,7 +176,7 @@ public class IPMcHelper {
      * @return Whatever {@code func} returned.
      */
     public static <T> T withSwitchedContext(Level world, Supplier<T> func) {
-        if (world.isClientSide) {
+        if (world.isClientSide()) {
             return ClientWorldLoader.withSwitchedWorld((ClientLevel) world, func);
         }
         else {
@@ -205,7 +204,7 @@ public class IPMcHelper {
             return Pair.of(
                 BlockHitResult.miss(
                     end,
-                    Direction.getNearest(diff.x, diff.y, diff.z),
+                    Direction.getNearest((int)Math.round(diff.x), (int)Math.round(diff.y), (int)Math.round(diff.z), Direction.NORTH),
                     BlockPos.containing(end)
                 ),
                 portals
@@ -289,10 +288,9 @@ public class IPMcHelper {
         String command
     ) {
         return component.withStyle(
-            style -> style.withClickEvent(new ClickEvent(
-                ClickEvent.Action.RUN_COMMAND,
-                command
-            )).withUnderlined(true)
+            style -> style.withClickEvent(
+                new ClickEvent.RunCommand(command)
+            ).withUnderlined(true)
         );
     }
     
@@ -312,7 +310,7 @@ public class IPMcHelper {
     
     @Environment(EnvType.CLIENT)
     public static boolean isNvidiaVideocard() {
-        return GlUtil.getVendor().toLowerCase().contains("nvidia");
+        return true; // GL vendor check not available in MC 26.2
     }
     
     public static FriendlyByteBuf bytesToBuf(byte[] packetBytes) {

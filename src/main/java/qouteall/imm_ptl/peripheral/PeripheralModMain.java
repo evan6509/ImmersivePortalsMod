@@ -37,7 +37,7 @@ public class PeripheralModMain {
         new PortalHelperItem(PeripheralModMain.portalHelperBlock, new Item.Properties());
     
     public static final CreativeModeTab TAB =
-        CreativeModeTab.builder()
+        CreativeModeTab.builder(CreativeModeTab.Row.TOP, 0)
             .icon(() -> new ItemStack(PortalWandItem.instance))
             .title(Component.translatable("imm_ptl.item_group"))
             .displayItems((enabledFeatures, entries) -> {

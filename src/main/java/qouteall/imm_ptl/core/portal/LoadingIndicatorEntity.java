@@ -4,22 +4,26 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.level.Level;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
+import qouteall.imm_ptl.core.McHelper;
 import qouteall.q_misc_util.my_util.IntBox;
 
 public class LoadingIndicatorEntity extends Entity {
@@ -27,9 +31,12 @@ public class LoadingIndicatorEntity extends Entity {
         EntityType.Builder.of(
             LoadingIndicatorEntity::new,
             MobCategory.MISC
-        ).dimensions(
-            EntityDimensions.fixed(1, 1)
-        ).fireImmune().clientTrackingRange(96).updateInterval(20).build();
+        ).sized(1, 1)
+        .fireImmune().clientTrackingRange(96).updateInterval(20)
+        .build(ResourceKey.create(
+            Registries.ENTITY_TYPE,
+            McHelper.newResourceLocation("immersive_portals", "loading_indicator")
+        ));
     
     private static final EntityDataAccessor<Component> TEXT = SynchedEntityData.defineId(
         LoadingIndicatorEntity.class, EntityDataSerializers.COMPONENT
@@ -60,6 +67,11 @@ public class LoadingIndicatorEntity extends Entity {
                 remove(RemovalReason.KILLED);
             }
         }
+    }
+    
+    @Override
+    public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+        return false;
     }
     
     @Environment(EnvType.CLIENT)
@@ -113,12 +125,12 @@ public class LoadingIndicatorEntity extends Entity {
     }
     
     @Override
-    protected void readAdditionalSaveData(CompoundTag tag) {
+    protected void readAdditionalSaveData(ValueInput input) {
     
     }
     
     @Override
-    protected void addAdditionalSaveData(CompoundTag tag) {
+    protected void addAdditionalSaveData(ValueOutput output) {
     
     }
     
@@ -148,9 +160,9 @@ public class LoadingIndicatorEntity extends Entity {
     
     @Environment(EnvType.CLIENT)
     private void showMessageClient() {
-        Gui inGameHud = Minecraft.getInstance().gui;
-        inGameHud.setOverlayMessage(
-            getText(), false
-        );
+        LocalPlayer clientPlayer = Minecraft.getInstance().player;
+        if (clientPlayer != null) {
+            clientPlayer.sendSystemMessage(getText());
+        }
     }
 }

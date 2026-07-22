@@ -54,8 +54,8 @@ public class PortalAPI {
         Vec3 center = boxSurface.getCenter();
         portal.setPos(center.x, center.y, center.z);
         
-        portal.setAxisW(Vec3.atLowerCornerOf(directions.getLeft().getNormal()));
-        portal.setAxisH(Vec3.atLowerCornerOf(directions.getRight().getNormal()));
+        portal.setAxisW(Vec3.atLowerCornerOf(directions.getLeft().getUnitVec3i()));
+        portal.setAxisH(Vec3.atLowerCornerOf(directions.getRight().getUnitVec3i()));
         portal.setWidth(Helper.getCoordinate(areaSize, directions.getLeft().getAxis()));
         portal.setHeight(Helper.getCoordinate(areaSize, directions.getRight().getAxis()));
     }
@@ -183,7 +183,7 @@ public class PortalAPI {
         McHelper.sendToTrackers(
             entity,
             PacketRedirection.createRedirectedMessage(
-                entity.getServer(),
+                entity.level().getServer(),
                 entity.level().dimension(),
                 packet
             )

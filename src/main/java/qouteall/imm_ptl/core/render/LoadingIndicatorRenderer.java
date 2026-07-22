@@ -19,10 +19,7 @@ public class LoadingIndicatorRenderer extends EntityRenderer<LoadingIndicatorEnt
         return new EntityRenderState();
     }
     
-    @Override
-    public Identifier getTextureLocation(LoadingIndicatorEntity var1) {
-        return null;
-    }
+    // REMOVED in MC 26.2: getTextureLocation no longer overrides a supertype method
     
     @Override
     public void submit(

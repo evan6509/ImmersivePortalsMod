@@ -36,12 +36,12 @@ public record FastBlockAccess(
         ChunkPos centerChunkPos,
         int radiusChunks
     ) {
-        int lowerCX = centerChunkPos.x - radiusChunks;
-        int lowerCY = world.getMinSection();
-        int lowerCZ = centerChunkPos.z - radiusChunks;
-        int upperCX = centerChunkPos.x + radiusChunks;
-        int upperCY = world.getMaxSection();
-        int upperCZ = centerChunkPos.z + radiusChunks;
+        int lowerCX = centerChunkPos.x() - radiusChunks;
+        int lowerCY = McHelper.getMinSectionY(world);
+        int lowerCZ = centerChunkPos.z() - radiusChunks;
+        int upperCX = centerChunkPos.x() + radiusChunks;
+        int upperCY = McHelper.getMaxSectionYExclusive(world);
+        int upperCZ = centerChunkPos.z() + radiusChunks;
         
         return from(world, lowerCX, upperCX, lowerCY, upperCY, lowerCZ, upperCZ);
     }
@@ -60,8 +60,8 @@ public record FastBlockAccess(
         int lY = upperCYExclusive - lowerCY;
         int lZ = upperCZExclusive - lowerCZ;
         
-        int minSectionY = world.getMinSection();
-        int maxSectionYExclusive = world.getMaxSection();
+        int minSectionY = McHelper.getMinSectionY(world);
+        int maxSectionYExclusive = McHelper.getMaxSectionYExclusive(world);
         Validate.isTrue(
             lowerCY >= minSectionY,
             "Min section Y out of range"

@@ -9,6 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.Lightmap;
+import net.minecraft.util.profiling.Profiler;
 import org.joml.Matrix4f;
 import org.joml.Quaternionfc;
 import org.slf4j.Logger;
@@ -71,16 +72,16 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     private void onFarBeforeRendering(
         DeltaTracker deltaTracker, boolean renderWorldIn, CallbackInfo ci
     ) {
-        minecraft.getProfiler().push("ip_pre_total_render");
+        Profiler.get().push("ip_pre_total_render");
         IPGlobal.PRE_TOTAL_RENDER_TASK_LIST.processTasks();
-        minecraft.getProfiler().pop();
+        Profiler.get().pop();
         if (minecraft.level == null) {
             return;
         }
         if (!renderWorldIn) { // when respawning, it will runTick and execute rendering
             return;
         }
-        minecraft.getProfiler().push("ip_pre_render");
+        Profiler.get().push("ip_pre_render");
         // Note do not use delta tick. use partial tick.
         float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
         RenderStates.updatePreRenderInfo(partialTick);
@@ -93,7 +94,7 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         if (IPCGlobal.earlyRemoteUpload) {
             MyRenderHelper.earlyRemoteUpload();
         }
-        minecraft.getProfiler().pop();
+        Profiler.get().pop();
         
         RenderStates.frameIndex++;
     }
@@ -133,9 +134,9 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         GuiPortalRendering._onGameRenderEnd();
         
         if (IPCGlobal.lateClientLightUpdate) {
-            minecraft.getProfiler().push("ip_late_update_light");
+            Profiler.get().push("ip_late_update_light");
             MyRenderHelper.lateUpdateLight();
-            minecraft.getProfiler().pop();
+            Profiler.get().pop();
         }
     }
     
@@ -292,8 +293,8 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
             }
         }
         
-        Matrix4f result = instance.getProjectionMatrix(fov);
-        // copy to avoid unwanted modification
+        // TODO: MC 26.2 port - getProjectionMatrix removed, use default
+        Matrix4f result = new Matrix4f();
         RenderStates.basicProjectionMatrix = new Matrix4f(result);
         
         return result;

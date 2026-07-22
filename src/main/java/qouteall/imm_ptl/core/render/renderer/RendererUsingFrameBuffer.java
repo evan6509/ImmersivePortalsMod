@@ -2,8 +2,6 @@ package qouteall.imm_ptl.core.render.renderer;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.opengl.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
@@ -13,6 +11,7 @@ import qouteall.imm_ptl.core.ducks.IEMinecraftClient;
 import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.render.FrontClipping;
 import qouteall.imm_ptl.core.render.MyRenderHelper;
+import qouteall.imm_ptl.core.render.context_management.RenderStates;
 import qouteall.imm_ptl.core.render.QueryManager;
 import qouteall.imm_ptl.core.render.SecondaryFrameBuffer;
 import qouteall.imm_ptl.core.render.ViewAreaRenderer;
@@ -51,7 +50,7 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
         
         GL11.glDisable(GL11.GL_STENCIL_TEST);
     
-        IPPortingLibCompat.setIsStencilEnabled(client.getMainRenderTarget(), false);
+        IPPortingLibCompat.setIsStencilEnabled(client.gameRenderer.mainRenderTarget(), false);
 //        ((IEFrameBuffer) client.getMainRenderTarget()).setIsStencilBufferEnabledAndReload(false);
     }
     
@@ -70,23 +69,18 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
         
         PortalRendering.pushPortalLayer(portal);
         
-        RenderTarget oldFrameBuffer = client.getMainRenderTarget();
+        RenderTarget oldFrameBuffer = client.gameRenderer.mainRenderTarget();
         
         ((IEMinecraftClient) client).ip_setFrameBuffer(secondaryFrameBuffer.fb);
-        secondaryFrameBuffer.fb.bindWrite(true);
         
-        GlStateManager._clearColor(1, 0, 1, 1);
-        GlStateManager._clearDepth(1);
         GlStateManager._clear(
-            GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT,
-            Minecraft.ON_OSX
+            GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT
         );
         GL11.glDisable(GL11.GL_STENCIL_TEST);
         
         renderPortalContent(portal);
         
         ((IEMinecraftClient) client).ip_setFrameBuffer(oldFrameBuffer);
-        oldFrameBuffer.bindWrite(true);
         
         PortalRendering.popPortalLayer();
         
@@ -116,7 +110,7 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
             ViewAreaRenderer.renderPortalArea(
                 portal, Vec3.ZERO,
                 modelView,
-                RenderSystem.getProjectionMatrix(),
+                RenderStates.basicProjectionMatrix != null ? RenderStates.basicProjectionMatrix : new Matrix4f(),
                 true, true,
                 true, true
             );
@@ -128,7 +122,7 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
             portal,
             secondaryFrameBuffer.fb,
             modelView,
-            RenderSystem.getProjectionMatrix()
+            RenderStates.basicProjectionMatrix != null ? RenderStates.basicProjectionMatrix : new Matrix4f()
         );
     }
     

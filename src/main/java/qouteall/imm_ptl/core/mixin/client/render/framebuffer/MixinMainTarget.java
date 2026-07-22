@@ -1,5 +1,6 @@
 package qouteall.imm_ptl.core.mixin.client.render.framebuffer;
 
+import com.mojang.blaze3d.GpuFormat;
 import com.mojang.blaze3d.pipeline.MainTarget;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import org.lwjgl.opengl.ARBFramebufferObject;
@@ -19,8 +20,8 @@ import static org.lwjgl.opengl.GL30.GL_FLOAT_32_UNSIGNED_INT_24_8_REV;
 @Mixin(MainTarget.class)
 public abstract class MixinMainTarget extends RenderTarget {
     
-    public MixinMainTarget(boolean useDepth) {
-        super(useDepth);
+    public MixinMainTarget(String label, boolean useDepth, GpuFormat format) {
+        super(label, useDepth, format);
         throw new RuntimeException();
     }
     

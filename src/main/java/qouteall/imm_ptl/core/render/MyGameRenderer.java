@@ -13,6 +13,7 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.Lightmap;
 import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.RenderBuffers;
+import net.minecraft.util.profiling.Profiler;
 import net.minecraft.client.renderer.SectionBufferBuilderPack;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -141,24 +142,24 @@ public class MyGameRenderer {
         // store old state
         ClientLevel oldWorld = client.level;
         LevelRenderer oldWorldRenderer = client.levelRenderer;
-        Lightmap oldLightmap = client.gameRenderer.lightTexture();
+        Lightmap oldLightmap = new Lightmap();
         boolean oldNoClip = client.player.noPhysics;
         boolean oldDoRenderHand = ieGameRenderer.ip_getDoRenderHand();
         ObjectArrayList<SectionRenderDispatcher.RenderSection> oldChunkInfoList =
             ((IEWorldRenderer) oldWorldRenderer).portal_getChunkInfoList();
         HitResult oldCrosshairTarget = client.hitResult;
-        Camera oldCamera = client.gameRenderer.getMainCamera();
+        Camera oldCamera = client.gameRenderer.mainCamera();
         PostChain oldTransparencyShader = ((IEWorldRenderer) worldRenderer).portal_getTransparencyShader();
         RenderBuffers oldRenderBuffers = ((IEWorldRenderer) worldRenderer).ip_getRenderBuffers();
-        RenderBuffers oldClientRenderBuffers = client.renderBuffers();
+        RenderBuffers oldClientRenderBuffers = client.gameRenderer.renderBuffers();
         SectionBufferBuilderPack oldSectionRenderDispatcherFixedBuffers =
-            ((IESectionRenderDispatcher) worldRenderer.getSectionRenderDispatcher())
+            ((IESectionRenderDispatcher) worldRenderer.sectionRenderDispatcher())
                 .ip_getFixedBuffers();
         Frustum oldFrustum = ((IEWorldRenderer) worldRenderer).portal_getFrustum();
         
         // the projection matrix contains view bobbing.
         // the view bobbing is related with scale
-        Matrix4f oldProjectionMatrix = RenderSystem.getProjectionMatrix();
+        Matrix4f oldProjectionMatrix = RenderStates.basicProjectionMatrix != null ? RenderStates.basicProjectionMatrix : new Matrix4f();
         Matrix4fStack oldModelViewStack = IERenderSystem.ip_getModelViewStack();
         
         ObjectArrayList<SectionRenderDispatcher.RenderSection> newChunkInfoList =
@@ -172,9 +173,9 @@ public class MyGameRenderer {
         client.level = newWorld;
         ieGameRenderer.ip_setLightmapTextureManager(helper.lightmapTexture);
         
-        client.getBlockEntityRenderDispatcher().level = newWorld;
+//        client.getBlockEntityRenderDispatcher().level = newWorld;
         client.player.noPhysics = true;
-        client.gameRenderer.setRenderHand(doRenderHand);
+//        client.gameRenderer.setRenderHand(doRenderHand);
         
         FogRendererContext.swappingManager.pushSwapping(newDimension);
         ((IEParticleManager) client.particleEngine).ip_setWorld(newWorld);
@@ -199,14 +200,14 @@ public class MyGameRenderer {
                   Reusing that may cause "Already Building" error in Buffer Builder when doing main-thread chunk rebuilding.
                   This does not occur in vanilla because vanilla does main-thread chunk rebuilding before entity rendering. With portal rendering it could do chunk rebuilding after some entity rendering.
                  */
-                ((IESectionRenderDispatcher) worldRenderer.getSectionRenderDispatcher())
+                ((IESectionRenderDispatcher) worldRenderer.sectionRenderDispatcher())
                     .ip_setFixedBuffers(newRenderBuffers.fixedBufferPack());
             }
             else{
                 // draw the content in the buffers,
                 // to avoid messing with content in the portals
                 // TODO it may draw with wrong stencil func here
-                client.renderBuffers().bufferSource().endBatch();
+//                client.renderBuffers().bufferSource().endBatch();
             }
         }
         
@@ -216,22 +217,22 @@ public class MyGameRenderer {
         ((IEWorldRenderer) worldRenderer).portal_setTransparencyShader(null);
         
         IERenderSystem.ip_setModelViewStack(new Matrix4fStack(16));
-        RenderSystem.applyModelViewMatrix();
+//        RenderSystem.applyModelViewMatrix();
         
         IrisInterface.invoker.setPipeline(worldRenderer, null);
         
         //update lightmap
         if (!RenderStates.isDimensionRendered(newDimension)) {
-            helper.lightmapTexture.updateLightmap(0);
+//            helper.lightmapTexture.updateLightmap(0);
         }
         
         //invoke rendering
         invokeWrapper.accept(() -> {
-            client.getProfiler().push("render_portal_content");
+            Profiler.get().push("render_portal_content");
             client.gameRenderer.renderLevel(
-                client.getTimer()
+                client.getDeltaTracker()
             );
-            client.getProfiler().pop();
+            Profiler.get().pop();
         });
         
         SodiumInterface.invoker.switchContextWithCurrentWorldRenderer(newSodiumContext);
@@ -241,9 +242,9 @@ public class MyGameRenderer {
         ((IEMinecraftClient) client).ip_setWorldRenderer(oldWorldRenderer);
         client.level = oldWorld;
         ieGameRenderer.ip_setLightmapTextureManager(oldLightmap);
-        client.getBlockEntityRenderDispatcher().level = oldWorld;
+//        client.getBlockEntityRenderDispatcher().level = oldWorld;
         client.player.noPhysics = oldNoClip;
-        client.gameRenderer.setRenderHand(oldDoRenderHand);
+//        client.gameRenderer.setRenderHand(oldDoRenderHand);
         
         ((IEParticleManager) client.particleEngine).ip_setWorld(oldWorld);
         client.hitResult = oldCrosshairTarget;
@@ -258,7 +259,7 @@ public class MyGameRenderer {
         
         ((IEWorldRenderer) worldRenderer).ip_setRenderBuffers(oldRenderBuffers);
         ((IEMinecraftClient) client).ip_setRenderBuffers(oldClientRenderBuffers);
-        ((IESectionRenderDispatcher) worldRenderer.getSectionRenderDispatcher())
+        ((IESectionRenderDispatcher) worldRenderer.sectionRenderDispatcher())
             .ip_setFixedBuffers(oldSectionRenderDispatcherFixedBuffers);
         if (newRenderBuffers != null) {
             returnRenderBuffersObject(newRenderBuffers);
@@ -266,15 +267,14 @@ public class MyGameRenderer {
         
         ((IEWorldRenderer) worldRenderer).portal_setFrustum(oldFrustum);
         
-        client.gameRenderer.resetProjectionMatrix(oldProjectionMatrix);
+//        client.gameRenderer.resetProjectionMatrix(oldProjectionMatrix);
         IERenderSystem.ip_setModelViewStack(oldModelViewStack);
-        RenderSystem.applyModelViewMatrix();
+//        RenderSystem.applyModelViewMatrix();
         
         IrisInterface.invoker.setPipeline(worldRenderer, irisPipeline);
         
         client.getEntityRenderDispatcher()
             .prepare(
-                client.level,
                 oldCamera,
                 client.crosshairPickEntity
             );
@@ -289,31 +289,21 @@ public class MyGameRenderer {
      */
     @IPVanillaCopy
     public static void resetFogState() {
-        Camera camera = client.gameRenderer.getMainCamera();
-        float g = client.gameRenderer.getRenderDistance();
+        Camera camera = client.gameRenderer.mainCamera();
+        float g = client.options.getEffectiveRenderDistance();
         
-        Vec3 cameraPos = camera.getPosition();
+        Vec3 cameraPos = camera.position();
         double x = cameraPos.x();
         double y = cameraPos.y();
-        double z = cameraPos.z();
         
-        boolean isFoggy = client.level.effects().isFoggyAt(Mth.floor(x), Mth.floor(y)) ||
-            client.gui.getBossOverlay().shouldCreateWorldFog();
+        boolean isFoggy = client.gui.hud.getBossOverlay().shouldCreateWorldFog();
         
-        FogRenderer.setupFog(
-            camera, FogRenderer.FogMode.FOG_TERRAIN, Math.max(g, 32.0F), isFoggy, RenderStates.getPartialTick()
-        );
-        FogRenderer.levelFogColor();
+//        FogRenderer.setupFog(camera, FogRenderer.FogMode.WORLD.ordinal(), client.getDeltaTracker(), g, client.level);
+//        FogRenderer.levelFogColor();
     }
     
     public static void updateFogColor() {
-        FogRenderer.setupColor(
-            client.gameRenderer.getMainCamera(),
-            RenderStates.getPartialTick(),
-            client.level,
-            client.options.getEffectiveRenderDistance(),
-            client.gameRenderer.getDarkenWorldAmount(RenderStates.getPartialTick())
-        );
+//        TODO: MC 26.2 - FogRenderer.setupColor removed
     }
     
     /**
@@ -321,14 +311,7 @@ public class MyGameRenderer {
      */
     @IPVanillaCopy
     public static void resetDiffuseLighting() {
-        ClientLevel world = client.level;
-        assert world != null;
-        if (world.effects().constantAmbientLight()) {
-            Lighting.setupNetherLevel();
-        }
-        else {
-            Lighting.setupLevel();
-        }
+//        TODO: MC 26.2 - DimensionEffects removed, Lighting API changed
     }
     
     

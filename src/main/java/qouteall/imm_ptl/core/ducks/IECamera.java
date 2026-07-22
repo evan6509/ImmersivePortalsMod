@@ -16,4 +16,6 @@ public interface IECamera {
     void ip_setCameraY(float cameraY, float lastCameraY);
     
     void portal_setFocusedEntity(Entity arg);
+    
+    void ip_setRotation(float yRot, float xRot);
 }

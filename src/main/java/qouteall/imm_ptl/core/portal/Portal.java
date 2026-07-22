@@ -1,6 +1,7 @@
 package qouteall.imm_ptl.core.portal;
 
 import com.mojang.logging.LogUtils;
+import com.mojang.serialization.Codec;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.event.Event;
@@ -8,9 +9,16 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 // // Util removed in MC 26.2  // removed in MC 26.2
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -97,13 +105,11 @@ public class Portal extends Entity implements
         return EntityType.Builder.of(
                 constructor,
                 MobCategory.MISC
-            ).dimensions(
-                // eye height should be 0
-                EntityDimensions.fixed(0, 0)
-            ).fireImmune()
+            ).sized(0, 0)
+            .fireImmune()
             .clientTrackingRange(96)
             .updateInterval(20)
-            .build();
+            .build(ResourceKey.create(Registries.ENTITY_TYPE, McHelper.newResourceLocation("immersive_portals", "portal")));
     }
     
     private static final AABB NULL_BOX =
@@ -196,7 +202,6 @@ public class Portal extends Entity implements
     
     // these are caches
     private @Nullable AABB thinBoundingBoxCache;
-    private @Nullable AABB boundingBoxCache;
     private @Nullable Vec3 normalCache;
     private @Nullable Vec3 contentDirectionCache;
     private @Nullable PortalState portalStateCache;
@@ -212,9 +217,9 @@ public class Portal extends Entity implements
     public static final Event<Consumer<Portal>> PORTAL_DISPOSE_SIGNAL =
         Helper.createConsumerEvent();
     
-    public static final Event<BiConsumer<Portal, CompoundTag>> READ_PORTAL_DATA_SIGNAL =
+    public static final Event<BiConsumer<Portal, ValueInput>> READ_PORTAL_DATA_SIGNAL =
         Helper.createBiConsumerEvent();
-    public static final Event<BiConsumer<Portal, CompoundTag>> WRITE_PORTAL_DATA_SIGNAL =
+    public static final Event<BiConsumer<Portal, ValueOutput>> WRITE_PORTAL_DATA_SIGNAL =
         Helper.createBiConsumerEvent();
     
     public Portal(
@@ -229,50 +234,51 @@ public class Portal extends Entity implements
     }
     
     @Override
-    protected void readAdditionalSaveData(CompoundTag compoundTag) {
-        width = compoundTag.getDouble("width");
-        height = compoundTag.getDouble("height");
-        thickness = compoundTag.getDouble("thickness");
-        axisW = Helper.getVec3d(compoundTag, "axisW").normalize();
-        axisH = Helper.getVec3d(compoundTag, "axisH").normalize();
-        dimensionTo = Helper.getWorldId(compoundTag, "dimensionTo");
-        destination = Helper.getVec3d(compoundTag, "destination");
-        specificPlayerId = Helper.getUuid(compoundTag, "specificPlayer");
+    public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+        return false;
+    }
+    
+    @Override
+    protected void readAdditionalSaveData(ValueInput compoundTag) {
+        width = compoundTag.getDoubleOr("width", 0.0);
+        height = compoundTag.getDoubleOr("height", 0.0);
+        thickness = compoundTag.getDoubleOr("thickness", 0.0);
+        axisW = new Vec3(
+            compoundTag.getDoubleOr("axisWX", 0.0),
+            compoundTag.getDoubleOr("axisWY", 0.0),
+            compoundTag.getDoubleOr("axisWZ", 0.0)
+        ).normalize();
+        axisH = new Vec3(
+            compoundTag.getDoubleOr("axisHX", 0.0),
+            compoundTag.getDoubleOr("axisHY", 0.0),
+            compoundTag.getDoubleOr("axisHZ", 0.0)
+        ).normalize();
+        dimensionTo = compoundTag.read("dimensionTo", ResourceKey.codec(Registries.DIMENSION)).orElse(null);
+        destination = new Vec3(
+            compoundTag.getDoubleOr("destinationX", 0.0),
+            compoundTag.getDoubleOr("destinationY", 0.0),
+            compoundTag.getDoubleOr("destinationZ", 0.0)
+        );
+        specificPlayerId = compoundTag.read("specificPlayer", Codec.STRING).map(UUID::fromString).orElse(null);
         
-        if (compoundTag.contains("portalShape")) {
-            CompoundTag portalShapeTag = compoundTag.getCompound("portalShape");
-            PortalShape portalShape = PortalShapeSerialization.deserialize(portalShapeTag);
+        compoundTag.read("portalShape", CompoundTag.CODEC).ifPresent(shapeTag -> {
+            PortalShape portalShape = PortalShapeSerialization.deserialize(shapeTag);
             if (portalShape == null) {
-                LOGGER.error("Cannot deserialize portal shape {}", portalShapeTag);
+                LOGGER.error("Cannot deserialize portal shape");
                 this.portalShape = RectangularPortalShape.INSTANCE;
             }
             else {
                 this.portalShape = portalShape;
             }
-        }
-        else {
+        });
+        
+        if (!compoundTag.child("portalShape").isPresent()) {
             // upgrade old data
-            Mesh2D mesh2D;
+            Mesh2D mesh2D = null;
             
-            if (compoundTag.contains("specialShape")) {
-                // if missing, it will be false
-                boolean shapeNormalized = compoundTag.getBoolean("shapeNormalized");
-                
-                if (shapeNormalized) {
-                    mesh2D = GeometryPortalShape.readOldMeshFromTag(
-                        compoundTag.getList("specialShape", 6)
-                    );
-                }
-                else {
-                    mesh2D = GeometryPortalShape.readOldMeshFromTagNonNormalized(
-                        compoundTag.getList("specialShape", 6),
-                        width / 2, height / 2
-                    );
-                }
-            }
-            else {
-                mesh2D = null;
-            }
+            compoundTag.child("specialShape").ifPresent(specialShapeTag -> {
+                // old data format - skip upgrade path for now
+            });
             
             if (mesh2D == null) {
                 portalShape = RectangularPortalShape.INSTANCE;
@@ -282,77 +288,38 @@ public class Portal extends Entity implements
             }
         }
         
-        if (compoundTag.contains("teleportable")) {
-            teleportable = compoundTag.getBoolean("teleportable");
-        }
+        teleportable = compoundTag.getBooleanOr("teleportable", true);
         
-        if (compoundTag.contains("rotationA")) {
+        if (compoundTag.getDoubleOr("rotationA", 0.0) != 0.0) {
             setRotationTransformationD(new DQuaternion(
-                compoundTag.getFloat("rotationB"),
-                compoundTag.getFloat("rotationC"),
-                compoundTag.getFloat("rotationD"),
-                compoundTag.getFloat("rotationA")
+                compoundTag.getDoubleOr("rotationB", 0.0),
+                compoundTag.getDoubleOr("rotationC", 0.0),
+                compoundTag.getDoubleOr("rotationD", 0.0),
+                compoundTag.getDoubleOr("rotationA", 1.0)
             ));
         }
         else {
             rotation = null;
         }
         
-        if (compoundTag.contains("interactable")) {
-            interactable = compoundTag.getBoolean("interactable");
-        }
+        interactable = compoundTag.getBooleanOr("interactable", true);
+        scaling = compoundTag.getDoubleOr("scale", 1.0);
+        teleportChangesScale = compoundTag.getBooleanOr("teleportChangesScale", true);
+        teleportChangesGravity = compoundTag.getBooleanOr("teleportChangesGravity", IPConfig.getConfig().portalsChangeGravityByDefault);
+        portalTag = compoundTag.getStringOr("portalTag", null);
+        fuseView = compoundTag.getBooleanOr("fuseView", false);
+        renderingMergable = compoundTag.getBooleanOr("renderingMergable", false);
+        crossPortalCollisionEnabled = compoundTag.getBooleanOr("hasCrossPortalCollision", true);
         
-        if (compoundTag.contains("scale")) {
-            scaling = compoundTag.getDouble("scale");
-        }
-        if (compoundTag.contains("teleportChangesScale")) {
-            teleportChangesScale = compoundTag.getBoolean("teleportChangesScale");
-        }
-        if (compoundTag.contains("teleportChangesGravity")) {
-            teleportChangesGravity = compoundTag.getBoolean("teleportChangesGravity");
-        }
-        else {
-            teleportChangesGravity = IPConfig.getConfig().portalsChangeGravityByDefault;
-        }
+        compoundTag.list("commandsOnTeleported", Codec.STRING).ifPresent(list -> {
+            commandsOnTeleported = new java.util.ArrayList<>();
+            for (String command : list) {
+                commandsOnTeleported.add(command);
+            }
+        });
         
-        if (compoundTag.contains("portalTag")) {
-            portalTag = compoundTag.getString("portalTag");
-        }
-        
-        if (compoundTag.contains("fuseView")) {
-            fuseView = compoundTag.getBoolean("fuseView");
-        }
-        
-        if (compoundTag.contains("renderingMergable")) {
-            renderingMergable = compoundTag.getBoolean("renderingMergable");
-        }
-        
-        if (compoundTag.contains("hasCrossPortalCollision")) {
-            crossPortalCollisionEnabled = compoundTag.getBoolean("hasCrossPortalCollision");
-        }
-        
-        if (compoundTag.contains("commandsOnTeleported")) {
-            ListTag list = compoundTag.getList("commandsOnTeleported", 8);
-            commandsOnTeleported = list.stream()
-                .map(t -> ((StringTag) t).getAsString()).collect(Collectors.toList());
-        }
-        else {
-            commandsOnTeleported = null;
-        }
-        
-        if (compoundTag.contains("doRenderPlayer")) {
-            doRenderPlayer = compoundTag.getBoolean("doRenderPlayer");
-        }
-        else {
-            doRenderPlayer = true;
-        }
-        
-        if (compoundTag.contains("isVisible")) {
-            visible = compoundTag.getBoolean("isVisible");
-        }
-        else {
-            visible = true;
-        }
+        doRenderPlayer = compoundTag.getBooleanOr("doRenderPlayer", true);
+        visible = compoundTag.getBooleanOr("isVisible", true);
         
         animation.readFromTag(compoundTag);
         
@@ -362,21 +329,29 @@ public class Portal extends Entity implements
     }
     
     @Override
-    protected void addAdditionalSaveData(CompoundTag compoundTag) {
+    protected void addAdditionalSaveData(ValueOutput compoundTag) {
         compoundTag.putDouble("width", width);
         compoundTag.putDouble("height", height);
         compoundTag.putDouble("thickness", thickness);
-        Helper.putVec3d(compoundTag, "axisW", axisW);
-        Helper.putVec3d(compoundTag, "axisH", axisH);
-        Helper.putWorldId(compoundTag, "dimensionTo", dimensionTo);
-        Helper.putVec3d(compoundTag, "destination", getDestPos());
+        compoundTag.putDouble("axisWX", axisW.x);
+        compoundTag.putDouble("axisWY", axisW.y);
+        compoundTag.putDouble("axisWZ", axisW.z);
+        compoundTag.putDouble("axisHX", axisH.x);
+        compoundTag.putDouble("axisHY", axisH.y);
+        compoundTag.putDouble("axisHZ", axisH.z);
+        compoundTag.store("dimensionTo", ResourceKey.codec(Registries.DIMENSION), dimensionTo);
+        compoundTag.putDouble("destinationX", getDestPos().x);
+        compoundTag.putDouble("destinationY", getDestPos().y);
+        compoundTag.putDouble("destinationZ", getDestPos().z);
         
         if (specificPlayerId != null) {
-            Helper.putUuid(compoundTag, "specificPlayer", specificPlayerId);
+            compoundTag.store("specificPlayer", Codec.STRING, specificPlayerId.toString());
         }
         
-        CompoundTag portalShapeTag = PortalShapeSerialization.serialize(getPortalShape());
-        compoundTag.put("portalShape", portalShapeTag);
+        {
+            CompoundTag shapeTag = PortalShapeSerialization.serialize(getPortalShape());
+            compoundTag.store("portalShape", CompoundTag.CODEC, shapeTag);
+        }
         
         compoundTag.putBoolean("teleportable", teleportable);
         
@@ -408,14 +383,10 @@ public class Portal extends Entity implements
         compoundTag.putBoolean("isVisible", visible);
         
         if (commandsOnTeleported != null) {
-            ListTag list = new ListTag();
+            var listWriter = compoundTag.list("commandsOnTeleported", Codec.STRING);
             for (String command : commandsOnTeleported) {
-                list.add(StringTag.valueOf(command));
+                listWriter.add(command);
             }
-            compoundTag.put(
-                "commandsOnTeleported",
-                list
-            );
         }
         
         animation.writeToTag(compoundTag);
@@ -538,7 +509,7 @@ public class Portal extends Entity implements
     
     public void reloadAndSyncToClientWithTickDelay(int tickDelay) {
         Validate.isTrue(!level().isClientSide(), "must be used on server side");
-        ServerTaskList.of(getServer()).addTask(MyTaskList.withDelay(tickDelay, () -> {
+        ServerTaskList.of(level().getServer()).addTask(MyTaskList.withDelay(tickDelay, () -> {
             reloadAndSyncToClientNextTick();
             return true;
         }));
@@ -554,7 +525,6 @@ public class Portal extends Entity implements
         }
         
         portalStateCache = null;
-        boundingBoxCache = null;
         thinBoundingBoxCache = null;
         normalCache = null;
         contentDirectionCache = null;
@@ -568,12 +538,12 @@ public class Portal extends Entity implements
 //        }
     }
     
-    @Override
-    public @NotNull AABB getBoundingBox() {
-        if (boundingBoxCache == null) {
-            boundingBoxCache = makeBoundingBox();
+    private @NotNull AABB calculateBoundingBox() {
+        if (axisW == null) {
+            return NULL_BOX;
         }
-        return boundingBoxCache;
+        return getPortalShape()
+            .getBoundingBox(getThisSideState(), shouldLimitBoundingBox(), 0.2);
     }
     
     /**
@@ -904,14 +874,15 @@ public class Portal extends Entity implements
     private Packet<ClientGamePacketListener> createSyncPacket() {
         Validate.isTrue(!level().isClientSide());
         
-        CompoundTag compoundTag = new CompoundTag();
-        addAdditionalSaveData(compoundTag);
+        TagValueOutput tagOutput = TagValueOutput.createWithoutContext(ProblemReporter.DISCARDING);
+        addAdditionalSaveData(tagOutput);
+        CompoundTag compoundTag = tagOutput.buildResult();
         
         // the listener generic parameter is contravariant. this is fine
         return (Packet<ClientGamePacketListener>) (Packet)
-            ServerPlayNetworking.createS2CPacket(new ImmPtlNetworking.PortalSyncPacket(
+            ServerPlayNetworking.createClientboundPacket(new ImmPtlNetworking.PortalSyncPacket(
                 getId(), getUUID(), getType(),
-                PortalAPI.serverDimKeyToInt(getServer(), getOriginDim()),
+                PortalAPI.serverDimKeyToInt(level().getServer(), getOriginDim()),
                 getX(), getY(), getZ(),
                 compoundTag
             ));
@@ -927,6 +898,8 @@ public class Portal extends Entity implements
     
     @Override
     public void tick() {
+        setBoundingBox(calculateBoundingBox());
+        
         if (getBoundingBox().equals(NULL_BOX)) {
             LOGGER.error("Abnormal bounding box {}", this);
         }
@@ -956,23 +929,7 @@ public class Portal extends Entity implements
         super.tick();
     }
     
-    @Override
-    protected @NotNull AABB makeBoundingBox() {
-        if (axisW == null) {
-            // it may be called when the portal is not yet initialized
-            boundingBoxCache = null;
-            return NULL_BOX;
-        }
-        if (boundingBoxCache == null) {
-            // the bounding box should be limited for non-global portals
-            // some ticking operations traverse all chunks in bounding box
-            // having large bounding box will cause extreme lag
-            // global portal doesn't tick, so it's ok
-            boundingBoxCache = getPortalShape()
-                .getBoundingBox(getThisSideState(), shouldLimitBoundingBox(), 0.2);
-        }
-        return boundingBoxCache;
-    }
+
     
     protected boolean shouldLimitBoundingBox() {
         return !getIsGlobal();
@@ -1000,7 +957,7 @@ public class Portal extends Entity implements
             if (level() instanceof ServerLevel serverLevel) {
                 ServerLevel destWorld = serverLevel.getServer().getLevel(dimensionTo);
                 if (destWorld == null) {
-                    LOGGER.error("Portal Dest Dimension Missing {}", dimensionTo.location());
+                    LOGGER.error("Portal Dest Dimension Missing {}", dimensionTo.identifier());
                     return false;
                 }
                 boolean inWorldBorder = destWorld.getWorldBorder().isWithinBounds(BlockPos.containing(getDestPos()));
@@ -1023,7 +980,7 @@ public class Portal extends Entity implements
     private boolean isPortalValidClient() {
         boolean contains = ClientWorldLoader.getServerDimensions().contains(dimensionTo);
         if (!contains) {
-            LOGGER.error("Client Portal Dest Dimension Missing {}", dimensionTo.location());
+            LOGGER.error("Client Portal Dest Dimension Missing {}", dimensionTo.identifier());
         }
         return contains;
     }
@@ -1044,8 +1001,8 @@ public class Portal extends Entity implements
             getClass().getSimpleName(),
             getId(),
             getApproximateFacingDirection(),
-            level().dimension().location(), getX(), getY(), getZ(),
-            dimensionTo.location(), getDestPos().x, getDestPos().y, getDestPos().z,
+            level().dimension().identifier(), getX(), getY(), getZ(),
+            dimensionTo.identifier(), getDestPos().x, getDestPos().y, getDestPos().z,
             specificPlayerId != null ? (",specificAccessor:" + specificPlayerId.toString()) : "",
             hasScaling() ? (",scale:" + scaling) : "",
             portalTag != null ? "," + portalTag : ""
@@ -1053,7 +1010,7 @@ public class Portal extends Entity implements
     }
     
     public Direction getApproximateFacingDirection() {
-        return Direction.getNearest(
+        return Direction.getApproximateNearest(
             getNormal().x, getNormal().y, getNormal().z
         );
     }
@@ -1307,7 +1264,7 @@ public class Portal extends Entity implements
             return CHelper.getClientWorld(dimensionTo);
         }
         else {
-            MinecraftServer server = getServer();
+            MinecraftServer server = level().getServer();
             assert server != null;
             return server.getLevel(dimensionTo);
         }
@@ -1568,7 +1525,7 @@ public class Portal extends Entity implements
     
     @Override
     public void refreshDimensions() {
-        boundingBoxCache = null;
+        setBoundingBox(calculateBoundingBox());
     }
     
     // Scaling does not interfere camera transformation
@@ -1652,11 +1609,11 @@ public class Portal extends Entity implements
     }
     
     public Direction getTransformedGravityDirection(Direction oldGravityDir) {
-        Vec3 oldGravityVec = Vec3.atLowerCornerOf(oldGravityDir.getNormal());
+        Vec3 oldGravityVec = Vec3.atLowerCornerOf(oldGravityDir.getUnitVec3i());
         
         Vec3 newGravityVec = transformLocalVecNonScale(oldGravityVec);
         
-        return Direction.getNearest(
+        return Direction.getApproximateNearest(
             newGravityVec.x, newGravityVec.y, newGravityVec.z
         );
     }
@@ -1738,7 +1695,10 @@ public class Portal extends Entity implements
         PortalState oldState = getPortalState();
         
         setPos(pos);
-        readAdditionalSaveData(customData);
+        ValueInput valueInput = TagValueInput.create(
+            ProblemReporter.DISCARDING, level().registryAccess(), customData
+        );
+        readAdditionalSaveData(valueInput);
         
         if (animation.defaultAnimation.durationTicks > 0) {
             animation.defaultAnimation.startClientDefaultAnimation(this, oldState);
@@ -1748,14 +1708,17 @@ public class Portal extends Entity implements
     }
     
     public CompoundTag writePortalDataToNbt() {
-        CompoundTag nbtCompound = new CompoundTag();
-        addAdditionalSaveData(nbtCompound);
-        return nbtCompound;
+        TagValueOutput tagOutput = TagValueOutput.createWithoutContext(ProblemReporter.DISCARDING);
+        addAdditionalSaveData(tagOutput);
+        return tagOutput.buildResult();
     }
     
     public void readPortalDataFromNbt(CompoundTag compound) {
         try {
-            readAdditionalSaveData(compound);
+            ValueInput valueInput = TagValueInput.create(
+                ProblemReporter.DISCARDING, level().registryAccess(), compound
+            );
+            readAdditionalSaveData(valueInput);
         }
         catch (Exception e) {
             LOGGER.error("Failed to read portal data from nbt {}", compound, e);
@@ -1768,7 +1731,7 @@ public class Portal extends Entity implements
     public void updatePortalFromNbt(CompoundTag newNbt) {
         CompoundTag data = writePortalDataToNbt();
         
-        newNbt.getAllKeys().forEach(
+        newNbt.keySet().forEach(
             key -> data.put(key, newNbt.get(key))
         );
         
@@ -1864,7 +1827,7 @@ public class Portal extends Entity implements
         
         return McHelper.isServerChunkFullyLoaded(
             (ServerLevel) getDestWorld(),
-            new ChunkPos(BlockPos.containing(getDestPos()))
+            ChunkPos.containing(BlockPos.containing(getDestPos()))
         );
     }
     

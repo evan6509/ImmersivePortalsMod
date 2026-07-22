@@ -4,6 +4,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import org.apache.commons.lang3.tuple.Pair;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
@@ -41,59 +44,60 @@ public class BreakableMirror extends Mirror {
     }
     
     @Override
-    protected void readAdditionalSaveData(CompoundTag tag) {
-        super.readAdditionalSaveData(tag);
-        if (tag.contains("boxXL")) {
+    protected void readAdditionalSaveData(ValueInput input) {
+        super.readAdditionalSaveData(input);
+        if (input.read("boxXL", CompoundTag.CODEC).isPresent()
+            || input.getDoubleOr("boxXL", 0) != 0
+        ) {
             wallArea = new IntBox(
                 new BlockPos(
-                    tag.getInt("boxXL"),
-                    tag.getInt("boxYL"),
-                    tag.getInt("boxZL")
+                    (int) input.getDoubleOr("boxXL", 0),
+                    (int) input.getDoubleOr("boxYL", 0),
+                    (int) input.getDoubleOr("boxZL", 0)
                 ),
                 new BlockPos(
-                    tag.getInt("boxXH"),
-                    tag.getInt("boxYH"),
-                    tag.getInt("boxZH")
+                    (int) input.getDoubleOr("boxXH", 0),
+                    (int) input.getDoubleOr("boxYH", 0),
+                    (int) input.getDoubleOr("boxZH", 0)
                 )
             );
         }
         else {
             wallArea = null;
         }
-        if (tag.contains("blockPortalShape")) {
-            blockPortalShape = BlockPortalShape.fromTag(tag.getCompound("blockPortalShape"));
-        }
-        else {
+        input.read("blockPortalShape", CompoundTag.CODEC).ifPresent(shapeTag -> {
+            blockPortalShape = BlockPortalShape.fromTag(shapeTag);
+        });
+        if (blockPortalShape == null) {
             blockPortalShape = null;
         }
-        if (tag.contains("unbreakable")) {
-            unbreakable = tag.getBoolean("unbreakable");
-        }
+        unbreakable = input.getBooleanOr("unbreakable", false);
     }
     
     @Override
-    protected void addAdditionalSaveData(CompoundTag tag) {
-        super.addAdditionalSaveData(tag);
+    protected void addAdditionalSaveData(ValueOutput output) {
+        super.addAdditionalSaveData(output);
         if (wallArea != null) {
-            tag.putInt("boxXL", wallArea.l.getX());
-            tag.putInt("boxYL", wallArea.l.getY());
-            tag.putInt("boxZL", wallArea.l.getZ());
-            tag.putInt("boxXH", wallArea.h.getX());
-            tag.putInt("boxYH", wallArea.h.getY());
-            tag.putInt("boxZH", wallArea.h.getZ());
+            output.putDouble("boxXL", wallArea.l.getX());
+            output.putDouble("boxYL", wallArea.l.getY());
+            output.putDouble("boxZL", wallArea.l.getZ());
+            output.putDouble("boxXH", wallArea.h.getX());
+            output.putDouble("boxYH", wallArea.h.getY());
+            output.putDouble("boxZH", wallArea.h.getZ());
         }
         
         if (blockPortalShape != null) {
-            tag.put("blockPortalShape", blockPortalShape.toTag());
+            CompoundTag shapeTag = blockPortalShape.toTag();
+            output.store("blockPortalShape", CompoundTag.CODEC, shapeTag);
         }
         
-        tag.putBoolean("unbreakable", unbreakable);
+        output.putBoolean("unbreakable", unbreakable);
     }
     
     @Override
     public void tick() {
         super.tick();
-        if (!level().isClientSide) {
+        if (!level().isClientSide()) {
             if (!unbreakable) {
                 if (level().getGameTime() % 10 == getId() % 10) {
                     checkWallIntegrity();
@@ -170,7 +174,7 @@ public class BreakableMirror extends Mirror {
             return null;
         }
         
-        BreakableMirror breakableMirror = BreakableMirror.ENTITY_TYPE.create(world);
+        BreakableMirror breakableMirror = BreakableMirror.ENTITY_TYPE.create(world, EntitySpawnReason.COMMAND);
         assert breakableMirror != null;
         double distanceToCenter = isPane ? (1.0 / 16) : 0.5;
         
@@ -187,7 +191,7 @@ public class BreakableMirror extends Mirror {
             pos, facing.getAxis(),
             Helper.getCoordinate(
                 shape.innerAreaBox.getCenterVec().add(
-                    Vec3.atLowerCornerOf(facing.getNormal()).scale(distanceToCenter)
+                    Vec3.atLowerCornerOf(facing.getUnitVec3i()).scale(distanceToCenter)
                 ),
                 facing.getAxis()
             )
@@ -201,8 +205,8 @@ public class BreakableMirror extends Mirror {
         Direction hDirection = perpendicularDirections.getRight();
         breakableMirror.setWidth(Helper.getCoordinate(Helper.getBoxSize(wallBox), wDirection.getAxis()));
         breakableMirror.setHeight(Helper.getCoordinate(Helper.getBoxSize(wallBox), hDirection.getAxis()));
-        breakableMirror.setAxisW(Vec3.atLowerCornerOf(wDirection.getNormal()));
-        breakableMirror.setAxisH(Vec3.atLowerCornerOf(hDirection.getNormal()));
+        breakableMirror.setAxisW(Vec3.atLowerCornerOf(wDirection.getUnitVec3i()));
+        breakableMirror.setAxisH(Vec3.atLowerCornerOf(hDirection.getUnitVec3i()));
         
         initializeMirrorGeometryShape(breakableMirror, facing, shape);
         

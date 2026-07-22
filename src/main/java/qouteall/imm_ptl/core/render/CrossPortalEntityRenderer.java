@@ -120,7 +120,7 @@ public class CrossPortalEntityRenderer {
                         Portal collidingPortal = e.portal;
                         
                         //draw already built triangles
-                        client.renderBuffers().bufferSource().endBatch();
+                        // REMOVED in MC 26.2: client.renderBuffers().bufferSource().endBatch();
                         
                         FrontClipping.setupOuterClipping(matrixStack, collidingPortal);
                     }
@@ -136,7 +136,7 @@ public class CrossPortalEntityRenderer {
         if (!PortalRendering.isRendering()) {
             if (collidedEntities.containsKey(entity)) {
                 //draw it with culling in a separate draw call
-                client.renderBuffers().bufferSource().endBatch();
+                // REMOVED in MC 26.2: client.renderBuffers().bufferSource().endBatch();
                 FrontClipping.disableClipping();
             }
         }
@@ -190,7 +190,7 @@ public class CrossPortalEntityRenderer {
                 if (!Portal.isFlippedPortal(((Portal) renderingPortal), collidingPortal)
                     && !Portal.isReversePortal(((Portal) renderingPortal), collidingPortal)
                 ) {
-                    Vec3 cameraPos = client.gameRenderer.getMainCamera().getPosition();
+                    Vec3 cameraPos = client.gameRenderer.mainCamera().position();
                     
                     Plane innerClipping = collidingPortal.getInnerClipping();
                     
@@ -205,7 +205,7 @@ public class CrossPortalEntityRenderer {
         else {
             FrontClipping.disableClipping();
             // don't draw the existing triangles with culling enabled
-            client.renderBuffers().bufferSource().endBatch();
+            // REMOVED in MC 26.2: client.renderBuffers().bufferSource().endBatch();
             
             FrontClipping.setupInnerClipping(
                 collidingPortal.getInnerClipping(), matrixStack.last().pose(), 0
@@ -220,7 +220,7 @@ public class CrossPortalEntityRenderer {
         Portal transformingPortal,
         PoseStack matrixStack
     ) {
-        Vec3 cameraPos = client.gameRenderer.getMainCamera().getPosition();
+        Vec3 cameraPos = client.gameRenderer.mainCamera().position();
         
         ClientLevel newWorld = ClientWorldLoader.getWorld(transformingPortal.getDestDim());
         
@@ -382,7 +382,7 @@ public class CrossPortalEntityRenderer {
             if (collidingPortal != null && !(entity instanceof LocalPlayer)) {
                 if (renderingPortal instanceof Portal) {
                     if (!Portal.isReversePortal(collidingPortal, ((Portal) renderingPortal))) {
-                        Vec3 cameraPos = PortalRenderer.client.gameRenderer.getMainCamera().getPosition();
+                        Vec3 cameraPos = PortalRenderer.client.gameRenderer.mainCamera().position();
                         
                         boolean isHidden = cameraPos.subtract(collidingPortal.getOriginPos())
                             .dot(collidingPortal.getNormal()) < 0;
@@ -411,7 +411,7 @@ public class CrossPortalEntityRenderer {
         
         double distanceToCamera =
             getRenderingCameraPos(entity)
-                .distanceTo(client.gameRenderer.getMainCamera().getPosition());
+                .distanceTo(client.gameRenderer.mainCamera().position());
         //avoid rendering player too near and block view except mirror
         return distanceToCamera > 1 || PortalRendering.isRenderingOddNumberOfMirrors();
     }

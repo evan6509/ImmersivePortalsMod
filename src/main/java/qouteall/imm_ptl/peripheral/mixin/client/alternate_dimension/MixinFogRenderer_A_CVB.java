@@ -23,14 +23,15 @@ public class MixinFogRenderer_A_CVB {
     private static Vec3 redirectCameraGetPos(Camera camera) {
         ClientLevel world = Minecraft.getInstance().level;
         if (world != null && AlternateDimensions.isAlternateDimension(world)) {
+            Vec3 pos = camera.position();
             return new Vec3(
-                camera.getPosition().x,
-                Math.max(32.0, camera.getPosition().y),
-                camera.getPosition().z
+                pos.x,
+                Math.max(32.0, pos.y),
+                pos.z
             );
         }
         else {
-            return camera.getPosition();
+            return camera.position();
         }
     }
 }

@@ -10,6 +10,7 @@ import net.minecraft.client.player.LocalPlayer;
 // removed in MC 26.2
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
@@ -300,7 +301,6 @@ public class ClientPortalWandPortalCopy {
         
         ResourceKey<Level> currDim = player.level().dimension();
         Vec3 cameraPos = new Vec3(camX, camY, camZ);
-        VertexConsumer vertexConsumer = bufferSource.getBuffer(RenderType.lines());
         
         Vec3 cursorPos = null;
         RenderedPoint currentCursor = cursor.getCurrent();
@@ -313,51 +313,54 @@ public class ClientPortalWandPortalCopy {
             }
         }
         
-        if (cursorPos != null) {
-            WireRenderingHelper.renderSmallCubeFrame(
-                vertexConsumer, cameraPos, cursorPos,
-                colorOfCursor, cursor.getCurrent().scale(), matrixStack
-            );
-        }
-        
-        UnilateralPortalState rect = selection.getCurrent();
-        
-        if (rect != null) {
-            if (rect.dimension() == currDim) {
-                WireRenderingHelper.renderRectFrameFlow(
-                    matrixStack, cameraPos,
-                    vertexConsumer, rect,
-                    colorOfSelection1,
-                    colorOfSelection2
+        Vec3 finalCursorPos = cursorPos;
+        bufferSource.submitCustomGeometry(matrixStack, RenderTypes.LINES, (pose, vertexConsumer) -> {
+            if (finalCursorPos != null) {
+                WireRenderingHelper.renderSmallCubeFrame(
+                    vertexConsumer, cameraPos, finalCursorPos,
+                    colorOfCursor, cursor.getCurrent().scale(), matrixStack
                 );
             }
-        }
-        
-        if (status instanceof Status_PlacingPortal statusPlacingPortal) {
-            DQuaternion orientation = placementOrientation.getCurrent();
-            Double offsetLen = placementOffsetLen.getCurrent();
-            Validate.isTrue(orientation != null);
-            Validate.isTrue(offsetLen != null);
             
-            Vec3 offset = orientation.rotate(new Vec3(0, offsetLen, 0));
+            UnilateralPortalState rect = selection.getCurrent();
             
-            if (cursorPos != null) {
-                PlacementRequirement req = statusPlacingPortal.placementRequirement;
-                UnilateralPortalState placement = new UnilateralPortalState(
-                    currDim,
-                    cursorPos.add(offset),
-                    orientation,
-                    req.width(), req.height()
-                );
+            if (rect != null) {
+                if (rect.dimension() == currDim) {
+                    WireRenderingHelper.renderRectFrameFlow(
+                        matrixStack, cameraPos,
+                        vertexConsumer, rect,
+                        colorOfSelection1,
+                        colorOfSelection2
+                    );
+                }
+            }
+            
+            if (status instanceof Status_PlacingPortal statusPlacingPortal) {
+                DQuaternion orientation = placementOrientation.getCurrent();
+                Double offsetLen = placementOffsetLen.getCurrent();
+                Validate.isTrue(orientation != null);
+                Validate.isTrue(offsetLen != null);
                 
-                WireRenderingHelper.renderRectFrameFlow(
-                    matrixStack, cameraPos,
-                    vertexConsumer, placement,
-                    colorOfPendingPlacement1,
-                    colorOfPendingPlacement2
-                );
+                Vec3 offset = orientation.rotate(new Vec3(0, offsetLen, 0));
+                
+                if (finalCursorPos != null) {
+                    PlacementRequirement req = statusPlacingPortal.placementRequirement;
+                    UnilateralPortalState placement = new UnilateralPortalState(
+                        currDim,
+                        finalCursorPos.add(offset),
+                        orientation,
+                        req.width(), req.height()
+                    );
+                    
+                    WireRenderingHelper.renderRectFrameFlow(
+                        matrixStack, cameraPos,
+                        vertexConsumer, placement,
+                        colorOfPendingPlacement1,
+                        colorOfPendingPlacement2
+                    );
+                }
             }
-        }
+        });
         
     }
 }

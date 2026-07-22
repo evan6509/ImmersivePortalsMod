@@ -6,7 +6,6 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
@@ -61,7 +60,7 @@ public class WireRenderingHelper {
         float green = ((color >> 8) & 0xff) / 255f;
         float blue = (color & 0xff) / 255f;
         
-        LevelRenderer.renderLineBox(
+        renderLineBox(
             matrixStack,
             vertexConsumer,
             -boxSize / 2,
@@ -103,6 +102,56 @@ public class WireRenderingHelper {
         }
         
         return total / totalFactor;
+    }
+    public static void renderLineBox(
+        PoseStack matrixStack,
+        VertexConsumer vertexConsumer,
+        double minX, double minY, double minZ,
+        double maxX, double maxY, double maxZ,
+        float red, float green, float blue, float alpha
+    ) {
+        Matrix4f matrix = matrixStack.last().pose();
+        Matrix3f normal = matrixStack.last().normal();
+        
+        Vec3 p0 = new Vec3(minX, minY, minZ);
+        Vec3 p1 = new Vec3(maxX, minY, minZ);
+        Vec3 p2 = new Vec3(maxX, minY, maxZ);
+        Vec3 p3 = new Vec3(minX, minY, maxZ);
+        Vec3 p4 = new Vec3(minX, maxY, minZ);
+        Vec3 p5 = new Vec3(maxX, maxY, minZ);
+        Vec3 p6 = new Vec3(maxX, maxY, maxZ);
+        Vec3 p7 = new Vec3(minX, maxY, maxZ);
+        
+        putLine(vertexConsumer, red, green, blue, alpha, matrix, normal, p0, p1);
+        putLine(vertexConsumer, red, green, blue, alpha, matrix, normal, p1, p2);
+        putLine(vertexConsumer, red, green, blue, alpha, matrix, normal, p2, p3);
+        putLine(vertexConsumer, red, green, blue, alpha, matrix, normal, p3, p0);
+        putLine(vertexConsumer, red, green, blue, alpha, matrix, normal, p4, p5);
+        putLine(vertexConsumer, red, green, blue, alpha, matrix, normal, p5, p6);
+        putLine(vertexConsumer, red, green, blue, alpha, matrix, normal, p6, p7);
+        putLine(vertexConsumer, red, green, blue, alpha, matrix, normal, p7, p4);
+        putLine(vertexConsumer, red, green, blue, alpha, matrix, normal, p0, p4);
+        putLine(vertexConsumer, red, green, blue, alpha, matrix, normal, p1, p5);
+        putLine(vertexConsumer, red, green, blue, alpha, matrix, normal, p2, p6);
+        putLine(vertexConsumer, red, green, blue, alpha, matrix, normal, p3, p7);
+    }
+    
+    private static void putLine(VertexConsumer vertexConsumer, float red, float green, float blue, float alpha, Matrix4f matrix, Matrix3f normal, Vec3 p1, Vec3 p2) {
+        Vec3 diff = p2.subtract(p1);
+        Vector3f normalTemp = new Vector3f((float) diff.x, (float) diff.y, (float) diff.z);
+        normalTemp.normalize();
+        if (normalTemp.lengthSquared() == 0) normalTemp.set(0, 1, 0);
+        
+        vertexConsumer
+            .addVertex(matrix, (float) p1.x, (float) p1.y, (float) p1.z)
+            .setColor(red, green, blue, alpha)
+            .setNormal(normalTemp.x(), normalTemp.y(), normalTemp.z())
+            ;
+        vertexConsumer
+            .addVertex(matrix, (float) p2.x, (float) p2.y, (float) p2.z)
+            .setColor(red, green, blue, alpha)
+            .setNormal(normalTemp.x(), normalTemp.y(), normalTemp.z())
+            ;
     }
     
     @NotNull

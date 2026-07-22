@@ -44,7 +44,7 @@ public class CHelper {
     
     public static PlayerInfo getClientPlayerListEntry() {
         return Minecraft.getInstance().getConnection().getPlayerInfo(
-            Minecraft.getInstance().player.getGameProfile().getId()
+            Minecraft.getInstance().player.getGameProfile().id()
         );
     }
     
@@ -91,7 +91,7 @@ public class CHelper {
     }
     
     public static void printChat(Component text) {
-        Minecraft.getInstance().gui.getChat().addMessage(text);
+        Minecraft.getInstance().gui.chatListener().handleSystemMessage(text, false);
     }
     
     public static void openLinkConfirmScreen(
@@ -99,8 +99,8 @@ public class CHelper {
         String link
     ) {
         Minecraft client = Minecraft.getInstance();
-        client.setScreen(new ConfirmLinkScreen(
-            (result) -> {
+        client.setScreenAndShow(new ConfirmLinkScreen(
+            (boolean result) -> {
                 if (result) {
                     try {
                         java.awt.Desktop.getDesktop().browse(new URI(link));
@@ -109,14 +109,14 @@ public class CHelper {
                         e.printStackTrace();
                     }
                 }
-                client.setScreen(parent);
+                client.setScreenAndShow(parent);
             },
             link, true
         ));
     }
     
     public static Vec3 getCurrentCameraPos() {
-        return Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        return Minecraft.getInstance().gameRenderer.mainCamera().position();
     }
     
     public static Iterable<Entity> getWorldEntityList(Level world) {
@@ -154,9 +154,9 @@ public class CHelper {
      */
     @Nullable
     public static Identifier getDimensionIconPath(ResourceKey<Level> dimension) {
-        Identifier dimensionId = dimension.location();
+        Identifier dimensionId = dimension.identifier();
         
-        Identifier dimIconPath = Identifier.of(
+        Identifier dimIconPath = Identifier.fromNamespaceAndPath(
             dimensionId.getNamespace(),
             "textures/dimension/" + dimensionId.getPath() + ".png"
         );

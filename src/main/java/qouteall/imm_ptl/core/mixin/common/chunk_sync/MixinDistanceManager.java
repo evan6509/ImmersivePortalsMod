@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.Ticket;
 import net.minecraft.util.SortedArraySet;
+import net.minecraft.world.level.ChunkPos;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -39,7 +40,8 @@ public abstract class MixinDistanceManager implements IEDistanceManager {
         ServerPlayer serverPlayer,
         CallbackInfo ci
     ) {
-        long chunkPos = sectionPos.chunk().toLong();
+        ChunkPos chunkPosObj = sectionPos.chunk();
+        long chunkPos = ChunkPos.pack(chunkPosObj.x(), chunkPosObj.z());
         playersPerChunk.computeIfAbsent(chunkPos, k -> new ObjectOpenHashSet<>());
     }
     

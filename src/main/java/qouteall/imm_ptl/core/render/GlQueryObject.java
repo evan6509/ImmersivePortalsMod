@@ -18,7 +18,7 @@ public class GlQueryObject {
     
     public void performQueryAnySamplePassed(Runnable renderingFunc) {
         // mac does not support any samples passed query
-        if (Minecraft.ON_OSX) {
+        if (com.mojang.blaze3d.platform.MacosUtil.IS_MACOS) {
             performQuerySampleNumPassed(renderingFunc);
             return;
         }

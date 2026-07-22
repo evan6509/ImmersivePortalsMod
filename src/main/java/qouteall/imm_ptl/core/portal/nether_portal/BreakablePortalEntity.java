@@ -12,12 +12,15 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import org.apache.commons.lang3.Validate;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
+import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.core.mc_utils.ServerTaskList;
 import qouteall.imm_ptl.core.portal.Portal;
@@ -60,47 +63,63 @@ public abstract class BreakablePortalEntity extends Portal {
     
     @Override
     public boolean isPortalValid() {
-        if (level().isClientSide) {
+        if (level().isClientSide()) {
             return super.isPortalValid();
         }
         return super.isPortalValid() && blockPortalShape != null && reversePortalId != null;
     }
     
     @Override
-    protected void readAdditionalSaveData(CompoundTag compoundTag) {
+    protected void readAdditionalSaveData(ValueInput compoundTag) {
         super.readAdditionalSaveData(compoundTag);
-        if (compoundTag.contains("netherPortalShape")) {
-            blockPortalShape = new BlockPortalShape(compoundTag.getCompound("netherPortalShape"));
+        if (compoundTag.child("netherPortalShape").isPresent()) {
+            compoundTag.read("netherPortalShape", CompoundTag.CODEC).ifPresent(tag -> {
+                blockPortalShape = new BlockPortalShape(tag);
+            });
         }
         
-        reversePortalId = Helper.getUuid(compoundTag, "reversePortalId");
-        if (reversePortalId == null) {
+        long uuidMost = compoundTag.getLong("reversePortalIdMost").orElse(0L);
+        long uuidLeast = compoundTag.getLong("reversePortalIdLeast").orElse(0L);
+        if (uuidMost == 0L && uuidLeast == 0L) {
             Helper.err("missing reverse portal id " + compoundTag);
             reversePortalId = IPGlobal.NIL_UUID;
         }
+        else {
+            reversePortalId = new UUID(uuidMost, uuidLeast);
+        }
         
-        unbreakable = compoundTag.getBoolean("unbreakable");
+        unbreakable = compoundTag.getBooleanOr("unbreakable", false);
         
-        if (compoundTag.contains("overlayBlockState")) {
-            BlockState overlayBlockState = NbtUtils.readBlockState(
-                level().holderLookup(Registries.BLOCK),
-                compoundTag.getCompound("overlayBlockState")
-            );
-            if (overlayBlockState.isAir()) {
-                overlayInfo = null;
-            }
-            else {
-                double overlayOpacity = compoundTag.getDouble("overlayOpacity");
-                if (overlayOpacity == 0) {
-                    overlayOpacity = 0.5;
-                }
-                double overlayOffset = compoundTag.getDouble("overlayOffset");
-                DQuaternion rotation = Helper.getQuaternion(compoundTag, "overlayRotation");
-                
-                overlayInfo = new OverlayInfo(
-                    overlayBlockState, overlayOpacity, overlayOffset, rotation
+        if (compoundTag.child("overlayBlockState").isPresent()) {
+            compoundTag.read("overlayBlockState", CompoundTag.CODEC).ifPresent(overlayBlockStateTag -> {
+                BlockState overlayBlockState = NbtUtils.readBlockState(
+                    level().holderLookup(Registries.BLOCK),
+                    overlayBlockStateTag
                 );
-            }
+                if (overlayBlockState.isAir()) {
+                    overlayInfo = null;
+                }
+                else {
+                    double overlayOpacity = compoundTag.getDoubleOr("overlayOpacity", 0.0);
+                    if (overlayOpacity == 0) {
+                        overlayOpacity = 0.5;
+                    }
+                    double overlayOffset = compoundTag.getDoubleOr("overlayOffset", 0.0);
+                    DQuaternion rotation = null;
+                    if (compoundTag.child("overlayRotationX").isPresent()) {
+                        rotation = new DQuaternion(
+                            compoundTag.getDoubleOr("overlayRotationX", 0.0),
+                            compoundTag.getDoubleOr("overlayRotationY", 0.0),
+                            compoundTag.getDoubleOr("overlayRotationZ", 0.0),
+                            compoundTag.getDoubleOr("overlayRotationW", 0.0)
+                        );
+                    }
+                    
+                    overlayInfo = new OverlayInfo(
+                        overlayBlockState, overlayOpacity, overlayOffset, rotation
+                    );
+                }
+            });
         }
         else {
             overlayInfo = null;
@@ -108,19 +127,25 @@ public abstract class BreakablePortalEntity extends Portal {
     }
     
     @Override
-    protected void addAdditionalSaveData(CompoundTag compoundTag) {
+    protected void addAdditionalSaveData(ValueOutput compoundTag) {
         super.addAdditionalSaveData(compoundTag);
         if (blockPortalShape != null) {
-            compoundTag.put("netherPortalShape", blockPortalShape.toTag());
+            compoundTag.store("netherPortalShape", CompoundTag.CODEC, blockPortalShape.toTag());
         }
-        Helper.putUuid(compoundTag, "reversePortalId", reversePortalId);
+        compoundTag.putLong("reversePortalIdMost", reversePortalId.getMostSignificantBits());
+        compoundTag.putLong("reversePortalIdLeast", reversePortalId.getLeastSignificantBits());
         compoundTag.putBoolean("unbreakable", unbreakable);
         
         if (overlayInfo != null) {
-            compoundTag.put("overlayBlockState", NbtUtils.writeBlockState(overlayInfo.blockState));
+            compoundTag.store("overlayBlockState", CompoundTag.CODEC, NbtUtils.writeBlockState(overlayInfo.blockState));
             compoundTag.putDouble("overlayOpacity", overlayInfo.opacity);
             compoundTag.putDouble("overlayOffset", overlayInfo.offset);
-            Helper.putQuaternion(compoundTag, "overlayRotation", overlayInfo.rotation);
+            if (overlayInfo.rotation != null) {
+                compoundTag.putDouble("overlayRotationX", overlayInfo.rotation.x);
+                compoundTag.putDouble("overlayRotationY", overlayInfo.rotation.y);
+                compoundTag.putDouble("overlayRotationZ", overlayInfo.rotation.z);
+                compoundTag.putDouble("overlayRotationW", overlayInfo.rotation.w);
+            }
         }
     }
     
@@ -145,7 +170,7 @@ public abstract class BreakablePortalEntity extends Portal {
     
     private BreakablePortalEntity getReversePortal() {
         
-        ServerLevel world = getServer().getLevel(getDestDim());
+        ServerLevel world = level().getServer().getLevel(getDestDim());
         Entity entity = world.getEntity(reversePortalId);
         if (entity instanceof BreakablePortalEntity) {
             return (BreakablePortalEntity) entity;
@@ -177,7 +202,7 @@ public abstract class BreakablePortalEntity extends Portal {
     }
     
     private void checkPortalIntegrity() {
-        Validate.isTrue(!level().isClientSide);
+        Validate.isTrue(!level().isClientSide());
         
         if (!isPortalValid()) {
             remove(RemovalReason.KILLED);
@@ -243,7 +268,7 @@ public abstract class BreakablePortalEntity extends Portal {
             reversePortal.shouldBreakPortal = true;
         }
         else {
-            ServerTaskList.of(getServer()).addTask(MyTaskList.withRetryNumberLimit(
+            ServerTaskList.of(level().getServer()).addTask(MyTaskList.withRetryNumberLimit(
                 30,
                 () -> {
                     if (this.isRemoved()) {

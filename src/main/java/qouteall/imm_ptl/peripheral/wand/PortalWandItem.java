@@ -14,19 +14,17 @@ import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
-// InteractionResultHolder removed in MC 26.2
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 import qouteall.imm_ptl.core.IPCGlobal;
 import qouteall.imm_ptl.core.IPMcHelper;
@@ -34,6 +32,7 @@ import qouteall.imm_ptl.core.block_manipulation.BlockManipulationServer;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 public class PortalWandItem extends Item {
     public static final PortalWandItem instance = new PortalWandItem(new Properties());
@@ -99,12 +98,6 @@ public class PortalWandItem extends Item {
         
         public static final Mode FALLBACK = CREATE_PORTAL;
         
-        public static Mode fromTag(CompoundTag tag) {
-            String mode = tag.getString("mode");
-            
-            return fromStr(mode);
-        }
-        
         public static Mode fromStr(String mode) {
             return switch (mode) {
                 case "create_portal" -> CREATE_PORTAL;
@@ -120,13 +113,6 @@ public class PortalWandItem extends Item {
                 case DRAG_PORTAL -> COPY_PORTAL;
                 case COPY_PORTAL -> CREATE_PORTAL;
             };
-        }
-        
-        public CompoundTag toTag() {
-            CompoundTag tag = new CompoundTag();
-            String modeString = toStr();
-            tag.putString("mode", modeString);
-            return tag;
         }
         
         public String toStr() {
@@ -181,7 +167,7 @@ public class PortalWandItem extends Item {
     }
     
     @Override
-    public InteractionResultHolder<ItemStack> use(Level world, Player player, InteractionHand hand) {
+    public InteractionResult use(Level world, Player player, InteractionHand hand) {
         ItemStack itemStack = player.getItemInHand(hand);
         Mode mode = itemStack.getOrDefault(COMPONENT_TYPE, Mode.FALLBACK);
         
@@ -190,7 +176,7 @@ public class PortalWandItem extends Item {
                 if (!PortalWandInteraction.isDragging(((ServerPlayer) player))) {
                     Mode nextMode = mode.next();
                     itemStack.set(COMPONENT_TYPE, nextMode);
-                    return new InteractionResultHolder<>(InteractionResult.SUCCESS, itemStack);
+                    return InteractionResult.SUCCESS;
                 }
             }
         }
@@ -223,16 +209,16 @@ public class PortalWandItem extends Item {
     @Override
     public void appendHoverText(
         ItemStack stack, Item.TooltipContext tooltipContext,
-        List<Component> tooltip, TooltipFlag tooltipFlag
+        TooltipDisplay display, Consumer<Component> adder, TooltipFlag tooltipFlag
     ) {
-        super.appendHoverText(stack, tooltipContext, tooltip, tooltipFlag);
+        super.appendHoverText(stack, tooltipContext, display, adder, tooltipFlag);
         
-        tooltip.add(Component.translatable(
+        adder.accept(Component.translatable(
             "imm_ptl.wand.item_desc_1",
             Minecraft.getInstance().options.keyShift.getTranslatedKeyMessage(),
             Minecraft.getInstance().options.keyUse.getTranslatedKeyMessage()
         ));
-        tooltip.add(Component.translatable(
+        adder.accept(Component.translatable(
             "imm_ptl.wand.item_desc_2",
             Minecraft.getInstance().options.keyShift.getTranslatedKeyMessage(),
             Minecraft.getInstance().options.keyAttack.getTranslatedKeyMessage()

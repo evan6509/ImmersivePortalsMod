@@ -11,6 +11,7 @@ import net.minecraft.client.player.LocalPlayer;
 // removed in MC 26.2
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
@@ -231,7 +232,6 @@ public class ClientPortalWandPortalCreation {
         
         ResourceKey<Level> currDim = player.level().dimension();
         
-        VertexConsumer vertexConsumer = bufferSource.getBuffer(RenderType.lines());
         Vec3 cameraPos = new Vec3(camX, camY, camZ);
         
         WithDim<Circle> circle = protoPortal.getCursorConstraintCircle();
@@ -239,8 +239,6 @@ public class ClientPortalWandPortalCreation {
         Vec3 renderedCursor = ClientPortalWandPortalCreation.cursor.getCurrent();
         
         if (circle != null && renderedCursor != null) {
-            // the cursor interpolates along line
-            // it may not always be on the circle
             renderedCursor = circle.value().projectToCircle(renderedCursor);
         }
         
@@ -259,95 +257,96 @@ public class ClientPortalWandPortalCreation {
             circle = protoPortal.getCursorConstraintCircle();
         }
         
-        // render the proto-portal
-        if (renderedProtoPortal.firstSide != null && currDim == renderedProtoPortal.firstSide.dimension) {
-            WireRenderingHelper.renderSmallCubeFrame(
-                vertexConsumer, cameraPos, renderedProtoPortal.firstSide.leftBottom,
-                colorOfFirstSideLeftBottom, 1.0, matrixStack
-            );
-            
-            if (renderedProtoPortal.firstSide.rightBottom != null) {
+        ProtoPortal finalRenderedProtoPortal = renderedProtoPortal;
+        WithDim<Circle> finalCircle = circle;
+        Vec3 finalRenderedCursor = renderedCursor;
+        
+        bufferSource.submitCustomGeometry(matrixStack, RenderTypes.LINES, (pose, vertexConsumer) -> {
+            if (finalRenderedProtoPortal.firstSide != null && currDim == finalRenderedProtoPortal.firstSide.dimension) {
                 WireRenderingHelper.renderSmallCubeFrame(
-                    vertexConsumer, cameraPos, renderedProtoPortal.firstSide.rightBottom,
-                    colorOfFirstSideRightBottom, 1.0, matrixStack
-                );
-            }
-            if (renderedProtoPortal.firstSide.leftTop != null) {
-                WireRenderingHelper.renderSmallCubeFrame(
-                    vertexConsumer, cameraPos, renderedProtoPortal.firstSide.leftTop,
-                    colorOfFirstSideLeftUp, 1.0, matrixStack
+                    vertexConsumer, cameraPos, finalRenderedProtoPortal.firstSide.leftBottom,
+                    colorOfFirstSideLeftBottom, 1.0, matrixStack
                 );
                 
-                WandUtil.renderPortalAreaGrid(
-                    vertexConsumer,
-                    cameraPos,
-                    renderedProtoPortal.firstSide,
-                    colorOfFirstPortalArea,
+                if (finalRenderedProtoPortal.firstSide.rightBottom != null) {
+                    WireRenderingHelper.renderSmallCubeFrame(
+                        vertexConsumer, cameraPos, finalRenderedProtoPortal.firstSide.rightBottom,
+                        colorOfFirstSideRightBottom, 1.0, matrixStack
+                    );
+                }
+                if (finalRenderedProtoPortal.firstSide.leftTop != null) {
+                    WireRenderingHelper.renderSmallCubeFrame(
+                        vertexConsumer, cameraPos, finalRenderedProtoPortal.firstSide.leftTop,
+                        colorOfFirstSideLeftUp, 1.0, matrixStack
+                    );
+                    
+                    WandUtil.renderPortalAreaGrid(
+                        vertexConsumer,
+                        cameraPos,
+                        finalRenderedProtoPortal.firstSide,
+                        colorOfFirstPortalArea,
+                        matrixStack
+                    );
+                }
+            }
+            
+            if (finalRenderedProtoPortal.secondSide != null && currDim == finalRenderedProtoPortal.secondSide.dimension) {
+                WireRenderingHelper.renderSmallCubeFrame(
+                    vertexConsumer, cameraPos, finalRenderedProtoPortal.secondSide.leftBottom,
+                    colorOfSecondSideLeftBottom, 1.0, matrixStack
+                );
+                
+                if (finalRenderedProtoPortal.secondSide.rightBottom != null) {
+                    WireRenderingHelper.renderSmallCubeFrame(
+                        vertexConsumer, cameraPos, finalRenderedProtoPortal.secondSide.rightBottom,
+                        colorOfSecondSideRightBottom, 1.0, matrixStack
+                    );
+                }
+                if (finalRenderedProtoPortal.secondSide.leftTop != null) {
+                    WireRenderingHelper.renderSmallCubeFrame(
+                        vertexConsumer, cameraPos, finalRenderedProtoPortal.secondSide.leftTop,
+                        colorOfSecondSideLeftUp, 1.0, matrixStack
+                    );
+                    
+                    WandUtil.renderPortalAreaGrid(
+                        vertexConsumer,
+                        cameraPos,
+                        finalRenderedProtoPortal.secondSide,
+                        colorOfSecondPortalArea,
+                        matrixStack
+                    );
+                }
+            }
+            
+            WithDim<Circle> renderedCircle = finalCircle != null ?
+                finalCircle : finalRenderedProtoPortal.getCursorConstraintCircle();
+            if (renderedCircle != null && renderedCircle.dimension() == currDim) {
+                WireRenderingHelper.renderCircle(
+                    vertexConsumer, cameraPos,
+                    renderedCircle.value(),
+                    colorOfCircle,
                     matrixStack
                 );
             }
-        }
-        
-        if (renderedProtoPortal.secondSide != null && currDim == renderedProtoPortal.secondSide.dimension) {
-            WireRenderingHelper.renderSmallCubeFrame(
-                vertexConsumer, cameraPos, renderedProtoPortal.secondSide.leftBottom,
-                colorOfSecondSideLeftBottom, 1.0, matrixStack
-            );
             
-            if (renderedProtoPortal.secondSide.rightBottom != null) {
-                WireRenderingHelper.renderSmallCubeFrame(
-                    vertexConsumer, cameraPos, renderedProtoPortal.secondSide.rightBottom,
-                    colorOfSecondSideRightBottom, 1.0, matrixStack
-                );
+            RenderedPlane currRenderedPlane = renderedPlane.getCurrent();
+            if (currRenderedPlane != null &&
+                currRenderedPlane.plane() != null &&
+                currRenderedPlane.plane().dimension() == currDim
+            ) {
+                double scale = currRenderedPlane.scale();
+                if (scale > 0.01) {
+                    WireRenderingHelper.renderPlane(
+                        vertexConsumer,
+                        cameraPos, currRenderedPlane.plane().value(),
+                        scale,
+                        colorOfPlane,
+                        matrixStack,
+                        true
+                    );
+                }
             }
-            if (renderedProtoPortal.secondSide.leftTop != null) {
-                WireRenderingHelper.renderSmallCubeFrame(
-                    vertexConsumer, cameraPos, renderedProtoPortal.secondSide.leftTop,
-                    colorOfSecondSideLeftUp, 1.0, matrixStack
-                );
-                
-                WandUtil.renderPortalAreaGrid(
-                    vertexConsumer,
-                    cameraPos,
-                    renderedProtoPortal.secondSide,
-                    colorOfSecondPortalArea,
-                    matrixStack
-                );
-            }
-        }
-        
-        VertexConsumer debugLineStripConsumer = bufferSource.getBuffer(RenderType.debugLineStrip(1));
-        
-        // render the circle
-        WithDim<Circle> renderedCircle = circle != null ?
-            circle : renderedProtoPortal.getCursorConstraintCircle();
-        if (renderedCircle != null && renderedCircle.dimension() == currDim) {
-            WireRenderingHelper.renderCircle(
-                debugLineStripConsumer, cameraPos,
-                renderedCircle.value(),
-                colorOfCircle,
-                matrixStack
-            );
-        }
-        
-        // render the plane (don't render the plane if renders circle)
-        RenderedPlane currRenderedPlane = renderedPlane.getCurrent();
-        if (currRenderedPlane != null &&
-            currRenderedPlane.plane() != null &&
-            currRenderedPlane.plane().dimension() == currDim
-        ) {
-            double scale = currRenderedPlane.scale();
-            if (scale > 0.01) {
-                WireRenderingHelper.renderPlane(
-                    debugLineStripConsumer,
-                    cameraPos, currRenderedPlane.plane().value(),
-                    scale,
-                    colorOfPlane,
-                    matrixStack,
-                    true
-                );
-            }
-        }
+        });
     }
     
 }

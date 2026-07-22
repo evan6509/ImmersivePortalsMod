@@ -1,18 +1,17 @@
 package qouteall.imm_ptl.core.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
-// removed in MC 26.2
-import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.Sheets;
-// BlockRenderDispatcher removed in MC 26.2
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-// BakedModel removed in MC 26.2
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.block.BlockStateModelSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
@@ -49,7 +48,7 @@ public class OverlayRendering {
     public static void onRenderPortalEntity(
         Portal portal,
         PoseStack matrixStack,
-        MultiBufferSource vertexConsumerProvider
+        SubmitNodeCollector vertexConsumerProvider
     ) {
         if (IrisInterface.invoker.isShaders()) {
             if (!shaderOverlayWarned) {
@@ -70,18 +69,23 @@ public class OverlayRendering {
         }
     }
     
-    public static List<BakedQuad> getQuads(BakedModel model, BlockState blockState, Vec3 portalNormal) {
-        Direction facing = Direction.getNearest(portalNormal.x, portalNormal.y, portalNormal.z);
+    public static List<BakedQuad> getQuads(BlockStateModel model, Vec3 portalNormal) {
+        Direction facing = Direction.getApproximateNearest(portalNormal);
+        
+        List<BlockStateModelPart> parts = new ArrayList<>();
+        model.collectParts(random, parts);
         
         List<BakedQuad> result = new ArrayList<>();
-        
-        result.addAll(model.getQuads(blockState, facing, random));
-        
-        result.addAll(model.getQuads(blockState, null, random));
+        for (BlockStateModelPart part : parts) {
+            result.addAll(part.getQuads(facing));
+            result.addAll(part.getQuads(null));
+        }
         
         if (result.isEmpty()) {
-            for (Direction direction : Direction.values()) {
-                result.addAll(model.getQuads(blockState, direction, random));
+            for (BlockStateModelPart part : parts) {
+                for (Direction direction : Direction.values()) {
+                    result.addAll(part.getQuads(direction));
+                }
             }
         }
         
@@ -95,76 +99,9 @@ public class OverlayRendering {
         BreakablePortalEntity portal,
         float partialTick,
         PoseStack matrixStack,
-        MultiBufferSource vertexConsumerProvider
+        SubmitNodeCollector vertexConsumerProvider
     ) {
-//        if (PortalRendering.isRendering()) {
-//            return;
-//        }
-        
-        BreakablePortalEntity.OverlayInfo overlay = portal.getActualOverlay();
-        
-        if (overlay == null) {
-            return;
-        }
-        
-        BlockState blockState = overlay.blockState();
-        
-        Vec3 cameraPos = CHelper.getCurrentCameraPos();
-        
-        if (blockState == null) {
-            return;
-        }
-        
-        BlockRenderDispatcher blockRenderManager = Minecraft.getInstance().getBlockRenderer();
-        
-        BlockPortalShape blockPortalShape = portal.blockPortalShape;
-        if (blockPortalShape == null) {
-            return;
-        }
-        
-        matrixStack.pushPose();
-        
-        Vec3 offset = portal.getNormal().scale(overlay.offset());
-        
-        Vec3 pos = portal.position();
-        
-        matrixStack.translate(offset.x, offset.y, offset.z);
-        
-        BakedModel model = blockRenderManager.getBlockModel(blockState);
-        RenderType renderLayer = Sheets.translucentCullBlockSheet();
-        VertexConsumer buffer = vertexConsumerProvider.getBuffer(renderLayer);
-        
-        List<BakedQuad> quads = getQuads(model, blockState, portal.getNormal());
-        
-        random.setSeed(0);
-        
-        for (BlockPos blockPos : blockPortalShape.area) {
-            matrixStack.pushPose();
-            matrixStack.translate(
-                blockPos.getX() - pos.x, blockPos.getY() - pos.y, blockPos.getZ() - pos.z
-            );
-            
-            if (overlay.rotation() != null) {
-                matrixStack.mulPose(overlay.rotation().toMcQuaternion());
-            }
-            
-            for (BakedQuad quad : quads) {
-                SodiumInterface.invoker.markSpriteActive(quad.getSprite());
-                buffer.putBulkData(
-                    matrixStack.last(),
-                    quad,
-                    new float[]{1.0F, 1.0F, 1.0F, 1.0F},
-                    1.0f, 1.0f, 1.0f, (float) overlay.opacity(),
-                    new int[]{14680304, 14680304, 14680304, 14680304},//packed light value
-                    OverlayTexture.NO_OVERLAY,
-                    true
-                );
-            }
-            
-            matrixStack.popPose();
-        }
-        
-        matrixStack.popPose();
-        
+        // TODO: MC 26.2 port - needs replacement for removed BlockRenderDispatcher/BakedModel API
+        // The new API uses BlockStateModelSet.get(blockState) and submitBlockModel() on OrderedSubmitNodeCollector
     }
 }

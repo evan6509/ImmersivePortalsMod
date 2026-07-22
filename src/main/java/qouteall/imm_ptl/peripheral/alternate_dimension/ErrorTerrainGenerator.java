@@ -31,6 +31,7 @@ import qouteall.q_misc_util.Helper;
 
 import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeUnit;
 
 public class ErrorTerrainGenerator extends DelegatedChunkGenerator {
@@ -84,7 +85,7 @@ public class ErrorTerrainGenerator extends DelegatedChunkGenerator {
                 new CacheLoader<ChunkPos, RegionErrorTerrainGenerator>() {
                     public RegionErrorTerrainGenerator load(ChunkPos key) {
                         return new RegionErrorTerrainGenerator(
-                            key.x, key.z,
+                            key.x(), key.z(),
                             System.nanoTime()
                             // use the system time as seed
                             // there is no need to keep the error terrain generation consistent
@@ -111,13 +112,13 @@ public class ErrorTerrainGenerator extends DelegatedChunkGenerator {
         return CompletableFuture.supplyAsync(() -> {
             doPopulateNoise(chunkAccess);
             return chunkAccess;
-        }, Util.backgroundExecutor()).thenApplyAsync((chunkx) -> {
+        }, ForkJoinPool.commonPool()).thenApplyAsync((chunkx) -> {
             for (LevelChunkSection chunkSection : locked) {
                 chunkSection.release();
             }
             
             return chunkx;
-        }, Util.backgroundExecutor());
+        }, ForkJoinPool.commonPool());
     }
     
     public void doPopulateNoise(ChunkAccess chunk) {
@@ -127,8 +128,8 @@ public class ErrorTerrainGenerator extends DelegatedChunkGenerator {
         Heightmap surfaceHeightMap = protoChunk.getOrCreateHeightmapUnprimed(Heightmap.Types.WORLD_SURFACE_WG);
         BlockPos.MutableBlockPos mutable = new BlockPos.MutableBlockPos();
         
-        int regionX = Math.floorDiv(pos.x, regionChunkNum);
-        int regionZ = Math.floorDiv(pos.z, regionChunkNum);
+        int regionX = Math.floorDiv(pos.x(), regionChunkNum);
+        int regionZ = Math.floorDiv(pos.z(), regionChunkNum);
         RegionErrorTerrainGenerator generator = Helper.noError(() ->
             cache.get(new ChunkPos(regionX, regionZ))
         );
@@ -139,9 +140,9 @@ public class ErrorTerrainGenerator extends DelegatedChunkGenerator {
             for (int localX = 0; localX < 16; localX++) {
                 for (int localZ = 0; localZ < 16; localZ++) {
                     for (int localY = 0; localY < 16; localY++) {
-                        int worldX = pos.x * 16 + localX;
+                        int worldX = pos.x() * 16 + localX;
                         int worldY = sectionY * 16 + localY;
-                        int worldZ = pos.z * 16 + localZ;
+                        int worldZ = pos.z() * 16 + localZ;
                         
                         BlockState currBlockState = generator.getBlockComposition(
                             worldX, worldY, worldZ

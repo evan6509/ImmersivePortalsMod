@@ -1,12 +1,15 @@
 package qouteall.imm_ptl.core.render.context_management;
 
 import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.client.renderer.fog.FogRenderer;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector4f;
 import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.ducks.IECamera;
 
@@ -67,8 +70,6 @@ public class FogRendererContext {
     ) {
         Minecraft client = Minecraft.getInstance();
         
-        client.getProfiler().push("get_fog_color");
-        
         ClientLevel oldWorld = client.level;
         
         ResourceKey<Level> newWorldKey = destWorld.dimension();
@@ -85,26 +86,25 @@ public class FogRendererContext {
         
         Camera newCamera = new Camera();
         ((IECamera) newCamera).portal_setPos(pos);
-        ((IECamera) newCamera).portal_setFocusedEntity(client.cameraEntity);
+        ((IECamera) newCamera).portal_setFocusedEntity(client.getCameraEntity());
         
         try {
-            FogRenderer.setupColor(
+            FogData fogData = new FogRenderer().setupFog(
                 newCamera,
-                RenderStates.getPartialTick(),
-                destWorld,
                 client.options.getEffectiveRenderDistance(),
-                client.gameRenderer.getDarkenWorldAmount(RenderStates.getPartialTick())
+                DeltaTracker.ZERO,
+                RenderStates.getPartialTick(),
+                destWorld
             );
             
-            Vec3 result = getCurrentFogColor.get();
+            Vector4f fogColor = fogData.color;
+            Vec3 result = new Vec3(fogColor.x, fogColor.y, fogColor.z);
             
             return result;
         }
         finally {
             swappingManager.popSwapping();
             client.level = oldWorld;
-            
-            client.getProfiler().pop();
         }
     }
     

@@ -5,11 +5,13 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.TextAlignment;
 import net.minecraft.client.gui.Gui;
-// GuiGraphics removed in MC 26.2
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.MultiLineLabel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.util.profiling.Profiler;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.TreeMap;
@@ -63,7 +65,7 @@ public class CustomTextOverlay {
      * {@link Gui#render(GuiGraphics, float)}
      * {@link net.minecraft.client.gui.screens.AlertScreen}
      */
-    public static void render(GuiGraphics guiGraphics, DeltaTracker deltaTracker) {
+    public static void render(GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker) {
         long currTime = System.nanoTime();
         
         boolean removes = ENTRIES.entrySet().removeIf(e -> e.getValue().clearingTime < currTime);
@@ -100,34 +102,33 @@ public class CustomTextOverlay {
         
         Minecraft minecraft = Minecraft.getInstance();
         
-        guiGraphics.pose().pushPose();
+        guiGraphics.pose().pushMatrix();
         
         int guiScaledWidth = minecraft.getWindow().getGuiScaledWidth();
         int guiScaledHeight = minecraft.getWindow().getGuiScaledHeight();
         
-        Font font = minecraft.gui.getFont();
-        
-        minecraft.getProfiler().push("imm_ptl_custom_overlay");
+        Profiler.get().push("imm_ptl_custom_overlay");
         if (renderAtBottomCenter) {
-            // Note: the parchment names are incorrect
-            multiLineLabelCache.renderCentered(
-                guiGraphics,
-                guiScaledWidth / 2, // x
-                (int) (guiScaledHeight * 0.75) // y
+            multiLineLabelCache.visitLines(
+                TextAlignment.CENTER,
+                guiScaledWidth / 2,
+                (int) (guiScaledHeight * 0.75),
+                9,
+                guiGraphics.textRenderer()
             );
         }
         else {
-            multiLineLabelCache.renderLeftAligned(
-                guiGraphics,
-                10, // x
-                10, // y
-                9, // line height
-                0xffffffff // color
+            multiLineLabelCache.visitLines(
+                TextAlignment.LEFT,
+                10,
+                10,
+                9,
+                guiGraphics.textRenderer()
             );
         }
         
-        guiGraphics.pose().popPose();
+        guiGraphics.pose().popMatrix();
         
-        minecraft.getProfiler().pop();
+        Profiler.get().pop();
     }
 }

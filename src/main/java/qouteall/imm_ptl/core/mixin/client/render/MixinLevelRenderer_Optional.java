@@ -31,43 +31,7 @@ public class MixinLevelRenderer_Optional {
     @Final
     private Minecraft minecraft;
     
-    //avoid translucent sort while rendering portal
-    @Redirect(
-        method = "renderSectionLayer",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/RenderType;translucent()Lnet/minecraft/client/renderer/RenderType;",
-            ordinal = 0
-        ),
-        require = 0
-    )
-    private RenderType redirectGetTranslucent() {
-        if (PortalRendering.isRendering()) {
-            return null;
-        }
-        return RenderType.translucent();
-    }
-    
-    //the camera position is used for translucent sort
-    //avoid messing it
-    @Redirect(
-        method = "Lnet/minecraft/client/renderer/LevelRenderer;setupRender(Lnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/culling/Frustum;ZZ)V",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher;setCamera(Lnet/minecraft/world/phys/Vec3;)V"
-        ),
-        require = 0
-    )
-    private void onSetChunkBuilderCameraPosition(
-        SectionRenderDispatcher chunkBuilder, Vec3 cameraPosition
-    ) {
-        if (PortalRendering.isRendering()) {
-            if (minecraft.level.dimension() == RenderStates.originalPlayerDimension) {
-                return;
-            }
-        }
-        chunkBuilder.setCamera(cameraPosition);
-    }
+    // TODO: MC 26.2 port - renderSectionLayer and setupRender removed from LevelRenderer
     
     @Inject(
         method = "renderSectionLayer",

@@ -20,13 +20,7 @@ public class ShaderCodeTransformation {
     }
     
     private static boolean matches(ShaderType me, ShaderType type) {
-        if (type == ShaderType.FRAGMENT) {
-            return me == ShaderType.fs;
-        }
-        else if (type == ShaderType.VERTEX) {
-            return me == ShaderType.vs;
-        }
-        return false;
+        return me == type;
     }
     
     // snakeyaml does not allow passing generic type

@@ -153,8 +153,8 @@ public class DiligentMatcher {
         int multiplyFactor
     ) {
         Pair<Direction.Axis, Direction.Axis> axs = Helper.getAnotherTwoAxis(shape.axis);
-        Vec3i v1 = Direction.fromAxisAndDirection(axs.getLeft(), Direction.AxisDirection.POSITIVE).getNormal();
-        Vec3i v2 = Direction.fromAxisAndDirection(axs.getRight(), Direction.AxisDirection.POSITIVE).getNormal();
+        Vec3i v1 = Direction.fromAxisAndDirection(axs.getLeft(), Direction.AxisDirection.POSITIVE).getUnitVec3i();
+        Vec3i v2 = Direction.fromAxisAndDirection(axs.getRight(), Direction.AxisDirection.POSITIVE).getUnitVec3i();
         
         return new BlockPortalShape(
             shape.area.stream().flatMap(

@@ -14,7 +14,7 @@ public class RandomSelector<T> {
     private int weightSum;
     
     public RandomSelector(List<Pair<T, Integer>> data) {
-        entries = data.stream().map(Tuple::getA).toArray();
+        entries = data.stream().map(Pair::getLeft).toArray();
         
         subWeightSum = Helper.mapReduce(
             data.stream(),

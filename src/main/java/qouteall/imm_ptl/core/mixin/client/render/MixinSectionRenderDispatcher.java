@@ -10,7 +10,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.compat.sodium_compatibility.SodiumInterface;
-import qouteall.imm_ptl.core.mixin.client.render.optimization.MixinSectionBufferBuilderPack;
 
 @Mixin(SectionRenderDispatcher.class)
 public class MixinSectionRenderDispatcher {

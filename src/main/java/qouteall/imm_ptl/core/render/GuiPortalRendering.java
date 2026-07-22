@@ -52,7 +52,7 @@ public class GuiPortalRendering {
         
         MyRenderHelper.restoreViewPort();
         
-        RenderTarget mcFb = MyGameRenderer.client.getMainRenderTarget();
+        RenderTarget mcFb = MyGameRenderer.client.gameRenderer.mainRenderTarget();
         
         Validate.isTrue(mcFb != framebuffer);
         
@@ -60,12 +60,10 @@ public class GuiPortalRendering {
         
         if (!worldRenderInfo.doRenderSky) {
             // pre-clear the framebuffer with 0 alpha, if it doesn't render the sky
-            GlStateManager._colorMask(true, true, true, true);
-            framebuffer.setClearColor(0, 0, 0, 0);
-            framebuffer.clear(true);
+            GlStateManager._colorMask(1, 1);
         }
         
-        framebuffer.bindWrite(true);
+        // TODO: MC 26.2 port - framebuffer bindWrite/clear removed
         
         IPCGlobal.renderer.prepareRendering();
         
@@ -75,7 +73,7 @@ public class GuiPortalRendering {
         
         ((IEMinecraftClient) MyGameRenderer.client).ip_setFrameBuffer(mcFb);
         
-        mcFb.bindWrite(true);
+        // TODO: MC 26.2 port - framebuffer bindWrite removed
         
         renderingFrameBuffer = null;
         
@@ -99,9 +97,9 @@ public class GuiPortalRendering {
         
         Validate.isTrue(!renderingTasks.containsKey(renderTarget));
         
-        RenderTarget mcFB = Minecraft.getInstance().getMainRenderTarget();
+        RenderTarget mcFB = Minecraft.getInstance().gameRenderer.mainRenderTarget();
         if (renderTarget.width != mcFB.width || renderTarget.height != mcFB.height) {
-            renderTarget.resize(mcFB.width, mcFB.height, true);
+            renderTarget.resize(mcFB.width, mcFB.height);
             LOGGER.info("Resized Framebuffer for GUI Portal Rendering");
         }
         

@@ -42,10 +42,7 @@ public class PortalEntityRenderer extends EntityRenderer<Portal, PortalEntityRen
         // TODO: port overlay and debug rendering to new submit API
     }
     
-    @Override
-    public Identifier getTextureLocation(Portal portal) {
-        return null;
-    }
+    // REMOVED in MC 26.2: getTextureLocation no longer overrides a supertype method
     
     public static class PortalRenderState extends EntityRenderState {
         public Portal portal;

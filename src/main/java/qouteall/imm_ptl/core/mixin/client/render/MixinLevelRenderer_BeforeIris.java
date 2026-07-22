@@ -1,25 +1,9 @@
 package qouteall.imm_ptl.core.mixin.client.render;
 
-import net.minecraft.client.Camera;
-import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.LevelRenderer;
-// TODO: Lightmap removed in MC 26.2
-// import net.minecraft.client.renderer.Lightmap;
-import org.joml.Matrix4f;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import qouteall.imm_ptl.core.IPCGlobal;
-
-@Mixin(value = LevelRenderer.class, priority = 900)
-public class MixinLevelRenderer_BeforeIris {
-    // inject it after Iris, run before Iris
-    @Inject(method = "renderLevel", at = @At(value = "CONSTANT", args = "stringValue=translucent"))
-    private void iris$beginTranslucents(
-        DeltaTracker deltaTracker, boolean bl, Camera camera, GameRenderer gameRenderer, Lightmap lightTexture, Matrix4f modelView, Matrix4f matrix4f2, CallbackInfo ci
-    ) {
-        IPCGlobal.renderer.onBeginIrisTranslucentRendering(modelView);
-    }
-}
+// REMOVED in MC 26.2: LevelRenderer.renderLevel has been replaced by
+// LevelRenderer.render(GraphicsResourceAllocator, DeltaTracker, boolean,
+// CameraRenderState, Matrix4fc, GpuBufferSlice, Vector4f, boolean) and
+// no longer has the CONSTANT "translucent" injection point that this
+// mixin relied on. Iris compat hooks need to be re-implemented using
+// the new rendering pipeline (e.g. via FeatureRenderDispatcher or
+// RenderPipeline customization).

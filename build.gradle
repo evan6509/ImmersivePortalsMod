@@ -38,17 +38,23 @@ loom {
 }
 
 sourceSets {
-    sodium {
-        compileClasspath += sourceSets.main.compileClasspath
-        runtimeClasspath += sourceSets.main.runtimeClasspath
+    if (project.enable_sodium.equals('true')) {
+        sodium {
+            compileClasspath += sourceSets.main.compileClasspath
+            runtimeClasspath += sourceSets.main.runtimeClasspath
+        }
     }
-    iris {
-        compileClasspath += sourceSets.main.compileClasspath
-        runtimeClasspath += sourceSets.main.runtimeClasspath
+    if (project.enable_iris.equals('true')) {
+        iris {
+            compileClasspath += sourceSets.main.compileClasspath
+            runtimeClasspath += sourceSets.main.runtimeClasspath
+        }
     }
-    gravityChanger {
-        compileClasspath += sourceSets.main.compileClasspath
-        runtimeClasspath += sourceSets.main.runtimeClasspath
+    if (project.enable_gravity_changer.equals('true')) {
+        gravityChanger {
+            compileClasspath += sourceSets.main.compileClasspath
+            runtimeClasspath += sourceSets.main.runtimeClasspath
+        }
     }
 }
 
@@ -132,9 +138,15 @@ jar {
     from("LICENSE") {
         rename { "${it}_${project.base.archivesName.get()}"}
     }
-    from sourceSets.sodium.output
-    from sourceSets.iris.output
-    from sourceSets.gravityChanger.output
+    if (project.enable_sodium.equals('true')) {
+        from sourceSets.sodium.output
+    }
+    if (project.enable_iris.equals('true')) {
+        from sourceSets.iris.output
+    }
+    if (project.enable_gravity_changer.equals('true')) {
+        from sourceSets.gravityChanger.output
+    }
 }
 
 publishing {

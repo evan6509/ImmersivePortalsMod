@@ -18,24 +18,20 @@ public class DimensionRenderHelper {
         if (client.level == world) {
             IEGameRenderer gameRenderer = (IEGameRenderer) client.gameRenderer;
             
-            lightmapTexture = client.gameRenderer.lightTexture();
+            lightmapTexture = new Lightmap();
         }
         else {
-            lightmapTexture = new Lightmap(client.gameRenderer, client);
-            Helper.log("Created lightmap texture for " + world.dimension().location());
+            lightmapTexture = new Lightmap();
+            Helper.log("Created lightmap texture for " + world.dimension().identifier());
         }
     }
     
     public void tick() {
-        if (lightmapTexture != client.gameRenderer.lightTexture()) {
-            lightmapTexture.tick();
-        }
+        // Lightmap no longer has tick() in MC 26.2
     }
     
     public void cleanUp() {
-        if (lightmapTexture != client.gameRenderer.lightTexture()) {
-            lightmapTexture.close();
-        }
+        lightmapTexture.close();
     }
     
 }

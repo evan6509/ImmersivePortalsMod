@@ -20,6 +20,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.permissions.PermissionSet;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.DistanceManager;
 import net.minecraft.server.level.ServerLevel;
@@ -156,7 +157,7 @@ public class PortalDebugCommands {
         builder.then(Commands.literal("profile")
             .then(Commands
                 .literal("set_lag_logging_threshold")
-                .requires(serverCommandSource -> serverCommandSource.hasPermission(4))
+                .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
                 .then(Commands.argument("ms", IntegerArgumentType.integer())
                     .executes(context -> {
                         int ms = IntegerArgumentType.getInteger(context, "ms");
@@ -167,7 +168,7 @@ public class PortalDebugCommands {
                 )
             ).then(Commands
                 .literal("gc")
-                .requires(serverCommandSource -> serverCommandSource.hasPermission(4))
+                .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
                 .executes(context -> {
                     System.gc();
                     
@@ -190,7 +191,7 @@ public class PortalDebugCommands {
         
         builder.then(Commands
             .literal("create_command_stick")
-            .requires(serverCommandSource -> serverCommandSource.hasPermission(2))
+            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
             .then(Commands.argument("command", StringArgumentType.string())
                 .executes(context -> {
                     PortalCommand.createCommandStickCommandSignal.emit(
@@ -246,12 +247,12 @@ public class PortalDebugCommands {
         
         builder.then(Commands
             .literal("erase_chunk")
-            .requires(serverCommandSource -> serverCommandSource.hasPermission(3))
+            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
             .then(Commands.argument("rChunks", IntegerArgumentType.integer())
                 .executes(context -> {
                     ServerPlayer player = context.getSource().getPlayerOrException();
                     
-                    ChunkPos center = new ChunkPos(BlockPos.containing(player.position()));
+                    ChunkPos center = ChunkPos.containing(BlockPos.containing(player.position()));
                     
                     invokeEraseChunk(
                         player.level(), center,
@@ -267,7 +268,7 @@ public class PortalDebugCommands {
                             
                             ServerPlayer player = context.getSource().getPlayerOrException();
                             
-                            ChunkPos center = new ChunkPos(BlockPos.containing(player.position()));
+                    ChunkPos center = ChunkPos.containing(BlockPos.containing(player.position()));
                             
                             invokeEraseChunk(
                                 player.level(), center,
@@ -284,7 +285,7 @@ public class PortalDebugCommands {
         
         builder.then(Commands
             .literal("report_chunk_loaders")
-            .requires(serverCommandSource -> serverCommandSource.hasPermission(3))
+            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
             .executes(context -> {
                 ServerPlayer player = context.getSource().getPlayerOrException();
                 ChunkVisibility.foreachBaseChunkLoaders(
@@ -301,7 +302,7 @@ public class PortalDebugCommands {
         
         builder.then(Commands
             .literal("report_server_entities_nearby")
-            .requires(serverCommandSource -> serverCommandSource.hasPermission(3))
+            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
             .executes(context -> {
                 ServerPlayer player = context.getSource().getPlayerOrException();
                 List<Entity> entities = player.level().getEntitiesOfClass(
@@ -317,7 +318,7 @@ public class PortalDebugCommands {
         
         builder.then(Commands
             .literal("report_loaded_portals")
-            .requires(serverCommandSource -> serverCommandSource.hasPermission(3))
+            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
             .executes(context -> {
                 CommandSourceStack source = context.getSource();
                 MinecraftServer server = source.getServer();
@@ -338,7 +339,7 @@ public class PortalDebugCommands {
         );
         
         builder.then(Commands.literal("is_chunk_loaded")
-            .requires(serverCommandSource -> serverCommandSource.hasPermission(2))
+            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
             .then(Commands.argument("dim", DimensionArgument.dimension())
                 .then(Commands.argument("chunkX", IntegerArgumentType.integer())
                     .then(Commands.argument("chunkZ", IntegerArgumentType.integer())
@@ -358,16 +359,16 @@ public class PortalDebugCommands {
         );
         
         builder.then(Commands.literal("report_chunk_at")
-            .requires(serverCommandSource -> serverCommandSource.hasPermission(2))
+            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
             .then(Commands.argument("dim", DimensionArgument.dimension())
                 .then(Commands.argument("pos", BlockPosArgument.blockPos())
                     .executes(context -> {
                         ServerLevel world = DimensionArgument.getDimension(context, "dim");
                         ServerPlayer player = context.getSource().getPlayerOrException();
                         BlockPos pos = BlockPosArgument.getBlockPos(context, "pos");
-                        ChunkPos chunkPos = new ChunkPos(pos);
+                        ChunkPos chunkPos = ChunkPos.containing(pos);
                         
-                        doReportChunkStatus(chunkPos.x, chunkPos.z, world, player);
+                        doReportChunkStatus(chunkPos.x(), chunkPos.z(), world, player);
                         
                         return 0;
                     })
@@ -382,7 +383,7 @@ public class PortalDebugCommands {
                 CHelper.printChat(
                     String.format(
                         "On Server %s %s removal:%s added:%s age:%s",
-                        player.level().dimension().location(),
+                        player.level().dimension().identifier(),
                         player.blockPosition(),
                         player.getRemovalReason(),
                         player.level().getEntity(player.getId()) != null,
@@ -400,7 +401,7 @@ public class PortalDebugCommands {
         );
         
         builder.then(Commands.literal("list_portals")
-            .requires(serverCommandSource -> serverCommandSource.hasPermission(3))
+            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
             .executes(context -> {
                 ServerPlayer player = context.getSource().getPlayerOrException();
                 
@@ -408,7 +409,7 @@ public class PortalDebugCommands {
                 result.append("Server Portals\n");
                 
                 for (ServerLevel world : MiscHelper.getServer().getAllLevels()) {
-                    result.append(world.dimension().location().toString() + "\n");
+                    result.append(world.dimension().identifier().toString() + "\n");
                     for (Entity entity : world.getAllEntities()) {
                         for (Entity e : world.getAllEntities()) {
                             if (e instanceof Portal) {
@@ -430,7 +431,7 @@ public class PortalDebugCommands {
         );
         
         builder.then(Commands.literal("report_resource_consumption")
-            .requires(serverCommandSource -> serverCommandSource.hasPermission(2))
+            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
             .executes(context -> {
                 StringBuilder str = new StringBuilder();
                 
@@ -453,14 +454,14 @@ public class PortalDebugCommands {
         );
         
         builder.then(Commands.literal("report_chunk_ticket_stat")
-            .requires(serverCommandSource -> serverCommandSource.hasPermission(2))
+            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
             .executes(context -> {
                 ServerLevel world = context.getSource().getLevel();
                 Iterable<ChunkHolder> chunkHolders = ((IEChunkMap_Accessor) world.getChunkSource().chunkMap).ip_getChunks();
                 
                 Object2IntOpenHashMap<TicketType> stat = new Object2IntOpenHashMap<>();
                 for (ChunkHolder chunkHolder : chunkHolders) {
-                    long chunkPos = chunkHolder.getPos().toLong();
+                    long chunkPos = chunkHolder.getPos().pack();
                     SortedArraySet<Ticket> chunkTickets =
                         ((IEDistanceManager) getDistanceManager(world))
                             .portal_getTicketSet(chunkPos);
@@ -484,7 +485,7 @@ public class PortalDebugCommands {
         );
         
         builder.then(Commands.literal("report_per_player_chunk_loading")
-            .requires(serverCommandSource -> serverCommandSource.hasPermission(2))
+            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
             .executes(context -> {
                 List<ServerPlayer> players = MiscHelper.getServer().getPlayerList().getPlayers();
                 for (ServerPlayer player : players) {
@@ -497,7 +498,7 @@ public class PortalDebugCommands {
         );
         
         builder.then(Commands.literal("save_all_chunks")
-            .requires(serverCommandSource -> serverCommandSource.hasPermission(2))
+            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
             .executes(context -> {
                 MinecraftServer server = context.getSource().getServer();
                 server.saveAllChunks(true, true, false);
@@ -507,7 +508,7 @@ public class PortalDebugCommands {
         
         builder.then(Commands
             .literal("simplify_portal_mesh")
-            .requires(serverCommandSource -> serverCommandSource.hasPermission(2))
+            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
             .executes(context -> PortalCommand.processPortalTargetedCommand(context, portal -> {
                 PortalShape portalShape = portal.getPortalShape();
                 
@@ -520,7 +521,7 @@ public class PortalDebugCommands {
 
 
 //        builder.then(Commands.literal("save_all_chunks_offthread")
-//            .requires(serverCommandSource -> serverCommandSource.hasPermission(2))
+//            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
 //            .executes(context -> {
 //                MinecraftServer server = context.getSource().getServer();
 //
@@ -534,7 +535,7 @@ public class PortalDebugCommands {
 //        );
 
 //        builder.then(Commands.literal("report_chunk_level_stat")
-//            .requires(serverCommandSource -> serverCommandSource.hasPermission(2))
+//            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
 //            .executes(context -> {
 //                ServerLevel world = context.getSource().getLevel();
 //                Iterable<ChunkHolder> chunkHolders = ((IEChunkMap_Accessor) world.getChunkSource().chunkMap).ip_getChunks();
@@ -575,13 +576,13 @@ public class PortalDebugCommands {
         
         builder.then(Commands
             .literal("check_biome_registry")
-            .requires(serverCommandSource -> serverCommandSource.hasPermission(3))
+            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
             .executes(context -> {
                 RegistryAccess.Frozen registryAccess = MiscHelper.getServer().registryAccess();
-                Registry<Biome> biomes = registryAccess.registryOrThrow(Registries.BIOME);
+                Registry<Biome> biomes = registryAccess.lookupOrThrow(Registries.BIOME);
                 Map<String, Integer> map = new HashMap<>();
                 for (Map.Entry<ResourceKey<Biome>, Biome> entry : biomes.entrySet()) {
-                    String strId = entry.getKey().location().toString();
+                    String strId = entry.getKey().identifier().toString();
                     int intId = biomes.getId(entry.getValue());
                     map.put(strId, intId);
                 }
@@ -598,7 +599,7 @@ public class PortalDebugCommands {
 
 //        builder.then(Commands
 //            .literal("print_biome_list")
-//            .requires(serverCommandSource -> serverCommandSource.hasPermission(3))
+//            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
 //            .executes(context -> {
 //                Registry<Biome> biomes = MiscHelper.getServer().registryAccess().registryOrThrow(Registries.BIOME);
 //
@@ -617,11 +618,11 @@ public class PortalDebugCommands {
 
 //        builder.then(Commands
 //            .literal("print_generator_config")
-//            .requires(serverCommandSource -> serverCommandSource.hasPermission(3))
+//            .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
 //            .executes(context -> {
 //                MiscHelper.getServer().getAllLevels().forEach(world -> {
 //                    ChunkGenerator generator = world.getChunkSource().getGenerator();
-//                    Helper.log(world.dimension().location());
+//                    Helper.log(world.dimension().identifier());
 //                    Helper.log(McHelper.serializeToJson(generator, ChunkGenerator.CODEC));
 //                    Helper.log(McHelper.serializeToJson(
 //                        world.dimensionType(),
@@ -695,7 +696,7 @@ public class PortalDebugCommands {
         
         boolean loaded = chunk != null && !(chunk instanceof EmptyLevelChunk);
         
-        long longChunkPos = ChunkPos.asLong(chunkX, chunkZ);
+        long longChunkPos = ChunkPos.pack(chunkX, chunkZ);
         if (loaded) {
             boolean shouldTickEntities =
                 getDistanceManager(world).inEntityTickingRange(longChunkPos);
@@ -753,7 +754,7 @@ public class PortalDebugCommands {
         
         subStr.append(String.format(
             "%s:\nImmPtl Tracked Chunks: %s\nImmPtl Loading Ticket:%s\nChunks: %s\nEntities:%s Entity Sections:%s\n",
-            world.dimension().location(),
+            world.dimension().identifier(),
             ImmPtlChunkTracking.getLoadedChunkNum(world.dimension()),
             dimTicketManager.getLoadedChunkNum(),
             world.getChunkSource().chunkMap.size(),
@@ -782,7 +783,7 @@ public class PortalDebugCommands {
         ArrayList<ChunkPos> poses = new ArrayList<>();
         for (int x = -r; x <= r; x++) {
             for (int z = -r; z <= r; z++) {
-                poses.add(new ChunkPos(x + center.x, z + center.z));
+                poses.add(new ChunkPos(x + center.x(), z + center.z()));
             }
         }
         poses.sort(Comparator.comparingDouble(c ->

@@ -12,6 +12,7 @@ import net.minecraft.client.player.LocalPlayer;
 // removed in MC 26.2
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceKey;
@@ -875,47 +876,33 @@ public class ClientPortalWandPortalDrag {
         
         Vec3 cameraPos = new Vec3(camX, camY, camZ);
         
-        VertexConsumer vertexConsumer = bufferSource.getBuffer(RenderType.lines());
-        
         Vec3 renderedCursor = getCursorToRender();
-        if (renderedCursor != null) {
-            WireRenderingHelper.renderSmallCubeFrame(
-                vertexConsumer, cameraPos, renderedCursor,
-                colorOfCursor, cursor.getCurrent().scale(), matrixStack
-            );
-        }
         
-        Portal portal = null;
+        Portal portalLocal = null;
         
         if (draggingContext != null) {
-            portal = WandUtil.getClientPortalByUUID(draggingContext.portalId);
+            portalLocal = WandUtil.getClientPortalByUUID(draggingContext.portalId);
         }
         
-        if (portal == null && selectedPortalId != null) {
-            portal = getSelectedPortal();
+        if (portalLocal == null && selectedPortalId != null) {
+            portalLocal = getSelectedPortal();
         }
         
-        UnilateralPortalState rect = null;
+        UnilateralPortalState rectLocal = null;
         if (draggingContext != null) {
-            if (portal != null) {
-                rect = portal.getThisSideState();
-                renderRect(
-                    matrixStack, cameraPos, vertexConsumer, rect
-                );
-                renderedRect.setTarget(rect, 0);
+            if (portalLocal != null) {
+                rectLocal = portalLocal.getThisSideState();
+                renderedRect.setTarget(rectLocal, 0);
             }
         }
         else {
-            rect = renderedRect.getCurrent();
-            if (rect != null && rect.dimension() == currDim) {
-                renderRect(matrixStack, cameraPos, vertexConsumer, rect);
-            }
+            rectLocal = renderedRect.getCurrent();
         }
         
-        if (lockedAnchor != null && portal != null) {
+        if (lockedAnchor != null && portalLocal != null) {
             renderedLockedAnchor.setTarget(
                 new RenderedPoint(
-                    new WithDim<>(portal.getOriginDim(), lockedAnchor.getPos(portal)), 1.0
+                    new WithDim<>(portalLocal.getOriginDim(), lockedAnchor.getPos(portalLocal)), 1.0
                 ),
                 Helper.secondToNano(0.5)
             );
@@ -924,82 +911,100 @@ public class ClientPortalWandPortalDrag {
             renderedLockedAnchor.clearTarget();
         }
         
-        if (portal != null) {
-            RenderedPoint current = renderedLockedAnchor.getCurrent();
-            if (current != null && current.pos() != null && current.pos().dimension() == currDim) {
-                Vec3 lockPos = current.pos().value();
-                
-                if (draggingContext != null && lockedAnchor != null) {
-                    // make the lock pos follow portal when dragging
-                    lockPos = lockedAnchor.getPos(portal);
+        Portal portalFinal = portalLocal;
+        UnilateralPortalState rectFinal = rectLocal;
+        Vec3 renderedCursorFinal = renderedCursor;
+        
+        bufferSource.submitCustomGeometry(matrixStack, RenderTypes.LINES, (pose, vertexConsumer) -> {
+            if (renderedCursorFinal != null) {
+                WireRenderingHelper.renderSmallCubeFrame(
+                    vertexConsumer, cameraPos, renderedCursorFinal,
+                    colorOfCursor, cursor.getCurrent().scale(), matrixStack
+                );
+            }
+            
+            if (draggingContext != null) {
+                if (portalFinal != null) {
+                    renderRect(
+                        matrixStack, cameraPos, vertexConsumer, portalFinal.getThisSideState()
+                    );
+                }
+            }
+            else {
+                if (rectFinal != null && rectFinal.dimension() == currDim) {
+                    renderRect(matrixStack, cameraPos, vertexConsumer, rectFinal);
+                }
+            }
+            
+            if (portalFinal != null) {
+                RenderedPoint current = renderedLockedAnchor.getCurrent();
+                if (current != null && current.pos() != null && current.pos().dimension() == currDim) {
+                    Vec3 lockPos = current.pos().value();
+                    
+                    if (draggingContext != null && lockedAnchor != null) {
+                        lockPos = lockedAnchor.getPos(portalFinal);
+                    }
+                    
+                    double lockExtraScale = getLockExtraScale(portalFinal.getThisSideState());
+                    
+                    matrixStack.pushPose();
+                    matrixStack.scale(0.5f, 0.5f, 0.5f);
+                    WireRenderingHelper.renderLockShape(
+                        vertexConsumer, cameraPos,
+                        lockPos, current.scale() * lockExtraScale, colorOfLock,
+                        matrixStack
+                    );
+                    matrixStack.popPose();
+                    
+                    WireRenderingHelper.renderSmallCubeFrame(
+                        vertexConsumer, cameraPos, lockPos,
+                        colorOfCursorInLock, current.scale() * lockExtraScale, matrixStack
+                    );
                 }
                 
-                double lockExtraScale = getLockExtraScale(portal.getThisSideState());
+                renderWidthHeightLock(matrixStack, cameraPos, vertexConsumer, portalFinal.getThisSideState());
+            }
+            
+            if (rectFinal != null) {
+                renderWidthHeightLineSegment(matrixStack, cameraPos, vertexConsumer, rectFinal);
+            }
+            
+            RenderedPlane plane = renderedPlane.getCurrent();
+            if (plane != null && plane.plane() != null && plane.plane().dimension() == currDim) {
+                Plane planeValue = plane.plane().value();
                 
-                matrixStack.pushPose();
-                matrixStack.scale(0.5f, 0.5f, 0.5f); // make it closer to camera to see it through block
-                WireRenderingHelper.renderLockShape(
-                    vertexConsumer, cameraPos,
-                    lockPos, current.scale() * lockExtraScale, colorOfLock,
+                if (renderedCursorFinal != null) {
+                    planeValue = planeValue.getParallelPlane(renderedCursorFinal);
+                }
+                
+                WireRenderingHelper.renderPlane(
+                    vertexConsumer, cameraPos, planeValue,
+                    plane.scale(), colorOfPlane,
+                    matrixStack,
+                    true
+                );
+            }
+            
+            RenderedPlane prePlane = renderedPrePlane.getCurrent();
+            if (prePlane != null && prePlane.plane() != null
+                && prePlane.plane().dimension() == currDim
+            ) {
+                Plane planeValue = prePlane.plane().value();
+                
+                if (renderedCursorFinal != null) {
+                    planeValue = planeValue.getParallelPlane(renderedCursorFinal);
+                }
+                
+                WireRenderingHelper.renderCircle(
+                    vertexConsumer, cameraPos, new Circle(
+                        planeValue, planeValue.pos(),
+                        prePlane.scale() * renderedPreCircleRadius
+                    ),
+                    colorOfPlane,
                     matrixStack
                 );
-                matrixStack.popPose();
-                
-                WireRenderingHelper.renderSmallCubeFrame(
-                    vertexConsumer, cameraPos, lockPos,
-                    colorOfCursorInLock, current.scale() * lockExtraScale, matrixStack
-                );
             }
-            
-            renderWidthHeightLock(matrixStack, cameraPos, vertexConsumer, portal.getThisSideState());
-        }
-        
-        if (rect != null) {
-            renderWidthHeightLineSegment(matrixStack, cameraPos, vertexConsumer, rect);
-        }
-        
-        VertexConsumer debugLineStripConsumer = bufferSource.getBuffer(RenderType.debugLineStrip(1));
-        
-        RenderedPlane plane = renderedPlane.getCurrent();
-        if (plane != null && plane.plane() != null && plane.plane().dimension() == currDim) {
-            Plane planeValue = plane.plane().value();
-
-            // make the plane to follow the cursor
-            // even the animation of the two are in different curve and duration
-            if (renderedCursor != null) {
-                planeValue = planeValue.getParallelPlane(renderedCursor);
-            }
-
-            WireRenderingHelper.renderPlane(
-                debugLineStripConsumer, cameraPos, planeValue,
-                plane.scale(), colorOfPlane,
-                matrixStack,
-                true
-            );
-        }
-        
-        // render the pre-plane as a circle
-        RenderedPlane prePlane = renderedPrePlane.getCurrent();
-        if (prePlane != null && prePlane.plane() != null
-            && prePlane.plane().dimension() == currDim
-        ) {
-            Plane planeValue = prePlane.plane().value();
-            
-            // make the plane to follow the cursor
-            // even the animation of the two are in different curve and duration
-            if (renderedCursor != null) {
-                planeValue = planeValue.getParallelPlane(renderedCursor);
-            }
-            
-            WireRenderingHelper.renderCircle(
-                debugLineStripConsumer, cameraPos, new Circle(
-                    planeValue, planeValue.pos(),
-                    prePlane.scale() * renderedPreCircleRadius
-                ),
-                colorOfPlane,
-                matrixStack
-            );
-        }
+        });
     }
     
     @Nullable

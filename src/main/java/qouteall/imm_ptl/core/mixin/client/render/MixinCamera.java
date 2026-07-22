@@ -36,6 +36,9 @@ public abstract class MixinCamera implements IECamera {
     protected abstract void setPosition(Vec3 vec3d_1);
     
     @Shadow
+    protected abstract void setRotation(float yRot, float xRot);
+    
+    @Shadow
     public abstract Entity getEntity();
     
     @Inject(
@@ -114,5 +117,10 @@ public abstract class MixinCamera implements IECamera {
     @Override
     public void portal_setFocusedEntity(Entity arg) {
         entity = arg;
+    }
+    
+    @Override
+    public void ip_setRotation(float yRot, float xRot) {
+        setRotation(yRot, xRot);
     }
 }
