@@ -8,6 +8,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
+import qouteall.imm_ptl.core.collision.CollisionHelper;
 import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.portal.animation.UnilateralPortalState;
 import qouteall.q_misc_util.Helper;
@@ -181,10 +182,24 @@ public interface PortalShape {
     }
     
     /**
-     * Currently, this is only used in calculating active collision box that's used in position validation.
+     * Ordered, stationary planes used by both position validation and swept block effects.
+     * Custom shapes overriding transformEntityActiveCollisionBox must also expose their
+     * equivalent planes here; nonlinear active bounds require a separate sweep implementation.
+     * Orientation and box-face selection use the current portal state and entity eye position.
      */
+    public default List<Plane> getEntityActiveCollisionPlanes(Portal portal, Entity entity) {
+        return List.of();
+    }
+
     public default @Nullable AABB transformEntityActiveCollisionBox(Portal portal, AABB box, Entity entity) {
-        return box;
+        AABB result = box;
+        for (Plane plane : getEntityActiveCollisionPlanes(portal, entity)) {
+            result = CollisionHelper.clipBox(result, plane.pos(), plane.normal());
+            if (result == null) {
+                return null;
+            }
+        }
+        return result;
     }
     
     @Environment(EnvType.CLIENT)

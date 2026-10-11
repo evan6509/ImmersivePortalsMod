@@ -170,6 +170,15 @@ task printClasspath {
     }
 }
 
+tasks.register('checkPortalCollisionGeometry', JavaExec) {
+    group = 'verification'
+    description = 'Check swept portal-active collision bounds without starting Minecraft.'
+    dependsOn 'classes', 'mixinAuditClasses'
+    classpath = sourceSets.mixinAudit.runtimeClasspath
+    mainClass = 'org.immersiveportals.verification.PortalCollisionGeometryCheck'
+    timeout = Duration.ofMinutes(1)
+}
+
 ['server', 'client'].each { side ->
     def originalRun = tasks.named("run${side.capitalize()}")
     tasks.register("check${side.capitalize()}Mixins", JavaExec) {

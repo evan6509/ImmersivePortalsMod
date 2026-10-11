@@ -28,3 +28,10 @@ target static initialization, portal rendering, dedicated-server world loading,
 multiplayer behavior, or compatibility with optional mods. Continue with normal
 `runServer` and `runClient` smoke tests and portal gameplay checks after these
 checks pass. The tasks are explicit rather than part of `build` or `check`.
+
+`./gradlew checkPortalCollisionGeometry` checks the portal-active swept AABB
+math without starting Minecraft. It exercises fully clipped endpoints with an
+active middle interval, diagonal motion, rotated clipping planes, thin overlaps,
+partial blocks, fluid heights, and multiple ordered planes. It also compares
+unclipped sweeps with Minecraft's AABB implementation. This establishes geometry
+behavior only; it does not exercise block callbacks, entity movement, or a world.

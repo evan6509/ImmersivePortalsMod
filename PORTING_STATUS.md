@@ -38,6 +38,17 @@ establish startup, working portals, or compatibility with optional renderers.
   hook selectors and instance callback, right-column debug text extraction, and
   integer frustum classification. Shadow-map frustums discard portal culling
   state, and unprepared frustums use vanilla visibility.
+- Implemented: portal-active block effects follow the 26.2 per-segment swept
+  traversal. Ordered clipping planes are shared with position validation; vanilla
+  traversal limits, raw-box exposure, partial block shapes and fluid heights are
+  retained. The sweep can preserve an active middle interval with clipped endpoints.
+- Implemented: living-entity and normal minecart interpolation guards use
+  `InterpolationHandler`; experimental minecarts preserve their queued rotation
+  and motion while the debug setting snaps position.
+- Implemented: middle-click block picking sends a dimension-aware server request
+  and uses vanilla creative/block-data/inventory handling with portal reach checks.
+- Implemented: camera position adjustment runs after entity alignment and before
+  frustum construction; chunk cancellation access targets the `SectionTask` owner.
 
 ## Validation
 
@@ -52,11 +63,20 @@ establish startup, working portals, or compatibility with optional renderers.
 - The first real Knot preflight completed on both sides: 49/67 server targets
   and 59/107 client targets defined successfully. Failed targets can share an
   underlying mixin failure; these counts are not counts of distinct bugs.
-- Latest preflight after the interaction fixes/accessor correction: **55/67
-  server targets and 79/107 client targets** defined successfully. Both tasks
-  still fail, as intended, because required mixins remain invalid. Run
+- Latest preflight: **66/66 server targets and 98/108 client targets** defined
+  successfully. The server check passes; the client check still fails because
+  required rendering mixins remain invalid. Removed legacy interpolation targets
+  and added current owners changed the target totals. Run
   `./gradlew --no-daemon --offline checkServerMixins checkClientMixins --continue`
   to regenerate full TSV reports and logs under `build/mixin-preflight/`.
+- `checkPortalCollisionGeometry` passed **33,849 assertions**, including 24,436
+  active static probes in six-portal/eighteen-plane stress cases and 1,000
+  comparisons against vanilla's unclipped swept AABB method. The maximum observed
+  affine piece count, including partial plane lists, was 68. This is representative
+  stress evidence, not a proof of a worst-case performance bound.
+- Swept block effects still need world-level checks of damage, fluids and callbacks.
+  Planes use the current portal orientation and current box-face selection; temporal
+  portal rotation and custom nonlinear active shapes are outside this implementation.
 - Before implementation, a partial static audit flagged obsolete targets/members
   in 36 of 149 configured required mixins. It did not check every injection
   instruction or callback signature, so additional runtime failures are expected.
@@ -83,14 +103,11 @@ static initializer or mod entrypoints.
 
 | Priority | Remaining contract | Next implementation step |
 | --- | --- | --- |
-| 1 | `MixinEntity` targets removed `checkInsideBlocks()V` | Preserve portal-active collision bounds through the new movement list and per-segment `checkInsideBlocks(Vec3, Vec3, StepBasedCollector, LongSet, int)` path. It builds a box with `makeBoundingBox(to)`, then visits swept block intersections. Simply renaming the old getBoundingBox redirect is insufficient. |
-| 1 | `MixinAbstractMinecartEntity.lerpTo`, `MixinLivingEntity_C.lerpX` | Port teleport/debug interpolation guards to `InterpolationHandler`; living entities and normal minecart behavior now own handlers. |
-| 2 | `MixinMinecraft_B`, `MixinMultiPlayerGameMode` | Replace removed pickBlock hook and intermediary `method_41930` selector with current interaction ownership. |
 | 2 | `MixinDebugRenderer` | Port wand markings to gizmo extraction. |
-| 3 | FogRenderer, RenderSystem, GameRenderer, Camera | Replace removed fogRed, shader-fog setters, resetProjectionMatrix and camera entity ownership in the new extraction/render pipeline. |
+| 3 | FogRenderer, RenderSystem, GameRenderer | Replace removed fogRed, shader-fog setters and resetProjectionMatrix in the new extraction/render pipeline. |
 | 3 | ParticleEngine, SubmitNodeStorage, ScreenEffectRenderer | Replace removed render/endBatch/overlay hooks while retaining portal clipping and visibility behavior. |
 | 3 | LevelRenderer rebuild hook | Move rebuilding controls to their current owner. |
-| 3 | MainTarget, RenderTarget, CompileTask | Replace removed GL texture calls, correct RenderTarget constructor `(String, boolean, GpuFormat)`, and replace obsolete isCancelled field access. |
+| 3 | MainTarget, RenderTarget | Replace removed GL texture calls and port RenderTarget constructor `(String, boolean, GpuFormat)` alongside backend attachment support. |
 
 The updated packet hooks transform successfully, but dimension-aware position
 correction and queued light updates capturing their destination world still need

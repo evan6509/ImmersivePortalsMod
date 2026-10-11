@@ -3,7 +3,6 @@ package qouteall.imm_ptl.core.mixin.client.render;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,12 +21,6 @@ public abstract class MixinCamera implements IECamera {
 //    private static float lastClipSpaceResult = 1;
     
     @Shadow
-    private Vec3 position;
-    @Shadow
-    private BlockGetter level;
-    @Shadow
-    private Entity entity;
-    @Shadow
     private float eyeHeight;
     @Shadow
     private float eyeHeightOld;
@@ -39,17 +32,20 @@ public abstract class MixinCamera implements IECamera {
     protected abstract void setRotation(float yRot, float xRot);
     
     @Shadow
-    public abstract Entity getEntity();
+    public abstract void setEntity(Entity entity);
+
+    @Shadow
+    public abstract void setLevel(ClientLevel level);
     
     @Inject(
-        method = "Lnet/minecraft/client/Camera;setup(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/entity/Entity;ZZF)V",
+        method = "alignWithEntity(F)V",
         at = @At("RETURN")
     )
     private void onUpdateFinished(
-        BlockGetter area, Entity focusedEntity, boolean thirdPerson,
-        boolean inverseView, float partialTick, CallbackInfo ci
+        float partialTick, CallbackInfo ci
     ) {
         Camera this_ = (Camera) (Object) this;
+        // Camera.update builds its culling frustum after aligning with the entity.
         WorldRenderInfo.adjustCameraPos(this_);
     }
     
@@ -90,7 +86,7 @@ public abstract class MixinCamera implements IECamera {
     @Override
     public void ip_resetState(Vec3 pos, ClientLevel currWorld) {
         setPosition(pos);
-        level = currWorld;
+        setLevel(currWorld);
     }
     
     @Override
@@ -116,7 +112,7 @@ public abstract class MixinCamera implements IECamera {
     
     @Override
     public void portal_setFocusedEntity(Entity arg) {
-        entity = arg;
+        setEntity(arg);
     }
     
     @Override

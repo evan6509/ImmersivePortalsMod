@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.network.protocol.game.ServerboundPickItemFromBlockPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.resources.ResourceKey;
@@ -67,7 +68,7 @@ public class BlockManipulationServer {
                 return true;
             });
     
-    private static boolean canPlayerReach(
+    public static boolean canPlayerReach(
         ResourceKey<Level> dimension,
         ServerPlayer player,
         BlockPos requestPos
@@ -134,6 +135,31 @@ public class BlockManipulationServer {
     }
     
     public static class RemoteCallables {
+        public static void processPickItemFromBlock(
+            ServerPlayer player, ResourceKey<Level> dimension,
+            BlockPos pos, boolean includeData
+        ) {
+            ServerLevel world = player.level().getServer().getLevel(dimension);
+            if (player.isRemoved() || world == null || !world.isLoaded(pos) ||
+                !canPlayerReach(dimension, player, pos)) {
+                return;
+            }
+
+            // Reuse vanilla picking, including creative-only block data and
+            // inventory rules. Inventory replies belong to the player's active
+            // world, so this context does not force packet redirection.
+            Context previous = REDIRECT_CONTEXT.get();
+            REDIRECT_CONTEXT.set(new Context(world, null));
+            try {
+                player.connection.handlePickItemFromBlock(
+                    new ServerboundPickItemFromBlockPacket(pos, includeData)
+                );
+            }
+            finally {
+                REDIRECT_CONTEXT.set(previous);
+            }
+        }
+
         /**
          * {@link qouteall.imm_ptl.core.mixin.client.interaction.MixinMultiPlayerGameMode#ip_redirectPacket}
          */

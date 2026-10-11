@@ -9,7 +9,6 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
-import qouteall.imm_ptl.core.collision.CollisionHelper;
 import qouteall.imm_ptl.core.collision.PortalCollisionHandler;
 import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.portal.animation.UnilateralPortalState;
@@ -21,6 +20,8 @@ import qouteall.q_misc_util.my_util.Plane;
 import qouteall.q_misc_util.my_util.Range;
 import qouteall.q_misc_util.my_util.RayTraceResult;
 import qouteall.q_misc_util.my_util.TriangleConsumer;
+
+import java.util.List;
 
 public final class RectangularPortalShape implements PortalShape {
     public static final RectangularPortalShape INSTANCE = new RectangularPortalShape();
@@ -267,9 +268,7 @@ public final class RectangularPortalShape implements PortalShape {
     }
     
     @Override
-    public @Nullable AABB transformEntityActiveCollisionBox(Portal portal, AABB box, Entity entity) {
-        return CollisionHelper.clipBox(
-            box, portal.getOriginPos(), portal.getNormal()
-        );
+    public List<Plane> getEntityActiveCollisionPlanes(Portal portal, Entity entity) {
+        return List.of(new Plane(portal.getOriginPos(), portal.getNormal()));
     }
 }
