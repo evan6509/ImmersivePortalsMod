@@ -1,6 +1,9 @@
 package qouteall.imm_ptl.core.mixin.common.position_sync;
 
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
@@ -28,6 +31,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import qouteall.imm_ptl.core.IPGlobal;
@@ -36,6 +40,7 @@ import qouteall.imm_ptl.core.ducks.IEPlayerMoveC2SPacket;
 import qouteall.imm_ptl.core.ducks.IEServerPlayNetworkHandler;
 import qouteall.imm_ptl.core.mc_utils.ServerTaskList;
 import qouteall.imm_ptl.core.platform_specific.IPConfig;
+import qouteall.imm_ptl.core.network.PacketRedirection;
 import qouteall.imm_ptl.core.teleportation.ServerTeleportationManager;
 import qouteall.q_misc_util.my_util.CountDownInt;
 
@@ -206,7 +211,27 @@ public abstract class MixinServerGamePacketListenerImpl implements IEServerPlayN
         PositionMoveRotation change, Set<Relative> relativeAttrs, CallbackInfo ci
     ) {
         ip_dimOfAwaitingPosition = player.level().dimension();
-        // TODO: send dimension information alongside the vanilla record packet.
+    }
+
+    // The player has already entered the destination level when vanilla sends
+    // this correction. Keep the record and its acknowledgment ID unchanged.
+    @ModifyArg(
+        method = "teleport(Lnet/minecraft/world/entity/PositionMoveRotation;Ljava/util/Set;)V",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/server/network/ServerGamePacketListenerImpl;send(Lnet/minecraft/network/protocol/Packet;)V"
+        ),
+        index = 0
+    )
+    private Packet<ClientGamePacketListener> ip_redirectPositionCorrection(
+        Packet<ClientGamePacketListener> packet
+    ) {
+        if (!ServerPlayNetworking.canSend(player, PacketRedirection.Payload.TYPE)) {
+            return packet;
+        }
+        return PacketRedirection.createRedirectedMessage(
+            player.level().getServer(), player.level().dimension(), packet
+        );
     }
     
     @Inject(

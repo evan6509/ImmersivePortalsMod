@@ -52,7 +52,6 @@ import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.core.ducks.IEClientWorld;
 import qouteall.imm_ptl.core.ducks.IEEntity;
-import qouteall.imm_ptl.core.ducks.IEWorldRenderer;
 import qouteall.imm_ptl.core.platform_specific.IPConfig;
 import qouteall.imm_ptl.core.platform_specific.IPConfigGUI;
 import qouteall.imm_ptl.core.platform_specific.O_O;
@@ -338,11 +337,11 @@ public class ClientDebugCommand {
             .executes(context -> {
                 Minecraft.getInstance().execute(() -> {
                     ClientWorldLoader.getClientWorlds().forEach((world) -> {
-                        ViewArea builtChunkStorage = ((IEWorldRenderer)
-                            ClientWorldLoader.getWorldRenderer(world.dimension()))
-                            .ip_getBuiltChunkStorage();
+                        ViewArea builtChunkStorage = ClientWorldLoader
+                            .getWorldRenderer(world.dimension()).viewArea();
                         CHelper.printChat(
-                            world.dimension().identifier().toString() + " sections:" + builtChunkStorage.size()
+                            world.dimension().identifier().toString() + " sections:" +
+                                (builtChunkStorage == null ? 0 : builtChunkStorage.size())
                         );
                     });
                 });
@@ -823,12 +822,11 @@ public class ClientDebugCommand {
             str.append("Chunk Mesh Sections:\n");
             ClientWorldLoader.WORLD_RENDERER_MAP.forEach(
                 (dimension, worldRenderer) -> {
+                    ViewArea viewArea = worldRenderer.viewArea();
                     str.append(String.format(
                         "%s %s\n",
                         dimension.identifier(),
-                        ((IEWorldRenderer) worldRenderer)
-                            .ip_getBuiltChunkStorage()
-                            .size()
+                        viewArea == null ? 0 : viewArea.size()
                     ));
                 }
             );

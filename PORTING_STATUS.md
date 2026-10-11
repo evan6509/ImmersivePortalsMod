@@ -13,6 +13,7 @@ establish startup, working portals, or compatibility with optional renderers.
   checkpoint: `24efeaa`. Interaction/packet/skyland checkpoint: `1e9a584`.
 - Screens/frustum checkpoint: `12efa89`. Swept collision/interpolation/picking:
   `9b8190a`. Fog/particles/gizmos/framebuffer allocation: `c855213`.
+- Frame lifecycle/camera/mirror pipelines: `74082a1`.
 - Implemented: registry IDs assigned before block/item construction; removed the
   configured accessor whose target class and `@Mixin` annotation were removed.
 - Implemented: chunk ticket inspection uses `TicketStorage`; registered transient
@@ -22,8 +23,10 @@ establish startup, working portals, or compatibility with optional renderers.
   buffers, initial screens and transparency hooks. Rendering itself is unfinished.
 - Implemented: current server chunk-ready, dimension-stack startup, teleport,
   item-thrower, container-viewer and entity-packet hooks. Teleport corrections
-  preserve vanilla relative-position/velocity handling; dimension metadata still
-  needs a dedicated protocol.
+  carry their destination through the existing redirect protocol, preserving the
+  correction ID and vanilla relative-position/velocity handling. Permanent client
+  switches wait for temporary render/packet contexts to finish. Invalid/stale
+  corrections are discarded, and disconnect clears deferred corrections.
 - Added: `checkServerMixins` and `checkClientMixins`, which define required target
   classes through Fabric Knot without invoking Minecraft main. See
   `scripts/mixin-preflight.md` for scope and reports.
@@ -77,6 +80,18 @@ establish startup, working portals, or compatibility with optional renderers.
   pipelines still need mirror policy, and full nested view isolation is unfinished.
 - Implemented: block targeting hooks run on current `Minecraft.pick`, after
   vanilla writes block and entity targets. The old GameRenderer hook was removed.
+- Implemented: current LevelRenderer ownership duck and persistent per-dimension
+  LevelExtractor share the same LevelRenderState. Physical dimension switches
+  bind the renderer, extractor and active GameRenderState together. Remote renderers
+  retain terrain between ticks, and cleanup closes only inactive owned resources.
+  The current lightmap survives active-world cleanup and transfers ownership on
+  the next physical switch. Recursive per-view isolation remains unfinished.
+- Implemented: all three queued chunk/light update paths capture the receiving
+  ClientLevel and restore the listener's original world after execution/failure.
+  Temporary redirected scopes install and restore the destination extractor too,
+  so biome updates dirty the correct dimension's sections.
+- Corrected: splash replacements operate on a new Component collection before
+  vanilla stores its immutable list, fixing an actual client resource-load failure.
 
 ## Validation
 
@@ -91,7 +106,12 @@ establish startup, working portals, or compatibility with optional renderers.
   with `--initSettings` in `build/server-init-smoke/run`, evidenced by the positive
   initialized-settings message and generated `eula=false`. No world was loaded.
   Reproduce with the isolated script in `scripts/mixin-preflight.md`.
-- Client startup, server world loading and portal gameplay remain unvalidated.
+- The isolated Fabric client GameTest passed mod registration, client renderer
+  initialization, resource loading, onboarding controls and title-screen loading.
+  Its captured 960x540 GPU frame was inspected and shows the loaded title menu.
+  Reproduce with `./gradlew --no-daemon --offline -Pclient_smoke runClientSmoke`;
+  the report and image are under `build/client-smoke/output/`.
+  Server world loading and portal gameplay remain unvalidated.
 - The first real Knot preflight completed on both sides: 49/67 server targets
   and 59/107 client targets defined successfully. Failed targets can share an
   underlying mixin failure; these counts are not counts of distinct bugs.
@@ -116,6 +136,10 @@ establish startup, working portals, or compatibility with optional renderers.
   `checkCameraProjection` passed 242 assertions for aspect bounds, reversed depth,
   both clip ranges and rotated/reflected/scaled culling. These checks do not draw
   on a GPU or establish portal rendering.
+- `checkNetworkingContexts` passed **4,146 assertions** for vanilla-relative
+  correction resolution, finite-value validation, delayed receiver capture,
+  exception restoration, FIFO ordering and cleanup during queue preparation.
+  This check does not establish connected-client packet delivery.
 - Before implementation, a partial static audit flagged obsolete targets/members
   in 36 of 149 configured required mixins. It did not check every injection
   instruction or callback signature, so additional runtime failures are expected.
@@ -123,8 +147,8 @@ establish startup, working portals, or compatibility with optional renderers.
 ## Next milestones
 
 1. Apply required mixins on both client and dedicated server; load a new world.
-2. Restore dimension-aware teleport corrections, chunk/entity synchronization and
-   initial Fabric chunk attachment synchronization.
+2. Validate dimension-aware teleport corrections and delayed lighting in a world;
+   finish chunk/entity synchronization and initial Fabric chunk attachments.
 3. Implement coherent per-view extraction/render state and an offscreen portal
    render with GPU upload, draw and composition; verify one cross-dimension portal.
 4. Finish clipping, reversed-Z depth, fog/lightmaps, visibility, transparency,
@@ -141,13 +165,14 @@ run static initializers or mod entrypoints. Client/world runtime checks remain.
 
 | Priority | Remaining contract | Next implementation step |
 | --- | --- | --- |
-| 1 | `IEWorldRenderer` ownership | Restore the interface on current LevelRenderer owners; its old configured mixin was removed and callers still cast to it. Remove obsolete transparency/frustum swaps and double/borrowed renderer disposal. |
-| 1 | Position correction and queued light ownership | Deliver correction destination with the existing redirect protocol, preserve relative motion and acknowledgments, and capture the receiver world of delayed light tasks. |
+| 1 | Physical dimension switches and resource ownership | Validate matching renderer/extractor/state binding, lightmap transfer and cleanup in a world. |
+| 1 | Position correction and queued light delivery | Validate redirected corrections, acknowledgments and queued lighting with an active connection. |
+| 1 | Renderer resource reload | Replace constructor-registered renderer/extractor listeners with current ownership dispatch; initialize and reload secondary cloud resources. |
 | 1 | Nested renderer state | Implement the per-view ownership sequence below before treating secondary rendering as functional. |
 
-The updated packet hooks transform successfully, but dimension-aware position
-correction and queued light updates capturing their destination world still need
-implementation and multiplayer validation. Skyland generation, remote container
+Dimension-aware position correction and queued light receiver capture are now
+implemented and pass data/context checks; multiplayer validation remains.
+Skyland generation, remote container
 reach, projectile ownership and portal tickets also need world-level checks.
 
 The rendering redesign must account for extraction preceding drawing and the
@@ -158,11 +183,11 @@ also requires replacing raw OpenGL calls or explicitly limiting initial support.
 
 ### Nested view implementation order
 
-1. Give each view a matching `LevelRenderState`, `LevelExtractor` and
-   `LevelRenderer`. Currently `ClientWorldLoader` constructs its renderer before
-   the separate state, so the renderer captures the outer game's state while the
-   extractor writes elsewhere. Rebind all constructor-captured state owners
-   together; swapping only `GameRenderer.gameRenderState` is insufficient.
+1. Give each active render depth a matching `LevelRenderState`, `LevelExtractor`
+   and `LevelRenderer`. Per-dimension renderer/extractor state matching is restored,
+   but nested views still need independent outputs and all constructor-captured
+   state owners rebound together. Swapping only `GameRenderer.gameRenderState`
+   is insufficient, especially for recursive views of the same dimension.
 2. Give each active render depth its own feature dispatcher/prepared frame and
    staged buffers. `FeatureRenderDispatcher.begin` rejects nesting while the outer
    prepared frame is open. Reusing `RenderBuffers` alone cannot solve this.

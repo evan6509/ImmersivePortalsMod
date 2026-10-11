@@ -1,5 +1,7 @@
 package qouteall.imm_ptl.core.mixin.client.sync;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -12,14 +14,12 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
-import net.minecraft.network.protocol.game.ClientboundLightUpdatePacketData;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.Final;
@@ -34,7 +34,7 @@ import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.ducks.IEClientPlayNetworkHandler;
 import qouteall.imm_ptl.core.network.ImmPtlNetworkConfig;
-import qouteall.imm_ptl.core.teleportation.ClientTeleportationManager;
+import qouteall.imm_ptl.core.network.CapturedContextTask;
 import qouteall.q_misc_util.Helper;
 import qouteall.q_misc_util.my_util.CountDownInt;
 
@@ -57,17 +57,11 @@ public abstract class MixinClientPacketListener implements IEClientPlayNetworkHa
     public abstract void handleSetEntityPassengersPacket(ClientboundSetPassengersPacket entityPassengersSetS2CPacket_1);
     
     @Shadow
-    protected abstract void applyLightData(int x, int z, ClientboundLightUpdatePacketData data, boolean scheduleRebuild);
-    
-    @Shadow
     @Final
     private static Logger LOGGER;
     
     @Shadow
     public abstract RegistryAccess.Frozen registryAccess();
-    
-    @Shadow
-    protected abstract void enableChunkLight(LevelChunk chunk, int x, int z);
     
     @Override
     public void ip_setWorld(ClientLevel world) {
@@ -100,29 +94,14 @@ public abstract class MixinClientPacketListener implements IEClientPlayNetworkHa
             return;
         }
         
-        // TODO: MC 26.2 port - ClientboundPlayerPositionPacket is now a record,
-        // IEPlayerPositionLookS2CPacket no longer works. Need custom payload for dimension info.
-        // For now, assume same dimension.
+        // Redirected cross-dimension corrections permanently switch the player
+        // before invoking this vanilla handler. Same-dimension packets retain
+        // vanilla relative position, motion, rotation, and acknowledgment behavior.
         LocalPlayer player = Minecraft.getInstance().player;
         assert player != null;
         Level playerWorld = player.level();
         ResourceKey<Level> packetDim = playerWorld.dimension();
         Vec3 packetPos = packet.change().position();
-        
-        if (packetDim != playerWorld.dimension()) {
-            LOGGER.info(
-                "[ImmPtl] Client accepted position packet in another dimension. Packet: {} {} {} {}. Player: {} {} {} {}",
-                packetDim.identifier(), packetPos.x, packetPos.y, packetPos.z,
-                playerWorld.dimension().identifier(), player.getX(), player.getY(), player.getZ()
-            );
-            
-            ClientTeleportationManager.forceTeleportPlayer(
-                packetDim,
-                packetPos
-            );
-
-//            ClientTeleportationManager.disableTeleportFor(2);
-        }
         
         LOGGER.info(
             "[ImmPtl] Client accepted position packet {} {} {} {}",
@@ -238,34 +217,22 @@ public abstract class MixinClientPacketListener implements IEClientPlayNetworkHa
         }
     }
     
-//    // It uses `this.level` which is not correct when switched (the lambda captures this)
-//    // Make it capture level
-//    @Inject(
-//        method = "handleLevelChunkWithLight",
-//        at = @At(
-//            value = "INVOKE",
-//            target = "Lnet/minecraft/client/multiplayer/ClientLevel;queueLightUpdate(Ljava/lang/Runnable;)V"
-//        ),
-//        cancellable = true
-//    )
-//    private void redirectQueueLightUpdate(
-//        ClientboundLevelChunkWithLightPacket packet, CallbackInfo ci
-//    ) {
-//        ClientLevel world = this.level;
-//        int x = packet.getX();
-//        int z = packet.getZ();
-//        ClientboundLightUpdatePacketData lightData = packet.getLightData();
-//        world.queueLightUpdate(() -> {
-//            this.applyLightData(x, z, lightData);
-//            LevelChunk levelChunk = world.getChunkSource().getChunk(x, z, false);
-//            if (levelChunk != null) {
-//                this.enableChunkLight(levelChunk, i, j);
-//            }
-//
-//        });
-//        ci.cancel();
-//
-//    }
+    // Vanilla's deferred lambdas capture the shared listener, whose level can
+    // change before execution. Capture the queue owner without copying the
+    // light-engine/rebuild/removal algorithms or changing their queue order.
+    @WrapOperation(
+        method = {"handleLevelChunkWithLight", "handleLightUpdatePacket", "queueLightRemoval"},
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/ClientLevel;queueLightUpdate(Ljava/lang/Runnable;)V"
+        ),
+        require = 3
+    )
+    private void ip_captureLightUpdateWorld(
+        ClientLevel world, Runnable task, Operation<Void> original
+    ) {
+        original.call(world, CapturedContextTask.wrap(world, () -> level, this::ip_setWorld, task));
+    }
     
     // for debugging
     @Inject(

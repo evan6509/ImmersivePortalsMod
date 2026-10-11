@@ -18,7 +18,6 @@ import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.chunk_loading.ImmPtlClientChunkMap;
 import qouteall.imm_ptl.core.ducks.IERenderSection;
-import qouteall.imm_ptl.core.ducks.IEWorldRenderer;
 import qouteall.imm_ptl.core.miscellaneous.GcMonitor;
 import qouteall.q_misc_util.Helper;
 
@@ -38,7 +37,7 @@ public class ImmPtlViewArea extends RotatingSectionStorage<RenderSection> {
             LevelRenderer worldRenderer = ClientWorldLoader.WORLD_RENDERER_MAP.get(dimension);
 
             if (worldRenderer != null) {
-                Object viewArea = ((IEWorldRenderer) worldRenderer).ip_getBuiltChunkStorage();
+                Object viewArea = worldRenderer.viewArea();
                 if (viewArea instanceof ImmPtlViewArea immPtlViewArea) {
                     immPtlViewArea.onChunkUnload(section.getPos().x(), section.getPos().z());
                 }
@@ -50,7 +49,7 @@ public class ImmPtlViewArea extends RotatingSectionStorage<RenderSection> {
                 for (ClientLevel world : ClientWorldLoader.getClientWorlds()) {
                     LevelRenderer worldRenderer =
                         ClientWorldLoader.getWorldRenderer(world.dimension());
-                    Object viewArea = ((IEWorldRenderer) worldRenderer).ip_getBuiltChunkStorage();
+                    Object viewArea = worldRenderer.viewArea();
                     if (viewArea instanceof ImmPtlViewArea immPtlViewArea) {
                         immPtlViewArea.tick();
                     }

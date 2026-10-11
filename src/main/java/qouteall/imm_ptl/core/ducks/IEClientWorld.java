@@ -1,6 +1,7 @@
 package qouteall.imm_ptl.core.ducks;
 
 import net.minecraft.client.multiplayer.prediction.BlockStatePredictionHandler;
+import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.world.TickRateManager;
 import net.minecraft.world.level.entity.EntityTickList;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
@@ -19,6 +20,8 @@ public interface IEClientWorld {
     void ip_setGlobalPortals(List<Portal> arg);
     
     void ip_resetWorldRendererRef();
+
+    LevelExtractor ip_getLevelExtractor();
     
     EntityTickList ip_getEntityList();
     

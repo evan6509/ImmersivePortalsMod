@@ -11,12 +11,10 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.FogRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.Lightmap;
-import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.RenderBuffers;
 import net.minecraft.util.profiling.Profiler;
 import net.minecraft.client.renderer.SectionBufferBuilderPack;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
-import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
@@ -145,16 +143,14 @@ public class MyGameRenderer {
         Lightmap oldLightmap = ieGameRenderer.ip_getLightmapTextureManager();
         boolean oldNoClip = client.player.noPhysics;
         ObjectArrayList<SectionRenderDispatcher.RenderSection> oldChunkInfoList =
-            ((IEWorldRenderer) oldWorldRenderer).portal_getChunkInfoList();
+            oldWorldRenderer.visibleSections();
         HitResult oldCrosshairTarget = client.hitResult;
         Camera oldCamera = client.gameRenderer.mainCamera();
-        PostChain oldTransparencyShader = ((IEWorldRenderer) worldRenderer).portal_getTransparencyShader();
         RenderBuffers oldRenderBuffers = ((IEWorldRenderer) worldRenderer).ip_getRenderBuffers();
         RenderBuffers oldClientRenderBuffers = client.gameRenderer.renderBuffers();
         SectionBufferBuilderPack oldSectionRenderDispatcherFixedBuffers =
             ((IESectionRenderDispatcher) worldRenderer.sectionRenderDispatcher())
                 .ip_getFixedBuffers();
-        Frustum oldFrustum = ((IEWorldRenderer) worldRenderer).portal_getFrustum();
         
         Matrix4fStack oldModelViewStack = IERenderSystem.ip_getModelViewStack();
         
@@ -209,8 +205,6 @@ public class MyGameRenderer {
         Object newSodiumContext = SodiumInterface.invoker.createNewContext(renderDistance);
         SodiumInterface.invoker.switchContextWithCurrentWorldRenderer(newSodiumContext);
         
-        ((IEWorldRenderer) worldRenderer).portal_setTransparencyShader(null);
-        
         IERenderSystem.ip_setModelViewStack(new Matrix4fStack(16));
 //        RenderSystem.applyModelViewMatrix();
         
@@ -244,8 +238,6 @@ public class MyGameRenderer {
         client.hitResult = oldCrosshairTarget;
         ieGameRenderer.ip_setCamera(oldCamera);
         
-        ((IEWorldRenderer) worldRenderer).portal_setTransparencyShader(oldTransparencyShader);
-        
         FogRendererContext.swappingManager.popSwapping();
         
         ((IEWorldRenderer) oldWorldRenderer).portal_setChunkInfoList(oldChunkInfoList);
@@ -258,8 +250,6 @@ public class MyGameRenderer {
         if (newRenderBuffers != null) {
             returnRenderBuffersObject(newRenderBuffers);
         }
-        
-        ((IEWorldRenderer) worldRenderer).portal_setFrustum(oldFrustum);
         
         IERenderSystem.ip_setModelViewStack(oldModelViewStack);
 //        RenderSystem.applyModelViewMatrix();

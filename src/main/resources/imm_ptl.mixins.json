@@ -114,6 +114,7 @@
     "client.render.MixinGpuDevice_Mirror",
     "client.render.MixinLevelExtractor_Mirror",
     "client.render.MixinLevelRenderState_Mirror",
+    "client.render.MixinLevelRenderer",
     "client.render.MixinLevelRenderer_ForceMainThreadRebuild",
     "client.render.MixinLevelRenderer_Mirror",
     "client.render.MixinRenderSection",

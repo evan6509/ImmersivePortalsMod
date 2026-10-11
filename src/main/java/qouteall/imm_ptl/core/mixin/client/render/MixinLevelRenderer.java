@@ -3,36 +3,42 @@ package qouteall.imm_ptl.core.mixin.client.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.RenderBuffers;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.ViewArea;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
-import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.world.entity.Entity;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Mutable;
+import org.spongepowered.asm.mixin.Shadow;
 import qouteall.imm_ptl.core.ducks.IEWorldRenderer;
 
-/**
- * MC 26.2: This mixin was removed from imm_ptl.mixins.json because LevelRenderer
- * was heavily refactored. All method bodies are stubbed out.
- */
-@Mixin(value = LevelRenderer.class)
-public class MixinLevelRenderer implements IEWorldRenderer {
-    
-    @Override
-    public EntityRenderDispatcher ip_getEntityRenderDispatcher() {
-        // TODO: MC 26.2 - removed from config
-        return null;
-    }
-    
-    @Override
-    public ViewArea ip_getBuiltChunkStorage() {
-        // TODO: MC 26.2 - removed from config
-        return null;
-    }
-    
+import java.util.Objects;
+
+@Mixin(LevelRenderer.class)
+public abstract class MixinLevelRenderer implements IEWorldRenderer {
+    @Shadow
+    @Final
+    private EntityRenderDispatcher entityRenderDispatcher;
+
+    @Shadow
+    @Final
+    @Mutable
+    private RenderBuffers renderBuffers;
+
+    @Shadow
+    @Final
+    @Mutable
+    private ObjectArrayList<SectionRenderDispatcher.RenderSection> visibleSections;
+
+    @Shadow
+    @Final
+    @Mutable
+    private LevelRenderState levelRenderState;
+
     @Override
     public void ip_myRenderEntity(
         Entity entity,
@@ -41,57 +47,38 @@ public class MixinLevelRenderer implements IEWorldRenderer {
         double cameraZ,
         float partialTick,
         PoseStack matrixStack,
-        SubmitNodeCollector vertexConsumerProvider
+        SubmitNodeCollector collector
     ) {
-        // TODO: MC 26.2 - removed from config
+        EntityRenderState state = entityRenderDispatcher.extractEntity(entity, partialTick);
+        entityRenderDispatcher.submit(
+            state, levelRenderState.cameraRenderState,
+            state.x - cameraX, state.y - cameraY, state.z - cameraZ,
+            matrixStack, collector
+        );
     }
-    
-    @Override
-    public PostChain portal_getTransparencyShader() {
-        // TODO: MC 26.2 - removed from config
-        return null;
-    }
-    
-    @Override
-    public void portal_setTransparencyShader(PostChain arg) {
-        // TODO: MC 26.2 - removed from config
-    }
-    
+
     @Override
     public RenderBuffers ip_getRenderBuffers() {
-        // TODO: MC 26.2 - removed from config
-        return null;
+        return renderBuffers;
     }
-    
+
     @Override
     public void ip_setRenderBuffers(RenderBuffers arg) {
-        // TODO: MC 26.2 - removed from config
+        renderBuffers = Objects.requireNonNull(arg);
     }
-    
-    @Override
-    public Frustum portal_getFrustum() {
-        // TODO: MC 26.2 - removed from config
-        return null;
-    }
-    
-    @Override
-    public void portal_setFrustum(Frustum arg) {
-        // TODO: MC 26.2 - removed from config
-    }
-    
-    @Override
-    public void portal_fullyDispose() {
-        // TODO: MC 26.2 - removed from config
-    }
-    
+
     @Override
     public void portal_setChunkInfoList(ObjectArrayList<SectionRenderDispatcher.RenderSection> arg) {
-        // TODO: MC 26.2 - removed from config
+        visibleSections = Objects.requireNonNull(arg);
     }
-    
+
     @Override
-    public ObjectArrayList<SectionRenderDispatcher.RenderSection> portal_getChunkInfoList() {
-        // TODO: MC 26.2 - removed from config
-        return null;
+    public LevelRenderState ip_getLevelRenderState() {
+        return levelRenderState;
+    }
+
+    @Override
+    public void ip_setLevelRenderState(LevelRenderState state) {
+        levelRenderState = Objects.requireNonNull(state);
     }
 }

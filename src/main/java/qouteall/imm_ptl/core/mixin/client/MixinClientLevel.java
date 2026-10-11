@@ -166,6 +166,11 @@ public abstract class MixinClientLevel implements IEClientWorld {
     public void ip_resetWorldRendererRef() {
         levelExtractor = null;
     }
+
+    @Override
+    public LevelExtractor ip_getLevelExtractor() {
+        return levelExtractor;
+    }
     
     @Override
     public EntityTickList ip_getEntityList() {

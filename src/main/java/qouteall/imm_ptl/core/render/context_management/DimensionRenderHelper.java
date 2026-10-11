@@ -12,7 +12,7 @@ public class DimensionRenderHelper {
     
     public final Lightmap lightmapTexture;
 
-    private final boolean ownsLightmap;
+    private boolean ownsLightmap;
     
     public DimensionRenderHelper(Level world) {
         this.world = world;
@@ -33,10 +33,18 @@ public class DimensionRenderHelper {
     public void tick() {
         // Lightmap no longer has tick() in MC 26.2
     }
+
+    public void takeLightmapOwnership() {
+        // A physical dimension switch leaves the previous manager owned by this helper.
+        ownsLightmap = true;
+    }
     
     public void cleanUp() {
-        if (ownsLightmap) {
+        // GameRenderer keeps its current manager through world cleanup and closes it at shutdown.
+        if (ownsLightmap && lightmapTexture !=
+            ((IEGameRenderer) client.gameRenderer).ip_getLightmapTextureManager()) {
             lightmapTexture.close();
+            ownsLightmap = false;
         }
     }
     

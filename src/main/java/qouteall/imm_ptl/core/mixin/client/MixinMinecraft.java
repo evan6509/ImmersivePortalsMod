@@ -12,6 +12,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderBuffers;
+import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.util.profiling.Profiler;
 import net.minecraft.util.profiling.ProfilerFiller;
 import org.jetbrains.annotations.Nullable;
@@ -50,6 +51,11 @@ public abstract class MixinMinecraft implements IEMinecraftClient {
     @Shadow
     @Final
     public LevelRenderer levelRenderer;
+
+    @Mutable
+    @Shadow
+    @Final
+    public LevelExtractor levelExtractor;
     
     @Shadow
     private static int fps;
@@ -197,6 +203,11 @@ public abstract class MixinMinecraft implements IEMinecraftClient {
     @Override
     public void ip_setWorldRenderer(LevelRenderer r) {
         levelRenderer = r;
+    }
+
+    @Override
+    public void ip_setLevelExtractor(LevelExtractor extractor) {
+        levelExtractor = extractor;
     }
     
     @Override

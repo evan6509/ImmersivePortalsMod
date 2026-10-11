@@ -45,6 +45,10 @@ sourceSets {
         compileClasspath += sourceSets.main.runtimeClasspath
         runtimeClasspath += sourceSets.main.runtimeClasspath
     }
+    clientSmoke {
+        compileClasspath += sourceSets.main.runtimeClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
     if (project.enable_sodium.equals('true')) {
         sodium {
             compileClasspath += sourceSets.main.compileClasspath
@@ -62,6 +66,34 @@ sourceSets {
             compileClasspath += sourceSets.main.compileClasspath
             runtimeClasspath += sourceSets.main.runtimeClasspath
         }
+    }
+}
+
+// Only the explicit verification run discovers the separate test mod. Normal
+// game runs, Knot preflights, and published artifacts retain the main mod alone.
+if (project.hasProperty('client_smoke')) {
+    loom {
+        mods {
+            immersive_portals {
+                sourceSet sourceSets.main
+            }
+            immptl_client_smoke {
+                sourceSet sourceSets.clientSmoke
+            }
+        }
+        runs {
+            clientSmoke {
+                inherit client
+                source sourceSets.clientSmoke
+                runDirectory.set(project.layout.buildDirectory.dir('client-smoke/run'))
+                property 'fabric.client.gametest', ''
+                property 'fabric.client.gametest.modid', 'immptl_client_smoke'
+                property 'immptl.clientSmoke.output', project.layout.buildDirectory.dir('client-smoke/output').get().asFile.absolutePath
+            }
+        }
+    }
+    tasks.named('runClientSmoke') {
+        timeout = Duration.ofMinutes(2)
     }
 }
 
@@ -203,6 +235,15 @@ tasks.register('checkCameraProjection', JavaExec) {
     dependsOn 'classes', 'mixinAuditClasses'
     classpath = sourceSets.mixinAudit.runtimeClasspath
     mainClass = 'org.immersiveportals.verification.CameraProjectionCheck'
+    timeout = Duration.ofMinutes(1)
+}
+
+tasks.register('checkNetworkingContexts', JavaExec) {
+    group = 'verification'
+    description = 'Check dimension correction records and deferred task ownership without starting Minecraft.'
+    dependsOn 'classes', 'mixinAuditClasses'
+    classpath = sourceSets.mixinAudit.runtimeClasspath
+    mainClass = 'org.immersiveportals.verification.NetworkingContextCheck'
     timeout = Duration.ofMinutes(1)
 }
 

@@ -122,11 +122,6 @@ public class ClientWorldLoader {
                     tickRemoteWorld(world);
                 }
             });
-            WORLD_RENDERER_MAP.values().forEach(worldRenderer -> {
-                if (worldRenderer != CLIENT.levelRenderer) {
-                    worldRenderer.resetLevelRenderData();
-                }
-            });
             isClientRemoteTicking = false;
         }
         
@@ -229,10 +224,8 @@ public class ClientWorldLoader {
     }
     
     private static void disposeWorldRenderer(LevelRenderer worldRenderer) {
-        worldRenderer.close();
         if (worldRenderer != CLIENT.levelRenderer) {
             worldRenderer.close();
-            ((IEWorldRenderer) worldRenderer).portal_fullyDispose();
         }
     }
     
@@ -407,25 +400,27 @@ public class ClientWorldLoader {
         
         int chunkLoadDistance = 3; // my own chunk manager doesn't need it
         
-        LevelRenderer worldRenderer = new LevelRenderer(
-            CLIENT.getEntityRenderDispatcher(),
-            CLIENT.getBlockEntityRenderDispatcher(),
-            CLIENT.getModelManager(),
-            CLIENT.getTextureManager(),
-            CLIENT.getAtlasManager(),
-            CLIENT.getShaderManager(),
-            CLIENT.gameRenderer,
-            CLIENT.getWindow().getWidth(),
-            CLIENT.getWindow().getHeight()
-        );
-        
-        LevelRenderState levelRenderState = new LevelRenderState();
-        LevelExtractor levelExtractor = new LevelExtractor(
-            CLIENT, levelRenderState, worldRenderer
-        );
-        
+        LevelRenderer worldRenderer = null;
         ClientLevel newWorld;
         try {
+            worldRenderer = new LevelRenderer(
+                CLIENT.getEntityRenderDispatcher(),
+                CLIENT.getBlockEntityRenderDispatcher(),
+                CLIENT.getModelManager(),
+                CLIENT.getTextureManager(),
+                CLIENT.getAtlasManager(),
+                CLIENT.getShaderManager(),
+                CLIENT.gameRenderer,
+                CLIENT.getWindow().getWidth(),
+                CLIENT.getWindow().getHeight()
+            );
+
+            LevelRenderState levelRenderState = new LevelRenderState();
+            ((IEWorldRenderer) worldRenderer).ip_setLevelRenderState(levelRenderState);
+            LevelExtractor levelExtractor = new LevelExtractor(
+                CLIENT, levelRenderState, worldRenderer
+            );
+
             ClientPacketListener mainNetHandler = CLIENT.player.connection;
             assert CLIENT.level != null;
             Map<MapId, MapItemSavedData> mapData = ((IEClientLevel_Accessor) CLIENT.level).ip_getMapData();
@@ -487,6 +482,14 @@ public class ClientWorldLoader {
             LOGGER.info("Client World Created {}", dimension.identifier());
         }
         catch (Exception e) {
+            if (worldRenderer != null) {
+                try {
+                    worldRenderer.close();
+                }
+                catch (Exception closeException) {
+                    e.addSuppressed(closeException);
+                }
+            }
             throw new IllegalStateException(
                 "Creating Client World " + dimension.identifier() + " " + CLIENT_WORLD_MAP.keySet(),
                 e
@@ -566,20 +569,23 @@ public class ClientWorldLoader {
         
         ClientLevel originalWorld = CLIENT.level;
         LevelRenderer originalWorldRenderer = CLIENT.levelRenderer;
+        LevelExtractor originalLevelExtractor = CLIENT.levelExtractor;
         ClientLevel originalNetHandlerWorld = networkHandler.getLevel();
         boolean originalIsWorldSwitched = isWorldSwitched;
         
         LevelRenderer newWorldRenderer = getWorldRenderer(newWorld.dimension());
+        LevelExtractor newLevelExtractor = ((IEClientWorld) newWorld).ip_getLevelExtractor();
         
         Validate.notNull(newWorldRenderer, "new world renderer is null");
-        
-        CLIENT.level = newWorld;
-        ((IEParticleManager) CLIENT.particleEngine).ip_setWorld(newWorld);
-        ((IEMinecraftClient) CLIENT).ip_setWorldRenderer(newWorldRenderer);
-        ((IEClientPlayNetworkHandler) networkHandler).ip_setWorld(newWorld);
-        isWorldSwitched = true;
+        Validate.notNull(newLevelExtractor, "new world extractor is null");
         
         try {
+            CLIENT.level = newWorld;
+            ((IEParticleManager) CLIENT.particleEngine).ip_setWorld(newWorld);
+            ((IEMinecraftClient) CLIENT).ip_setWorldRenderer(newWorldRenderer);
+            ((IEMinecraftClient) CLIENT).ip_setLevelExtractor(newLevelExtractor);
+            ((IEClientPlayNetworkHandler) networkHandler).ip_setWorld(newWorld);
+            isWorldSwitched = true;
             return supplier.get();
         }
         finally {
@@ -587,11 +593,13 @@ public class ClientWorldLoader {
                 LOGGER.error("Respawn packet should not be redirected");
                 originalWorld = CLIENT.level;
                 originalWorldRenderer = CLIENT.levelRenderer;
+                originalLevelExtractor = CLIENT.levelExtractor;
                 // client.levelRenderer is not final by mixin.
             }
             
             CLIENT.level = originalWorld;
             ((IEMinecraftClient) CLIENT).ip_setWorldRenderer(originalWorldRenderer);
+            ((IEMinecraftClient) CLIENT).ip_setLevelExtractor(originalLevelExtractor);
             ((IEParticleManager) CLIENT.particleEngine).ip_setWorld(originalWorld);
             ((IEClientPlayNetworkHandler) networkHandler).ip_setWorld(originalNetHandlerWorld);
             isWorldSwitched = originalIsWorldSwitched;

@@ -52,6 +52,11 @@ not draw on a GPU; terrain and direct particle pipelines remain separate work.
 bounds, both GPU clip ranges and matching view/culling transforms for rotation,
 mirrors and scaling. It verifies the math without a window, world or GPU.
 
+`./gradlew checkNetworkingContexts` checks position corrections against vanilla's
+relative position/velocity/rotation calculation, finite-value rejection, delayed
+packet receiver capture, exception restoration, FIFO ordering and cleanup during
+preparation. It does not open a connection or load a world.
+
 For real dedicated-server bootstrap and Fabric initializer coverage, run
 `./gradlew --no-daemon --offline -I scripts/server-init-smoke.gradle runServer`.
 The script uses `build/server-init-smoke/run` and `--initSettings`, then exits
@@ -68,3 +73,15 @@ This opens a window using `build/client-startup-smoke/run` and a three-minute
 timeout. Inspect the live title/setup screen and current log, then close the
 window. Reaching that screen establishes client initialization and menu drawing;
 it does not establish world loading or portal rendering.
+
+For an automatic client startup check and GPU frame capture, run
+`./gradlew --no-daemon --offline -Pclient_smoke runClientSmoke`.
+This uses Fabric's client GameTest runner with a separate verification mod and
+`build/client-smoke/run`. It completes the mod's onboarding in that isolated
+config, checks registration, client renderer initialization and resource loading,
+waits for the title screen, captures a 960x540 GPU frame and verifies its dimensions
+and sampled colors. Require the positive `ImmPtl client startup smoke passed`
+message and `build/client-smoke/output/report.txt`; the runner stops Minecraft
+on its client thread after the check. The test mod is discovered only when the
+property is present and is excluded from published mod and sources JARs.
+This check does not load a world or compile/draw the portal pipelines.

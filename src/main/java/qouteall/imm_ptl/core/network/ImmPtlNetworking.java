@@ -256,6 +256,7 @@ public class ImmPtlNetworking {
     }
     
     public static void initClient() {
+        PacketRedirectionClient.initClient();
         ClientPlayNetworking.registerGlobalReceiver(
             GlobalPortalSyncPacket.TYPE,
             (packet, c) -> packet.handle()

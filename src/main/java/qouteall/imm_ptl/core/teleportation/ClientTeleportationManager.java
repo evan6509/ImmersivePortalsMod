@@ -4,10 +4,13 @@ import com.mojang.logging.LogUtils;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
 import net.minecraft.resources.ResourceKey;
@@ -30,11 +33,16 @@ import qouteall.imm_ptl.core.collision.CollisionHelper;
 import qouteall.imm_ptl.core.collision.PortalCollisionHandler;
 import qouteall.imm_ptl.core.compat.GravityChangerInterface;
 import qouteall.imm_ptl.core.ducks.IEAbstractClientPlayer;
+import qouteall.imm_ptl.core.ducks.IECamera;
 import qouteall.imm_ptl.core.ducks.IEClientPlayNetworkHandler;
+import qouteall.imm_ptl.core.ducks.IEClientWorld;
 import qouteall.imm_ptl.core.ducks.IEEntity;
+import qouteall.imm_ptl.core.ducks.IEGameRenderState;
 import qouteall.imm_ptl.core.ducks.IEGameRenderer;
 import qouteall.imm_ptl.core.ducks.IEMinecraftClient;
 import qouteall.imm_ptl.core.ducks.IEParticleManager;
+import qouteall.imm_ptl.core.ducks.IEWorldRenderer;
+import qouteall.imm_ptl.core.mixin.client.accessor.IEGameRenderer_Accessor;
 import qouteall.imm_ptl.core.network.ImmPtlNetworking;
 import qouteall.imm_ptl.core.network.PacketRedirectionClient;
 import qouteall.imm_ptl.core.platform_specific.O_O;
@@ -45,6 +53,7 @@ import qouteall.imm_ptl.core.portal.animation.StableClientTimer;
 import qouteall.imm_ptl.core.render.FrontClipping;
 import qouteall.imm_ptl.core.render.MyGameRenderer;
 import qouteall.imm_ptl.core.render.TransformationManager;
+import qouteall.imm_ptl.core.render.context_management.DimensionRenderHelper;
 import qouteall.imm_ptl.core.render.context_management.FogRendererContext;
 import qouteall.imm_ptl.core.render.context_management.RenderStates;
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
@@ -457,11 +466,18 @@ public class ClientTeleportationManager {
         Validate.isTrue(!FrontClipping.isClippingEnabled);
         Validate.isTrue(!PacketRedirectionClient.getIsProcessingRedirectedMessage());
         
-        Entity vehicle = player.getVehicle();
-        player.unRide();
-        
         ResourceKey<Level> toDimension = toWorld.dimension();
         ResourceKey<Level> fromDimension = fromWorld.dimension();
+
+        LevelRenderer destinationRenderer = ClientWorldLoader.getWorldRenderer(toDimension);
+        LevelExtractor destinationExtractor = ((IEClientWorld) toWorld).ip_getLevelExtractor();
+        Validate.notNull(destinationExtractor, "destination level extractor is missing");
+
+        DimensionRenderHelper previousRenderHelper = ClientWorldLoader.getDimensionRenderHelper(fromDimension);
+        DimensionRenderHelper destinationRenderHelper = ClientWorldLoader.getDimensionRenderHelper(toDimension);
+
+        Entity vehicle = player.getVehicle();
+        player.unRide();
         
         ((IEClientPlayNetworkHandler) client.getConnection()).ip_setWorld(toWorld);
         
@@ -478,13 +494,22 @@ public class ClientTeleportationManager {
         ((IEAbstractClientPlayer) player).ip_setClientLevel(toWorld);
         
         IEGameRenderer gameRenderer = (IEGameRenderer) Minecraft.getInstance().gameRenderer;
-        gameRenderer.ip_setLightmapTextureManager(ClientWorldLoader
-            .getDimensionRenderHelper(toDimension).lightmapTexture);
+        gameRenderer.ip_setLightmapTextureManager(destinationRenderHelper.lightmapTexture);
+        previousRenderHelper.takeLightmapOwnership();
         
         client.level = toWorld;
-        ((IEMinecraftClient) client).ip_setWorldRenderer(
-            ClientWorldLoader.getWorldRenderer(toDimension)
+        ((IEMinecraftClient) client).ip_setWorldRenderer(destinationRenderer);
+        ((IEMinecraftClient) client).ip_setLevelExtractor(destinationExtractor);
+        ((IEGameRenderState) client.gameRenderer.gameRenderState()).ip_setLevelRenderState(
+            ((IEWorldRenderer) destinationRenderer).ip_getLevelRenderState()
         );
+
+        client.gameRenderer.setLevel(toWorld);
+        Camera camera = client.gameRenderer.mainCamera();
+        ((IECamera) camera).portal_setPos(newEyePos);
+        camera.attributeProbe().reset();
+        camera.attributeProbe().tick(toWorld, newEyePos);
+        ((IEGameRenderer_Accessor) client.gameRenderer).ip_getLightmapRenderStateExtractor().tick();
         
         if (client.particleEngine != null) {
             // avoid clearing all particles
