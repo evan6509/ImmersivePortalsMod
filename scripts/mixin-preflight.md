@@ -62,6 +62,10 @@ replacements, unloads, distant coordinates and double-buffer ownership. It does
 not load chunks or initialize Minecraft; the world check below covers the actual
 client chunk/light/render path.
 
+`./gradlew checkCommandPermissions` checks the actual portal debug command tree
+against the original level 2/3/4 thresholds and capability-based permission sets.
+It does not execute commands or start a server.
+
 For real dedicated-server bootstrap and Fabric initializer coverage, run
 `./gradlew --no-daemon --offline -I scripts/server-init-smoke.gradle runServer`.
 The script uses `build/server-init-smoke/run` and `--initSettings`, then exits
@@ -103,6 +107,16 @@ closes the world/server and returns to the title screen before stopping Minecraf
 The four-minute task timeout bounds failed runs. This does not establish a
 dedicated-server world, portal views, physical dimension switches or multiplayer
 behavior with a remote client.
+
+Add `-Ppr_repair_smoke` to the world command for PR #1 regression checks. On the
+disposable server, these exercise command sticks and teleport-triggered command
+sources with harmless counters (gamemaster allowed, admin/owner denied), legacy
+player UUID migration and wrapping-zone save/load, immediate moved/resized and
+animated portal bounds, top-section block searches, and placeholder block state
+visibility/skylight/shape. Require `ImmPtl PR repair smoke passed` in the run log
+and `pullRequestRepairs=true` in `world-report.txt`. The permission fixture restores
+the world's cheat flags, player mode/held item, and mod permission setting. This
+does not establish actual portal traversal, portal drawing, or remote multiplayer.
 
 Add `-Pclient_reload_smoke` to the world command for the real resource-reload
 variant. It creates a secondary Nether client world, checks independent render

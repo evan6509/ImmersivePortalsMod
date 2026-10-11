@@ -75,6 +75,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                 expect(server.getPlayerList().getPlayers().size() == 1, "expected one integrated-server player");
                 var player = server.getPlayerList().getPlayers().getFirst();
                 expect(player.level() == server.getLevel(Level.OVERWORLD), "player did not join the flat overworld");
+                ReviewRepairSmokeCheck.runIfEnabled(server, player);
                 var ids = DimensionIntId.getServerMap(server);
                 expect(ids.toIntegerId(Level.OVERWORLD) == 0
                     && ids.toIntegerId(Level.NETHER) == -1 && ids.toIntegerId(Level.END) == 1,
@@ -162,6 +163,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "reloadWaitTicks=" + (reloadSession == null ? 0 : reloadSession.reloadWaitTicks()) + "\n"
                     + "forcedDimensionSwitch=" + (teleportSession != null) + "\n"
                     + "secondaryRenderScope=" + (renderScopeSession != null) + "\n"
+                    + "pullRequestRepairs=" + Boolean.getBoolean("immptl.clientSmoke.pr_repairs") + "\n"
                     + "scope=world startup/cleanup and selected reload/correction checks; portal views and portal traversal untested\n");
         }
         catch (IOException e) {

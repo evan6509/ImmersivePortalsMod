@@ -133,6 +133,22 @@ establish startup, working portals, or compatibility with optional renderers.
 
 ## Validation
 
+- PR #1 repairs restore exact gamemaster command-source elevation and capability
+  checks at the original debug-command thresholds; wrapping-zone primitives and
+  legacy player UUID restrictions now load correctly. Portal geometry supplies
+  immediate bounds after movement, resize, shape changes and animation. Section
+  searches include the highest section. Placeholder invisibility already used a
+  valid override; its skylight method now explicitly overrides the 26.2 signature.
+- `checkCommandPermissions` passed 146 assertions, and required mixin preflights
+  passed 66/66 server and 117/117 client targets after these repairs. The isolated
+  `-Pclient_smoke -Ppr_repair_smoke runClientWorldSmoke` passed real non-operator
+  command-stick and player/entity command-source checks (gamemaster allowed,
+  admin/owner denied), 22 portal save/load and bounds assertions including an
+  actual animation tick, highest-section block access, placeholder state checks,
+  normal world rendering and disconnect cleanup. These are regression checks in
+  a disposable integrated world; portal traversal/drawing and remote multiplayer
+  remain unvalidated.
+
 - `./gradlew --no-daemon build -x test` passed for the first code checkpoint
   (Java 25; October 10, 2026). The initial offline attempt needed two uncached
   Cloth Config dependencies; the online build resolved them.

@@ -453,6 +453,7 @@ public class McHelper {
                 (ServerLevel) commandSender.level()
             ).withSuppressedOutput();
         }
+        commandSource = commandSource.withPermission(LevelBasedPermissionSet.GAMEMASTER);
         MinecraftServer server = commandSender.level().getServer();
         assert server != null;
         Commands commandManager = server.getCommands();
@@ -897,7 +898,7 @@ public class McHelper {
     }
     
     public static int getMaxSectionYExclusive(LevelAccessor world) {
-        return SectionPos.blockToSectionCoord(world.dimensionType().minY() + world.dimensionType().height() - 1);
+        return SectionPos.blockToSectionCoord(world.dimensionType().minY() + world.dimensionType().height() - 1) + 1;
     }
     
     public static int getYSectionNumber(LevelAccessor world) {

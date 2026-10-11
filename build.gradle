@@ -98,6 +98,7 @@ if (project.hasProperty('client_smoke')) {
                 property 'immptl.clientSmoke.reload', project.hasProperty('client_reload_smoke').toString()
                 property 'immptl.clientSmoke.teleport', project.hasProperty('client_teleport_smoke').toString()
                 property 'immptl.clientSmoke.render_scope', project.hasProperty('client_render_scope_smoke').toString()
+                property 'immptl.clientSmoke.pr_repairs', project.hasProperty('pr_repair_smoke').toString()
                 property 'immptl.clientSmoke.output', project.layout.buildDirectory.dir('client-world-smoke/output').get().asFile.absolutePath
             }
         }
@@ -266,6 +267,15 @@ tasks.register('checkNetworkingContexts', JavaExec) {
     dependsOn 'classes', 'mixinAuditClasses'
     classpath = sourceSets.mixinAudit.runtimeClasspath
     mainClass = 'org.immersiveportals.verification.NetworkingContextCheck'
+    timeout = Duration.ofMinutes(1)
+}
+
+tasks.register('checkCommandPermissions', JavaExec) {
+    group = 'verification'
+    description = 'Check portal debug command access at each permission level and with capability-based sources.'
+    dependsOn 'classes', 'mixinAuditClasses'
+    classpath = sourceSets.mixinAudit.runtimeClasspath
+    mainClass = 'org.immersiveportals.verification.CommandPermissionCheck'
     timeout = Duration.ofMinutes(1)
 }
 

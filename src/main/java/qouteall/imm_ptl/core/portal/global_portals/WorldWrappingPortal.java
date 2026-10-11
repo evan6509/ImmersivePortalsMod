@@ -39,12 +39,8 @@ public class WorldWrappingPortal extends GlobalTrackedPortal {
     protected void readAdditionalSaveData(ValueInput compoundTag) {
         super.readAdditionalSaveData(compoundTag);
         
-        if (compoundTag.child("isInward").isPresent()) {
-            isInward = compoundTag.getBooleanOr("isInward", true);
-        }
-        if (compoundTag.child("zoneId").isPresent()) {
-            zoneId = compoundTag.getIntOr("zoneId", -1);
-        }
+        isInward = compoundTag.getBooleanOr("isInward", true);
+        zoneId = compoundTag.getIntOr("zoneId", -1);
     }
     
     @Override

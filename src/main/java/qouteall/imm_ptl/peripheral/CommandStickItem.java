@@ -104,7 +104,7 @@ public class CommandStickItem extends Item {
             
             ServerPlayer serverPlayer = (ServerPlayer) player;
             CommandSourceStack commandSource = serverPlayer.createCommandSourceStack()
-                .withPermission(PermissionSet.ALL_PERMISSIONS);
+                .withPermission(LevelBasedPermissionSet.GAMEMASTER);
             
             MinecraftServer server = player.level().getServer();
             assert server != null;

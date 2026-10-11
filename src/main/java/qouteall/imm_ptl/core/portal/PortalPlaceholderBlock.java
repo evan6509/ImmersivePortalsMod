@@ -147,16 +147,13 @@ public class PortalPlaceholderBlock extends Block {
         return false;
     }
     
-    //---------These are copied from BlockBarrier
-    public boolean propagatesSkylightDown(
-        BlockState blockState_1,
-        BlockGetter blockView_1,
-        BlockPos blockPos_1
-    ) {
+    @Override
+    public boolean propagatesSkylightDown(BlockState state) {
         return true;
     }
     
-    public RenderShape getRenderShape(BlockState blockState_1) {
+    @Override
+    public RenderShape getRenderShape(BlockState state) {
         return RenderShape.INVISIBLE;
     }
 }

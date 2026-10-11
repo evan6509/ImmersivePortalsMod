@@ -259,7 +259,11 @@ public class Portal extends Entity implements
             compoundTag.getDoubleOr("destinationY", 0.0),
             compoundTag.getDoubleOr("destinationZ", 0.0)
         );
-        specificPlayerId = compoundTag.read("specificPlayer", Codec.STRING).map(UUID::fromString).orElse(null);
+        specificPlayerId = compoundTag.read("specificPlayer", Codec.STRING).map(UUID::fromString)
+            .orElseGet(() -> compoundTag.getLong("specificPlayerMost")
+                .flatMap(most -> compoundTag.getLong("specificPlayerLeast")
+                    .map(least -> new UUID(most, least)))
+                .orElse(null));
         
         compoundTag.read("portalShape", CompoundTag.CODEC).ifPresent(shapeTag -> {
             PortalShape portalShape = PortalShapeSerialization.deserialize(shapeTag);
@@ -531,6 +535,7 @@ public class Portal extends Entity implements
         thisSideCollisionExclusion = null;
         thisSideStateCache = null;
         otherSideStateCache = null;
+        setBoundingBox(makeBoundingBox(position()));
         
         // after reload it will update cache, avoid infinite update
 //        if (!level().isClientSide()) {
@@ -538,12 +543,17 @@ public class Portal extends Entity implements
 //        }
     }
     
-    private @NotNull AABB calculateBoundingBox() {
-        if (axisW == null) {
+    @Override
+    protected @NotNull AABB makeBoundingBox(Vec3 pos) {
+        if (axisW == null || axisH == null) {
             return NULL_BOX;
         }
+        // Entity.setPos rebuilds its box after the position-update callback.
+        // Derive it from portal geometry so it cannot overwrite it with the zero-sized entity type box.
         return getPortalShape()
-            .getBoundingBox(getThisSideState(), shouldLimitBoundingBox(), 0.2);
+            .getBoundingBox(new UnilateralPortalState(
+                getOriginDim(), pos, getOrientationRotation(), width, height, thickness
+            ), shouldLimitBoundingBox(), 0.2);
     }
     
     /**
@@ -898,7 +908,7 @@ public class Portal extends Entity implements
     
     @Override
     public void tick() {
-        setBoundingBox(calculateBoundingBox());
+        setBoundingBox(makeBoundingBox(position()));
         
         if (getBoundingBox().equals(NULL_BOX)) {
             LOGGER.error("Abnormal bounding box {}", this);
@@ -1525,7 +1535,7 @@ public class Portal extends Entity implements
     
     @Override
     public void refreshDimensions() {
-        setBoundingBox(calculateBoundingBox());
+        setBoundingBox(makeBoundingBox(position()));
     }
     
     // Scaling does not interfere camera transformation
