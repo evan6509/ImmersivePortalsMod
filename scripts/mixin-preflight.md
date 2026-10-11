@@ -42,6 +42,16 @@ separate pairs and circle strips, transparent delimiters, and overlay properties
 It uses a local collector and does not create a game, window or GPU. Visual
 appearance and interaction still need a running client.
 
+`./gradlew checkMirrorPipelines` checks that odd-mirror feature preparation
+captures an independent no-cull pipeline without changing other shader, vertex,
+depth, blend or Fabric GUI properties. It also checks nested failure restoration,
+thread isolation, deferred snapshots and cache cleanup. This data-only check does
+not draw on a GPU; terrain and direct particle pipelines remain separate work.
+
+`./gradlew checkCameraProjection` checks orthographic reversed depth, aspect
+bounds, both GPU clip ranges and matching view/culling transforms for rotation,
+mirrors and scaling. It verifies the math without a window, world or GPU.
+
 For real dedicated-server bootstrap and Fabric initializer coverage, run
 `./gradlew --no-daemon --offline -I scripts/server-init-smoke.gradle runServer`.
 The script uses `build/server-init-smoke/run` and `--initSettings`, then exits
@@ -51,3 +61,10 @@ and ...eula.txt` message: Minecraft catches some startup errors and returns
 normally, so Gradle success alone is insufficient. Missing settings files produce
 an expected first-run error before they are generated. This mode does not exercise
 server-start callbacks, dimensions, chunk loading, clients or gameplay.
+
+For real client startup, run
+`./gradlew --no-daemon --offline -I scripts/client-startup-smoke.gradle runClient`.
+This opens a window using `build/client-startup-smoke/run` and a three-minute
+timeout. Inspect the live title/setup screen and current log, then close the
+window. Reaching that screen establishes client initialization and menu drawing;
+it does not establish world loading or portal rendering.

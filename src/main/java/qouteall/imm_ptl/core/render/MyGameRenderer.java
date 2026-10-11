@@ -142,9 +142,8 @@ public class MyGameRenderer {
         // store old state
         ClientLevel oldWorld = client.level;
         LevelRenderer oldWorldRenderer = client.levelRenderer;
-        Lightmap oldLightmap = new Lightmap();
+        Lightmap oldLightmap = ieGameRenderer.ip_getLightmapTextureManager();
         boolean oldNoClip = client.player.noPhysics;
-        boolean oldDoRenderHand = ieGameRenderer.ip_getDoRenderHand();
         ObjectArrayList<SectionRenderDispatcher.RenderSection> oldChunkInfoList =
             ((IEWorldRenderer) oldWorldRenderer).portal_getChunkInfoList();
         HitResult oldCrosshairTarget = client.hitResult;
@@ -157,9 +156,6 @@ public class MyGameRenderer {
                 .ip_getFixedBuffers();
         Frustum oldFrustum = ((IEWorldRenderer) worldRenderer).portal_getFrustum();
         
-        // the projection matrix contains view bobbing.
-        // the view bobbing is related with scale
-        Matrix4f oldProjectionMatrix = RenderStates.basicProjectionMatrix != null ? RenderStates.basicProjectionMatrix : new Matrix4f();
         Matrix4fStack oldModelViewStack = IERenderSystem.ip_getModelViewStack();
         
         ObjectArrayList<SectionRenderDispatcher.RenderSection> newChunkInfoList =
@@ -175,7 +171,6 @@ public class MyGameRenderer {
         
 //        client.getBlockEntityRenderDispatcher().level = newWorld;
         client.player.noPhysics = true;
-//        client.gameRenderer.setRenderHand(doRenderHand);
         
         FogRendererContext.swappingManager.pushSwapping(newDimension);
         ((IEParticleManager) client.particleEngine).ip_setWorld(newWorld);
@@ -244,7 +239,6 @@ public class MyGameRenderer {
         ieGameRenderer.ip_setLightmapTextureManager(oldLightmap);
 //        client.getBlockEntityRenderDispatcher().level = oldWorld;
         client.player.noPhysics = oldNoClip;
-//        client.gameRenderer.setRenderHand(oldDoRenderHand);
         
         ((IEParticleManager) client.particleEngine).ip_setWorld(oldWorld);
         client.hitResult = oldCrosshairTarget;
@@ -267,7 +261,6 @@ public class MyGameRenderer {
         
         ((IEWorldRenderer) worldRenderer).portal_setFrustum(oldFrustum);
         
-//        client.gameRenderer.resetProjectionMatrix(oldProjectionMatrix);
         IERenderSystem.ip_setModelViewStack(oldModelViewStack);
 //        RenderSystem.applyModelViewMatrix();
         

@@ -1,19 +1,29 @@
 package qouteall.imm_ptl.core.mixin.client.render;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.Projection;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import qouteall.imm_ptl.core.ducks.IECamera;
 import qouteall.imm_ptl.core.render.CrossPortalEntityRenderer;
+import qouteall.imm_ptl.core.render.TransformationManager;
 import qouteall.imm_ptl.core.render.context_management.PortalRendering;
+import qouteall.imm_ptl.core.render.context_management.RenderStates;
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 
 @Mixin(Camera.class)
@@ -36,6 +46,92 @@ public abstract class MixinCamera implements IECamera {
 
     @Shadow
     public abstract void setLevel(ClientLevel level);
+
+    @Shadow @Final private Projection projection;
+
+    @Shadow
+    public abstract Matrix4f getViewRotationMatrix(Matrix4f destination);
+
+    @Unique
+    private boolean ip_hasAdditionalViewTransform() {
+        return WorldRenderInfo.isRendering() || TransformationManager.isAnimationRunning();
+    }
+
+    @Unique
+    private Matrix4f ip_projectionForView(Matrix4f vanillaProjection) {
+        if (TransformationManager.isIsometricView) {
+            return TransformationManager.getIsometricProjection();
+        }
+        if (PortalRendering.isRendering() && RenderStates.basicProjectionMatrix != null) {
+            return new Matrix4f(RenderStates.basicProjectionMatrix);
+        }
+        return vanillaProjection;
+    }
+
+    @WrapOperation(
+        method = "update",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/Camera;prepareCullFrustum(Lorg/joml/Matrix4fc;Lorg/joml/Matrix4f;Lnet/minecraft/world/phys/Vec3;)V"
+        )
+    )
+    private void ip_prepareTransformedCullFrustum(
+        Camera camera, Matrix4fc viewRotation, Matrix4f cullingProjection,
+        Vec3 cameraPos, Operation<Void> original
+    ) {
+        Matrix4fc transformedView = ip_hasAdditionalViewTransform()
+            ? TransformationManager.processTransformation(camera, new Matrix4f(viewRotation))
+            : viewRotation;
+        // Never change Camera's cached rotation matrix. Extraction must begin
+        // with the same unmodified vanilla rotation before applying the transform.
+        original.call(camera, transformedView, ip_projectionForView(cullingProjection), cameraPos);
+    }
+
+    @WrapOperation(
+        method = "extractRenderState",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/Projection;getMatrix(Lorg/joml/Matrix4f;)Lorg/joml/Matrix4f;"
+        )
+    )
+    private Matrix4f ip_extractProjection(
+        Projection projection, Matrix4f destination, Operation<Matrix4f> original
+    ) {
+        Matrix4f vanillaProjection = original.call(projection, destination);
+        destination.set(ip_projectionForView(vanillaProjection));
+        if (!WorldRenderInfo.isRendering() && !((Camera) (Object) this).isPanoramicMode()) {
+            // The actual extracted camera projection precedes hurt/bob/nausea.
+            RenderStates.basicProjectionMatrix = new Matrix4f(destination);
+        }
+        return destination;
+    }
+
+    @Inject(method = "extractRenderState", at = @At("RETURN"))
+    private void ip_extractViewTransform(
+        CameraRenderState state, float partialTick, CallbackInfo ci
+    ) {
+        if (ip_hasAdditionalViewTransform()) {
+            state.viewRotationMatrix.set(TransformationManager.processTransformation(
+                (Camera) (Object) this, new Matrix4f(state.viewRotationMatrix)
+            ));
+        }
+    }
+
+    @Inject(method = "getViewRotationProjectionMatrix", at = @At("HEAD"), cancellable = true)
+    private void ip_projectTransformedView(
+        Matrix4f destination, CallbackInfoReturnable<Matrix4f> cir
+    ) {
+        if (TransformationManager.isIsometricView || ip_hasAdditionalViewTransform()) {
+            Camera camera = (Camera) (Object) this;
+            Matrix4f view = getViewRotationMatrix(new Matrix4f());
+            if (ip_hasAdditionalViewTransform()) {
+                view = TransformationManager.processTransformation(camera, view);
+            }
+            cir.setReturnValue(destination.set(ip_projectionForView(
+                projection.getMatrix(new Matrix4f())
+            )).mul(view));
+        }
+    }
     
     @Inject(
         method = "alignWithEntity(F)V",

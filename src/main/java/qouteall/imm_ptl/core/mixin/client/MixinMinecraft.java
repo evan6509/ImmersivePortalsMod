@@ -2,8 +2,10 @@ package qouteall.imm_ptl.core.mixin.client;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -26,6 +28,7 @@ import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.IPCGlobal;
 import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.ducks.IEMinecraftClient;
+import qouteall.imm_ptl.core.ducks.IEGameRenderer;
 import qouteall.imm_ptl.core.mixin.client.accessor.IEGameRenderer_Accessor;
 import qouteall.imm_ptl.core.miscellaneous.ClientPerformanceMonitor;
 import qouteall.imm_ptl.core.portal.animation.ClientPortalAnimationManagement;
@@ -71,6 +74,21 @@ public abstract class MixinMinecraft implements IEMinecraftClient {
     private Thread testMixinExtra(Operation<Thread> original) {
         LOGGER.info("[ImmPtl] MixinExtra is working!");
         return original.call();
+    }
+
+    @WrapOperation(
+        method = "renderFrame(Z)V",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GameRenderer;update(Lnet/minecraft/client/DeltaTracker;)V"
+        )
+    )
+    private void ip_prepareFrameBeforeCameraUpdate(
+        GameRenderer renderer, DeltaTracker deltaTracker, Operation<Void> original,
+        @Local(argsOnly = true) boolean renderWorld
+    ) {
+        ((IEGameRenderer) renderer).ip_prepareFrame(deltaTracker, renderWorld);
+        original.call(renderer, deltaTracker);
     }
     
     /**

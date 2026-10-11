@@ -1,11 +1,15 @@
 package qouteall.imm_ptl.core.ducks;
 
-import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
-// TODO: MC 26.2 removed Lightmap; need to update to Lightmap/GpuTextureView
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.renderer.Lightmap;
 
 public interface IEGameRenderer {
+    /** Runs once per Minecraft frame, before camera update and state extraction. */
+    void ip_prepareFrame(DeltaTracker deltaTracker, boolean renderWorld);
+
+    Lightmap ip_getLightmapTextureManager();
+
     void ip_setLightmapTextureManager(Lightmap manager);
     
     boolean ip_getDoRenderHand();

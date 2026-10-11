@@ -11,6 +11,8 @@ establish startup, working portals, or compatibility with optional renderers.
 - Existing documentation changes saved separately in commit `7e692cf`.
 - Registry/ticket checkpoint: `05968c9`. Client ownership/server hook/preflight
   checkpoint: `24efeaa`. Interaction/packet/skyland checkpoint: `1e9a584`.
+- Screens/frustum checkpoint: `12efa89`. Swept collision/interpolation/picking:
+  `9b8190a`. Fog/particles/gizmos/framebuffer allocation: `c855213`.
 - Implemented: registry IDs assigned before block/item construction; removed the
   configured accessor whose target class and `@Mixin` annotation were removed.
 - Implemented: chunk ticket inspection uses `TicketStorage`; registered transient
@@ -63,6 +65,18 @@ establish startup, working portals, or compatibility with optional renderers.
 - Implemented: stencil texture allocation uses `GpuFormat`; OpenGL framebuffer
   caching attaches the stencil aspect and restores draw-buffer binding. Stencil
   passes/clears and mixed-format depth copies remain part of the renderer port.
+- Implemented: frame preparation runs before camera update/extraction; current
+  hand callbacks and camera projection capture replace removed fields/methods.
+  Culling and extracted camera views receive matching transforms without mutating
+  the cached vanilla camera rotation. Isometric projection uses reversed depth.
+- Implemented: the main world's lightmap is borrowed rather than newly allocated
+  or closed by dimension helpers; nested view restoration saves the actual manager.
+- Implemented: mirror feature preparation captures a no-cull pipeline in immutable
+  prepared draw state. Variants retain all other pipeline properties and survive
+  world changes; device cache invalidation clears them. Terrain and direct particle
+  pipelines still need mirror policy, and full nested view isolation is unfinished.
+- Implemented: block targeting hooks run on current `Minecraft.pick`, after
+  vanilla writes block and entity targets. The old GameRenderer hook was removed.
 
 ## Validation
 
@@ -81,10 +95,9 @@ establish startup, working portals, or compatibility with optional renderers.
 - The first real Knot preflight completed on both sides: 49/67 server targets
   and 59/107 client targets defined successfully. Failed targets can share an
   underlying mixin failure; these counts are not counts of distinct bugs.
-- Latest preflight: **66/66 server targets and 111/113 client targets** defined
-  successfully. The server check passes; the client check still fails because
-  required rendering mixins remain invalid. Removed legacy interpolation targets
-  and added current owners changed the target totals. Run
+- Latest preflight: **66/66 server targets and 116/116 client targets** defined
+  successfully. Both checks pass. Removed legacy targets and added current owners
+  changed the target totals. Run
   `./gradlew --no-daemon --offline checkServerMixins checkClientMixins --continue`
   to regenerate full TSV reports and logs under `build/mixin-preflight/`.
 - `checkPortalCollisionGeometry` passed **33,849 assertions**, including 24,436
@@ -98,6 +111,11 @@ establish startup, working portals, or compatibility with optional renderers.
 - `checkPortalWandGizmos` passed five cases for native primitive attributes,
   line/strip boundaries, overlay properties and world-border precision. Visual
   appearance still needs a running client.
+- `checkMirrorPipelines` passed eight cases covering copied GPU/Fabric properties,
+  deferred state, nested failure restoration, thread isolation and cache lifetime.
+  `checkCameraProjection` passed 242 assertions for aspect bounds, reversed depth,
+  both clip ranges and rotated/reflected/scaled culling. These checks do not draw
+  on a GPU or establish portal rendering.
 - Before implementation, a partial static audit flagged obsolete targets/members
   in 36 of 149 configured required mixins. It did not check every injection
   instruction or callback signature, so additional runtime failures are expected.
@@ -116,16 +134,16 @@ establish startup, working portals, or compatibility with optional renderers.
 6. Port and test optional Sodium/Iris/GravityChanger source sets; correct build
    wiring, runtime gating and support metadata.
 
-## Known startup contracts still needing repair
+## Remaining runtime contracts
 
-The latest transformation run found these root causes. Fixing the first error on
-a class may expose another one; successful target definition does not run its
-static initializer or mod entrypoints.
+The required transformation run now passes. Successful target definition does not
+run static initializers or mod entrypoints. Client/world runtime checks remain.
 
 | Priority | Remaining contract | Next implementation step |
 | --- | --- | --- |
-| 1 | `MixinGameRenderer` | Migrate frame lifecycle, lightmap ownership, camera/projection transforms and hand callbacks to `update`/`extract`/`render` and current render states. The first remaining failure is the removed `resetProjectionMatrix` shadow. |
-| 1 | `MixinMultiBufferSourceBufferSource` | Preserve mirror culling with the current pipeline draw owner and per-view state. `SubmitNodeStorage.endBatch` was removed; raw GL toggles alone are overwritten by pipeline state. |
+| 1 | `IEWorldRenderer` ownership | Restore the interface on current LevelRenderer owners; its old configured mixin was removed and callers still cast to it. Remove obsolete transparency/frustum swaps and double/borrowed renderer disposal. |
+| 1 | Position correction and queued light ownership | Deliver correction destination with the existing redirect protocol, preserve relative motion and acknowledgments, and capture the receiver world of delayed light tasks. |
+| 1 | Nested renderer state | Implement the per-view ownership sequence below before treating secondary rendering as functional. |
 
 The updated packet hooks transform successfully, but dimension-aware position
 correction and queued light updates capturing their destination world still need
@@ -137,3 +155,28 @@ The rendering redesign must account for extraction preceding drawing and the
 reference/operations required by the old recursive renderer; choose a texture
 mask approach or implement suitable backend support. Optional Vulkan support
 also requires replacing raw OpenGL calls or explicitly limiting initial support.
+
+### Nested view implementation order
+
+1. Give each view a matching `LevelRenderState`, `LevelExtractor` and
+   `LevelRenderer`. Currently `ClientWorldLoader` constructs its renderer before
+   the separate state, so the renderer captures the outer game's state while the
+   extractor writes elsewhere. Rebind all constructor-captured state owners
+   together; swapping only `GameRenderer.gameRenderState` is insufficient.
+2. Give each active render depth its own feature dispatcher/prepared frame and
+   staged buffers. `FeatureRenderDispatcher.begin` rejects nesting while the outer
+   prepared frame is open. Reusing `RenderBuffers` alone cannot solve this.
+3. Extract destination camera, entities, blocks, terrain visibility, sky/weather,
+   fog and lightmap into that view before drawing. Prepare destination lightmap
+   render state with the destination world's extractor, then update its GPU texture.
+   Calling `renderLevel` after swapping a camera currently redraws outer data.
+4. Avoid mutable extracted-state aliases. `QuadParticleGroup` reuses one
+   `QuadParticleRenderState`; subsequent extraction can overwrite an outer view's
+   particles before that view is drawn. Keep independent extracted outputs.
+5. Restore world, camera, all render-state owners, targets, buffers, lightmaps,
+   particle ownership and view contexts with `try/finally`, including failed
+   extraction/draw. Validate nested same-dimension and cross-dimension views plus
+   failure recovery before adding recursive composition.
+6. Implement the portal GPU geometry and composition path, then stencil/masking,
+   clipping, reversed-Z depth, split entities, mirrors and resource disposal.
+   The current renderer methods and shader transformation still contain stubs.

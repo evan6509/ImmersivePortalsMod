@@ -64,7 +64,6 @@ public class RenderStates {
     public static Vec3 lastCameraPos = Vec3.ZERO;
     public static Vec3 cameraPosDelta = Vec3.ZERO;
     
-    public static boolean shouldForceDisableCull = false;
     
     public static long renderStartNanoTime;
     

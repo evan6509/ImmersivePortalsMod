@@ -188,6 +188,24 @@ tasks.register('checkPortalWandGizmos', JavaExec) {
     timeout = Duration.ofMinutes(1)
 }
 
+tasks.register('checkMirrorPipelines', JavaExec) {
+    group = 'verification'
+    description = 'Check captured mirror pipeline state without a window or GPU.'
+    dependsOn 'classes', 'mixinAuditClasses'
+    classpath = sourceSets.mixinAudit.runtimeClasspath
+    mainClass = 'org.immersiveportals.verification.MirrorPipelineCheck'
+    timeout = Duration.ofMinutes(1)
+}
+
+tasks.register('checkCameraProjection', JavaExec) {
+    group = 'verification'
+    description = 'Check matching portal view and culling transforms without starting Minecraft.'
+    dependsOn 'classes', 'mixinAuditClasses'
+    classpath = sourceSets.mixinAudit.runtimeClasspath
+    mainClass = 'org.immersiveportals.verification.CameraProjectionCheck'
+    timeout = Duration.ofMinutes(1)
+}
+
 ['server', 'client'].each { side ->
     def originalRun = tasks.named("run${side.capitalize()}")
     tasks.register("check${side.capitalize()}Mixins", JavaExec) {

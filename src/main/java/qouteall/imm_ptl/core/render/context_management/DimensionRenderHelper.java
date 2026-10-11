@@ -11,6 +11,8 @@ public class DimensionRenderHelper {
     public final Level world;
     
     public final Lightmap lightmapTexture;
+
+    private final boolean ownsLightmap;
     
     public DimensionRenderHelper(Level world) {
         this.world = world;
@@ -18,10 +20,12 @@ public class DimensionRenderHelper {
         if (client.level == world) {
             IEGameRenderer gameRenderer = (IEGameRenderer) client.gameRenderer;
             
-            lightmapTexture = new Lightmap();
+            lightmapTexture = gameRenderer.ip_getLightmapTextureManager();
+            ownsLightmap = false;
         }
         else {
             lightmapTexture = new Lightmap();
+            ownsLightmap = true;
             Helper.log("Created lightmap texture for " + world.dimension().identifier());
         }
     }
@@ -31,7 +35,9 @@ public class DimensionRenderHelper {
     }
     
     public void cleanUp() {
-        lightmapTexture.close();
+        if (ownsLightmap) {
+            lightmapTexture.close();
+        }
     }
     
 }

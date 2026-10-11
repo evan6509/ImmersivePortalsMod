@@ -5,10 +5,30 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import qouteall.imm_ptl.core.block_manipulation.BlockManipulationClient;
+import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 
 @Mixin(Minecraft.class)
 public abstract class MixinMinecraft_B {
+    @Inject(method = "pick(F)V", at = @At("HEAD"), cancellable = true)
+    private void ip_preserveTargetWhileRenderingView(float partialTick, CallbackInfo ci) {
+        Minecraft client = (Minecraft) (Object) this;
+        if (client.level != null && WorldRenderInfo.isRendering()) {
+            ci.cancel();
+        }
+    }
+
+    @Inject(method = "pick(F)V", at = @At("TAIL"))
+    private void ip_updateCrossPortalBlockTarget(float partialTick, CallbackInfo ci) {
+        Minecraft client = (Minecraft) (Object) this;
+        if (client.level != null && !WorldRenderInfo.isRendering()) {
+            // Vanilla has assigned both hitResult and crosshairPickEntity.
+            BlockManipulationClient.updatePointedBlock(partialTick);
+        }
+    }
+
     @WrapOperation(
         method = "handleKeybinds",
         at = @At(
