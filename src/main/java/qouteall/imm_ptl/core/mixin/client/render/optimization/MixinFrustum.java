@@ -3,6 +3,8 @@ package qouteall.imm_ptl.core.mixin.client.render.optimization;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.joml.FrustumIntersection;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -60,6 +62,7 @@ public class MixinFrustum implements IEFrustum {
     )
     private void onSetOrigin(double double_1, double double_2, double double_3, CallbackInfo ci) {
         if (IrisInterface.invoker.isRenderingShadowMap()) {
+            portal_frustumCuller = null;
             return;
         }
         
@@ -74,13 +77,13 @@ public class MixinFrustum implements IEFrustum {
     }
     
     @Inject(
-        method = "cubeInFrustum",
+        method = "cubeInFrustum(DDDDDD)I",
         at = @At("HEAD"),
         cancellable = true
     )
     private void onCubeInFrustum(
         double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
-        CallbackInfoReturnable<Boolean> cir
+        CallbackInfoReturnable<Integer> cir
     ) {
         if (ip_canDetermineInvisibleWithCamCoord(
             (float) (minX - portal_camX),
@@ -90,7 +93,7 @@ public class MixinFrustum implements IEFrustum {
             (float) (maxY - portal_camY),
             (float) (maxZ - portal_camZ)
         )) {
-            cir.setReturnValue(false);
+            cir.setReturnValue(FrustumIntersection.OUTSIDE);
         }
     }
     
@@ -100,7 +103,7 @@ public class MixinFrustum implements IEFrustum {
         at = @At("RETURN")
     )
     private void onCalculateFrustumReturn(
-        Matrix4f matrix4f, Matrix4f matrix4f2, CallbackInfo ci
+        Matrix4fc matrix4f, Matrix4f matrix4f2, CallbackInfo ci
     ) {
         viewVector.normalize();
     }
@@ -109,7 +112,7 @@ public class MixinFrustum implements IEFrustum {
     public boolean ip_canDetermineInvisibleWithCamCoord(
         float minX, float minY, float minZ, float maxX, float maxY, float maxZ
     ) {
-        return portal_frustumCuller.canDetermineInvisibleWithCameraCoord(
+        return portal_frustumCuller != null && portal_frustumCuller.canDetermineInvisibleWithCameraCoord(
             minX, minY, minZ, maxX, maxY, maxZ
         );
     }

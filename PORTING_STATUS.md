@@ -34,6 +34,10 @@ establish startup, working portals, or compatibility with optional renderers.
 - Corrected: accessor interfaces must contain only accessors/invokers when
   targeting a class. The debug command obtains chunk holders from accessor map
   values directly; a default helper method caused real Mixin preparation failure.
+- Implemented: current dimension-stack screen constructor/tab capture, OpenGL
+  hook selectors and instance callback, right-column debug text extraction, and
+  integer frustum classification. Shadow-map frustums discard portal culling
+  state, and unprepared frustums use vanilla visibility.
 
 ## Validation
 
@@ -49,7 +53,7 @@ establish startup, working portals, or compatibility with optional renderers.
   and 59/107 client targets defined successfully. Failed targets can share an
   underlying mixin failure; these counts are not counts of distinct bugs.
 - Latest preflight after the interaction fixes/accessor correction: **55/67
-  server targets and 73/107 client targets** defined successfully. Both tasks
+  server targets and 79/107 client targets** defined successfully. Both tasks
   still fail, as intended, because required mixins remain invalid. Run
   `./gradlew --no-daemon --offline checkServerMixins checkClientMixins --continue`
   to regenerate full TSV reports and logs under `build/mixin-preflight/`.
@@ -81,13 +85,11 @@ static initializer or mod entrypoints.
 | --- | --- | --- |
 | 1 | `MixinEntity` targets removed `checkInsideBlocks()V` | Preserve portal-active collision bounds through the new movement list and per-segment `checkInsideBlocks(Vec3, Vec3, StepBasedCollector, LongSet, int)` path. It builds a box with `makeBoundingBox(to)`, then visits swept block intersections. Simply renaming the old getBoundingBox redirect is insufficient. |
 | 1 | `MixinAbstractMinecartEntity.lerpTo`, `MixinLivingEntity_C.lerpX` | Port teleport/debug interpolation guards to `InterpolationHandler`; living entities and normal minecart behavior now own handlers. |
-| 2 | `MixinCreateWorldScreen_CVB`, `MixinMoreTab` | Constructor now takes a Runnable and CreateWorldCallback; replace obsolete `field_42178` shadow with the actual field. |
 | 2 | `MixinMinecraft_B`, `MixinMultiPlayerGameMode` | Replace removed pickBlock hook and intermediary `method_41930` selector with current interaction ownership. |
-| 2 | `MixinDebugRenderer`, `MixinDebugScreenOverlay` | Port render/extraction and debug text hooks. |
-| 2 | `MixinGlDebug`, `MixinGlStateManager` | Some method selectors still name the removed `blaze3d/platform` package despite correct mixin class targets. |
+| 2 | `MixinDebugRenderer` | Port wand markings to gizmo extraction. |
 | 3 | FogRenderer, RenderSystem, GameRenderer, Camera | Replace removed fogRed, shader-fog setters, resetProjectionMatrix and camera entity ownership in the new extraction/render pipeline. |
 | 3 | ParticleEngine, SubmitNodeStorage, ScreenEffectRenderer | Replace removed render/endBatch/overlay hooks while retaining portal clipping and visibility behavior. |
-| 3 | Frustum and LevelRenderer rebuild hook | Correct BoundingBox callback descriptor and move rebuilding controls to their current owner. |
+| 3 | LevelRenderer rebuild hook | Move rebuilding controls to their current owner. |
 | 3 | MainTarget, RenderTarget, CompileTask | Replace removed GL texture calls, correct RenderTarget constructor `(String, boolean, GpuFormat)`, and replace obsolete isCancelled field access. |
 
 The updated packet hooks transform successfully, but dimension-aware position
