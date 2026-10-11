@@ -18,8 +18,6 @@ import qouteall.imm_ptl.core.chunk_loading.ImmPtlChunkTracking;
 import qouteall.imm_ptl.core.ducks.IEEntity;
 import qouteall.imm_ptl.core.ducks.IEServerWorld;
 
-import java.util.List;
-
 @Mixin(ServerLevel.class)
 public abstract class MixinServerLevel implements IEServerWorld {
     
@@ -37,20 +35,18 @@ public abstract class MixinServerLevel implements IEServerWorld {
     @Final
     private PersistentEntitySectionManager<Entity> entityManager;
     
-    //in vanilla if a dimension has no player and no forced chunks then it will not tick
+    // Keep portal-visible dimensions active alongside vanilla's active tickets.
     @Redirect(
         method = "Lnet/minecraft/server/level/ServerLevel;tick(Ljava/util/function/BooleanSupplier;)V",
         at = @At(
             value = "INVOKE",
-            target = "Ljava/util/List;isEmpty()Z"
+            target = "Lnet/minecraft/server/level/ServerChunkCache;hasActiveTickets()Z"
         )
     )
-    private boolean redirectIsEmpty(List list) {
+    private boolean redirectHasActiveTickets(ServerChunkCache chunkSource) {
         final ServerLevel this_ = (ServerLevel) (Object) this;
-        if (ImmPtlChunkTracking.shouldLoadDimension(this_.dimension())) {
-            return false;
-        }
-        return list.isEmpty();
+        return chunkSource.hasActiveTickets()
+            || ImmPtlChunkTracking.shouldLoadDimension(this_.dimension());
     }
     
     // for debug

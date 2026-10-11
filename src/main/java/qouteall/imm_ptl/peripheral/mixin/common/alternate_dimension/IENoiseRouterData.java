@@ -5,7 +5,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.NoiseRouter;
 import net.minecraft.world.level.levelgen.NoiseRouterData;
-import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
@@ -17,8 +16,8 @@ public interface IENoiseRouterData {
         throw new RuntimeException();
     }
     
-    @Invoker("noNewCaves")
-    public static NoiseRouter ip_noNewCaves(HolderGetter<DensityFunction> holderGetter, HolderGetter<NormalNoise.NoiseParameters> holderGetter2, DensityFunction densityFunction){
+    @Invoker("postProcess")
+    public static DensityFunction ip_postProcess(DensityFunction densityFunction) {
         throw new RuntimeException();
     }
     
@@ -34,6 +33,12 @@ public interface IENoiseRouterData {
     
     @Accessor("BASE_3D_NOISE_END")
     public static ResourceKey<DensityFunction> get_BASE_3D_NOISE_END(){throw new RuntimeException();}
+
+    @Accessor("SHIFT_X")
+    public static ResourceKey<DensityFunction> get_SHIFT_X(){throw new RuntimeException();}
+
+    @Accessor("SHIFT_Z")
+    public static ResourceKey<DensityFunction> get_SHIFT_Z(){throw new RuntimeException();}
     
     
     

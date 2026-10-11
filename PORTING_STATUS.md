@@ -23,6 +23,12 @@ establish startup, working portals, or compatibility with optional renderers.
 - Added: `checkServerMixins` and `checkClientMixins`, which define required target
   classes through Fabric Knot without invoking Minecraft main. See
   `scripts/mixin-preflight.md` for scope and reports.
+- Implemented: visible chunk-holder access, portal-aware dimension activity and
+  container reach, projectile owner lookup via `EntityReference`, current block
+  interaction signatures, client movement/light/packet-processing signatures,
+  ambient sound world ownership and Fabric invalidation callback dispatch.
+- Implemented: skyland noise router construction preserving the old climate
+  noise rather than invoking removed `NoiseRouterData.noNewCaves`.
 
 ## Validation
 
@@ -30,9 +36,12 @@ establish startup, working portals, or compatibility with optional renderers.
   (Java 25; October 10, 2026). The initial offline attempt needed two uncached
   Cloth Config dependencies; the online build resolved them.
 - `./gradlew --no-daemon --offline build -x test compileMixinAuditJava` passed
-  for the second code checkpoint. The preflight dry-run graph contains neither
+  for the second and third code checkpoints. The preflight dry-run graph contains neither
   game launch tasks nor client asset/native setup tasks.
 - Client/server startup and portal gameplay have not yet been validated.
+- The first real Knot preflight completed on both sides: 49/67 server targets
+  and 59/107 client targets defined successfully. Failed targets can share an
+  underlying mixin failure; these counts are not counts of distinct bugs.
 - Before implementation, a partial static audit flagged obsolete targets/members
   in 36 of 149 configured required mixins. It did not check every injection
   instruction or callback signature, so additional runtime failures are expected.

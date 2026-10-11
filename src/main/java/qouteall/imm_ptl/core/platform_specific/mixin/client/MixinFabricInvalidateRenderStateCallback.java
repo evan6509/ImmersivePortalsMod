@@ -5,7 +5,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import qouteall.imm_ptl.core.ClientWorldLoader;
 
 @Pseudo
@@ -13,12 +13,20 @@ import qouteall.imm_ptl.core.ClientWorldLoader;
 public interface MixinFabricInvalidateRenderStateCallback {
     @Inject(
         method = "lambda$static$0",
-        at = @At("HEAD"),
+        at = @At("RETURN"),
         cancellable = true
     )
-    private static void onInvokeEvent(InvalidateRenderStateCallback[] event, CallbackInfo ci) {
-        if (ClientWorldLoader.getIsCreatingClientWorld()) {
-            ci.cancel();
-        }
+    private static void onCreateInvoker(
+        InvalidateRenderStateCallback[] event,
+        CallbackInfoReturnable<InvalidateRenderStateCallback> cir
+    ) {
+        InvalidateRenderStateCallback original = cir.getReturnValue();
+        // The factory runs when listeners change. Guard each later dispatch,
+        // so creating a remote world cannot invalidate the active world's state.
+        cir.setReturnValue(() -> {
+            if (!ClientWorldLoader.getIsCreatingClientWorld()) {
+                original.onInvalidate();
+            }
+        });
     }
 }

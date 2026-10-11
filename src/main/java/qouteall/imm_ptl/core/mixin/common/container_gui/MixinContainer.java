@@ -10,8 +10,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import qouteall.imm_ptl.core.block_manipulation.BlockManipulationServer;
 
 @SuppressWarnings("ALL")
@@ -21,12 +19,12 @@ public interface MixinContainer {
         method = "stillValidBlockEntity(Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/world/entity/player/Player;F)Z",
         at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/world/entity/player/Player;canInteractWithBlock(Lnet/minecraft/core/BlockPos;D)Z"
+            target = "Lnet/minecraft/world/entity/player/Player;isWithinBlockInteractionRange(Lnet/minecraft/core/BlockPos;D)Z"
         )
     )
-    private static boolean wrapCanInteractWithBlock(
+    private static boolean wrapBlockInteractionRange(
         Player player, BlockPos blockPos, double distance, Operation<Boolean> operation,
-        @Local BlockEntity blockEntity
+        @Local(argsOnly = true) BlockEntity blockEntity
     ) {
         Boolean originalResult = operation.call(player, blockPos, distance);
         
