@@ -112,3 +112,15 @@ retained ownership, then verifies both saved extractors detach at disconnect.
 Require the renderer reload marker, the final integrated-world marker and
 `resourceReload=true` in `world-report.txt`. It does not draw a nested portal view
 or validate clouds in the secondary dimension.
+
+Add `-Pclient_teleport_smoke` to the world command for a server-forced
+Overworld → Nether → Overworld round trip. The check requires Fabric redirect
+channel negotiation, observes pending vanilla correction requests and their
+acknowledgments, waits for destination player chunks and server marker blocks,
+checks renderer/extractor/state, camera, packet listener, particle and lightmap
+ownership, and captures both destination GPU frames. Disconnect must close the
+inactive Nether lightmap while preserving the restored active Overworld manager.
+Require both `ImmPtl forced dimension switch smoke passed` and
+`ImmPtl forced dimension lightmap and ownership cleanup passed`, the final world
+marker, and `dimension-switch-report.txt`. This checks forced corrections through
+the integrated connection; portal traversal and remote multiplayer remain separate.

@@ -16,6 +16,7 @@ establish startup, working portals, or compatibility with optional renderers.
 - Frame lifecycle/camera/mirror pipelines: `74082a1`.
 - Dimension correction/client ownership/GPU startup: `2b48344`.
 - World registry/chunk rendering/integrated lifecycle: `38974e9`.
+- Renderer resource reload/secondary owner cleanup: `c5ac191`.
 - Implemented: registry IDs assigned before block/item construction; removed the
   configured accessor whose target class and `@Mixin` annotation were removed.
 - Implemented: chunk ticket inspection uses `TicketStorage`; registered transient
@@ -112,6 +113,9 @@ establish startup, working portals, or compatibility with optional renderers.
   extractors receive reload flags and post-upload terrain invalidation. Inactive
   extractors detach their worlds on cleanup. Remote uploads skip terrain dispatchers
   that have not been initialized or were released during invalidation.
+- Corrected: the redirect payload has a Fabric client receiver as well as its
+  pre-dispatch packet handler. This advertises the channel to the server; without
+  it, the negotiated-support check sent dimension corrections as vanilla packets.
 
 ## Validation
 
@@ -138,14 +142,23 @@ establish startup, working portals, or compatibility with optional renderers.
   shows grass terrain and the received gold block. The borrowed main lightmap
   remains live after cleanup. Reports/images are under `build/client-world-smoke/`.
   This establishes an integrated-server connection; dedicated-server world loading,
-  physical dimension switches and portal views remain unvalidated.
+  portal views remain unvalidated; forced dimension switches are checked below.
 - The real resource-reload variant passed with an independent secondary Nether
   world. It checked renderer/extractor/state pairing, distinct cloud uniform-buffer
   owners, initial and newly prepared shared CPU cloud data, restoration after an
   intentional temporary-world exception, and both saved extractors detaching on
   disconnect. The refreshed world GPU frame was inspected. The reload completed
   in 18 harness ticks; this is one run, not a performance bound. Secondary cloud
-  drawing and switching physical dimensions remain separate validation.
+  drawing remains separate validation.
+- The forced dimension-switch variant passed Overworld → Nether → Overworld
+  through the real integrated connection. Both vanilla correction requests were
+  observed pending on the server, then acknowledged. Destination player chunks
+  and server markers arrived; renderer/extractor/state, camera, packet listener,
+  particles and live lightmaps matched their active dimension. Both captured GPU
+  frames were inspected. Disconnect detached both saved extractors, closed the
+  inactive Nether lightmap and preserved the restored active Overworld manager.
+  Reports/images are under `build/client-world-smoke/output/`. This checks forced
+  corrections, not portal traversal or a remote multiplayer connection.
 - The first real Knot preflight completed on both sides: 49/67 server targets
   and 59/107 client targets defined successfully. Failed targets can share an
   underlying mixin failure; these counts are not counts of distinct bugs.
@@ -183,9 +196,9 @@ establish startup, working portals, or compatibility with optional renderers.
 
 ## Next milestones
 
-1. Validate physical dimension switches and dedicated-server world loading after
-   the passing required mixin, flat-world and resource-reload checks.
-2. Validate dimension-aware teleport corrections and delayed lighting in a world;
+1. Validate dedicated-server world loading after the passing required mixin,
+   flat-world, resource-reload and forced dimension-switch checks.
+2. Validate portal traversal and delayed redirected lighting in a world;
    finish chunk/entity synchronization and initial Fabric chunk attachments.
 3. Implement coherent per-view extraction/render state and an offscreen portal
    render with GPU upload, draw and composition; verify one cross-dimension portal.
@@ -203,12 +216,13 @@ run static initializers or mod entrypoints. Client/world runtime checks remain.
 
 | Priority | Remaining contract | Next implementation step |
 | --- | --- | --- |
-| 1 | Physical dimension switches and resource ownership | Validate matching renderer/extractor/state binding, lightmap transfer and cleanup in a world. |
-| 1 | Position correction and queued light delivery | Validate redirected corrections, acknowledgments and queued lighting with an active connection. |
+| 1 | Portal traversal and remote connection ownership | Extend the passing forced switch to actual portal traversal and a remote client. |
+| 1 | Queued redirected light delivery | Verify delayed lighting on an inactive dimension with an active connection. |
 | 1 | Nested renderer state | Implement the per-view ownership sequence below before treating secondary rendering as functional. |
 
 Dimension-aware position correction and queued light receiver capture are now
-implemented and pass data/context checks; multiplayer validation remains.
+implemented and pass data/context checks; forced corrections also pass with the
+integrated connection. Remote multiplayer validation remains.
 Skyland generation, remote container
 reach, projectile ownership and portal tickets also need world-level checks.
 

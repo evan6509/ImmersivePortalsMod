@@ -2,6 +2,7 @@ package qouteall.imm_ptl.core.network;
 
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -45,6 +46,13 @@ public class PacketRedirectionClient {
     private static boolean positionCorrectionTaskQueued;
 
     public static void initClient() {
+        // Fabric advertises registered receivers, not just payload codecs. The
+        // packet mixin handles redirects before Fabric to retain bundle ordering;
+        // cancellation there prevents this fallback from handling them twice.
+        ClientPlayNetworking.registerGlobalReceiver(
+            PacketRedirection.Payload.TYPE,
+            (payload, context) -> payload.handle(context.player().connection)
+        );
         IPCGlobal.CLIENT_CLEANUP_EVENT.register(() -> {
             pendingPositionCorrections.clear();
             positionCorrectionTaskQueued = false;

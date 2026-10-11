@@ -57,6 +57,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
         Path screenshot;
         int renderWait;
         RendererReloadSmokeCheck.Session reloadSession = null;
+        ClientDimensionSwitchSmokeCheck.Session teleportSession = null;
 
         // The official builder uses a flat preset, seed 1, no structures or mobs,
         // and disabled time/weather progression. It starts an integrated server.
@@ -123,11 +124,13 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     && client.level.getBlockState(marker.pos()).is(Blocks.GOLD_BLOCK),
                     "world or received marker changed during GPU capture");
             });
+            teleportSession = ClientDimensionSwitchSmokeCheck.runIfEnabled(context, world, TIMEOUT);
         }
 
         // close() waits for the integrated server to stop and returns to TitleScreen.
         context.waitForScreen(TitleScreen.class);
         RendererReloadSmokeCheck.assertCleanedUp(context, reloadSession);
+        ClientDimensionSwitchSmokeCheck.assertCleanedUp(context, teleportSession);
         context.runOnClient(client -> {
             expect(client.level == null && client.player == null && client.getSingleplayerServer() == null,
                 "integrated-world disconnect did not finish");
@@ -154,7 +157,8 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "renderWaitTicks=" + renderWait + "\n"
                     + "resourceReload=" + (reloadSession != null) + "\n"
                     + "reloadWaitTicks=" + (reloadSession == null ? 0 : reloadSession.reloadWaitTicks()) + "\n"
-                    + "scope=ordinary world startup and cleanup; portal views and teleportation untested\n");
+                    + "forcedDimensionSwitch=" + (teleportSession != null) + "\n"
+                    + "scope=world startup/cleanup and selected reload/correction checks; portal views and portal traversal untested\n");
         }
         catch (IOException e) {
             throw new AssertionError("Could not write world smoke report", e);
