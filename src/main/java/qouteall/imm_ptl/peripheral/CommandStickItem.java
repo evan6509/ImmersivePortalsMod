@@ -11,7 +11,9 @@ import net.minecraft.commands.Commands;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
@@ -28,6 +30,7 @@ import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 import org.slf4j.Logger;
 import qouteall.imm_ptl.core.IPGlobal;
+import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.core.commands.PortalCommand;
 
 import java.util.ArrayList;
@@ -37,6 +40,9 @@ import java.util.function.Consumer;
 
 public class CommandStickItem extends Item {
     private static final Logger LOGGER = LogUtils.getLogger();
+    public static final ResourceKey<Item> ID = ResourceKey.create(
+        Registries.ITEM, McHelper.newResourceLocation("immersive_portals", "command_stick")
+    );
     
     public static final Codec<Data> DATA_CODEC = RecordCodecBuilder.create(
         instance -> instance.group(
@@ -64,7 +70,7 @@ public class CommandStickItem extends Item {
     }
     
     public static final CommandStickItem instance = new CommandStickItem(
-        new Item.Properties()
+        new Item.Properties().setId(ID)
     );
     
     public CommandStickItem(Properties settings) {

@@ -154,7 +154,7 @@ public class IPModMain {
     
     public static void registerBlocks(BiConsumer<Identifier, PortalPlaceholderBlock> regFunc) {
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "nether_portal_block"),
+            PortalPlaceholderBlock.ID.identifier(),
             PortalPlaceholderBlock.instance
         );
     }

@@ -27,7 +27,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.Ticket;
 import net.minecraft.server.level.TicketType;
-import net.minecraft.util.SortedArraySet;
 import net.minecraft.util.profiling.ActiveProfiler;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
@@ -462,9 +461,9 @@ public class PortalDebugCommands {
                 Object2IntOpenHashMap<TicketType> stat = new Object2IntOpenHashMap<>();
                 for (ChunkHolder chunkHolder : chunkHolders) {
                     long chunkPos = chunkHolder.getPos().pack();
-                    SortedArraySet<Ticket> chunkTickets =
+                    List<Ticket> chunkTickets =
                         ((IEDistanceManager) getDistanceManager(world))
-                            .portal_getTicketSet(chunkPos);
+                            .portal_getTicketStorage().getTickets(chunkPos);
                     
                     for (Ticket ticket : chunkTickets) {
                         stat.addTo(ticket.getType(), 1);
@@ -730,7 +729,8 @@ public class PortalDebugCommands {
             
             DistanceManager distanceManager =
                 ((IEServerChunkCache) world.getChunkSource()).ip_getDistanceManager();
-            SortedArraySet<Ticket> tickets = ((IEDistanceManager) distanceManager).portal_getTicketSet(longChunkPos);
+            List<Ticket> tickets = ((IEDistanceManager) distanceManager)
+                .portal_getTicketStorage().getTickets(longChunkPos);
             for (Ticket ticket : tickets) {
                 McHelper.serverLog(
                     player,

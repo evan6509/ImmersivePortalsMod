@@ -14,8 +14,10 @@ import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -28,6 +30,7 @@ import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 import qouteall.imm_ptl.core.IPCGlobal;
 import qouteall.imm_ptl.core.IPMcHelper;
+import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.core.block_manipulation.BlockManipulationServer;
 
 import java.util.ArrayList;
@@ -35,7 +38,10 @@ import java.util.List;
 import java.util.function.Consumer;
 
 public class PortalWandItem extends Item {
-    public static final PortalWandItem instance = new PortalWandItem(new Properties());
+    public static final ResourceKey<Item> ID = ResourceKey.create(
+        Registries.ITEM, McHelper.newResourceLocation("immersive_portals", "portal_wand")
+    );
+    public static final PortalWandItem instance = new PortalWandItem(new Properties().setId(ID));
     
     public static void init() {
         Registry.register(

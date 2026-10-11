@@ -4,7 +4,9 @@ import com.mojang.serialization.MapCodec;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -29,12 +31,20 @@ import qouteall.imm_ptl.peripheral.wand.PortalWandItem;
 import java.util.function.BiConsumer;
 
 public class PeripheralModMain {
+    public static final ResourceKey<Block> PORTAL_HELPER_BLOCK_ID = ResourceKey.create(
+        Registries.BLOCK, McHelper.newResourceLocation("immersive_portals", "portal_helper")
+    );
+    public static final ResourceKey<Item> PORTAL_HELPER_ITEM_ID = ResourceKey.create(
+        Registries.ITEM, PORTAL_HELPER_BLOCK_ID.identifier()
+    );
     
     public static final Block portalHelperBlock =
-        new Block(Block.Properties.of().noOcclusion().isRedstoneConductor((a, b, c) -> false));
+        new Block(Block.Properties.of().setId(PORTAL_HELPER_BLOCK_ID)
+            .noOcclusion().isRedstoneConductor((a, b, c) -> false));
     
     public static final BlockItem portalHelperBlockItem =
-        new PortalHelperItem(PeripheralModMain.portalHelperBlock, new Item.Properties());
+        new PortalHelperItem(PeripheralModMain.portalHelperBlock,
+            new Item.Properties().setId(PORTAL_HELPER_ITEM_ID).useBlockDescriptionPrefix());
     
     public static final CreativeModeTab TAB =
         CreativeModeTab.builder(CreativeModeTab.Row.TOP, 0)
@@ -82,24 +92,24 @@ public class PeripheralModMain {
     
     public static void registerItems(BiConsumer<Identifier, Item> regFunc) {
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "portal_helper"),
+            PORTAL_HELPER_ITEM_ID.identifier(),
             portalHelperBlockItem
         );
         
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals:command_stick"),
+            CommandStickItem.ID.identifier(),
             CommandStickItem.instance
         );
         
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals:portal_wand"),
+            PortalWandItem.ID.identifier(),
             PortalWandItem.instance
         );
     }
     
     public static void registerBlocks(BiConsumer<Identifier, Block> regFunc) {
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "portal_helper"),
+            PORTAL_HELPER_BLOCK_ID.identifier(),
             portalHelperBlock
         );
     }

@@ -2,6 +2,8 @@ package qouteall.imm_ptl.core.portal;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.profiling.Profiler;
@@ -24,6 +26,9 @@ import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.core.portal.nether_portal.BreakablePortalEntity;
 
 public class PortalPlaceholderBlock extends Block {
+    public static final ResourceKey<Block> ID = ResourceKey.create(
+        Registries.BLOCK, McHelper.newResourceLocation("immersive_portals", "nether_portal_block")
+    );
     public static final EnumProperty<Direction.Axis> AXIS = BlockStateProperties.AXIS;
     public static final VoxelShape X_AABB = Block.box(
         6.0D,
@@ -52,6 +57,7 @@ public class PortalPlaceholderBlock extends Block {
     
     public static final PortalPlaceholderBlock instance = new PortalPlaceholderBlock(
         Block.Properties.of()
+            .setId(ID)
             .noCollision()
             .sound(SoundType.GLASS)
             .strength(1.0f, 0)

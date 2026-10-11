@@ -5,25 +5,26 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongPredicate;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ChunkResult;
-import net.minecraft.server.level.ChunkTaskPriorityQueue;
-// ChunkTaskPriorityQueueSorter removed in MC 26.2
 import net.minecraft.server.level.DistanceManager;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.Ticket;
 import net.minecraft.server.level.TicketType;
-import net.minecraft.util.SortedArraySet;
-// ProcessorMailbox removed in MC 26.2
+import net.minecraft.server.level.ThrottlingChunkTaskDispatcher;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.TicketStorage;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.apache.commons.lang3.Validate;
 import org.slf4j.Logger;
 // TODO: re-implement without DimLib
 // import qouteall.dimlib.api.DimensionAPI;
 import qouteall.imm_ptl.core.IPGlobal;
+import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.core.ducks.IEChunkMap;
 import qouteall.imm_ptl.core.ducks.IEDistanceManager;
 import qouteall.imm_ptl.core.ducks.IEServerChunkCache;
@@ -33,7 +34,6 @@ import qouteall.q_misc_util.Helper;
 import qouteall.q_misc_util.my_util.RateStat;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.WeakHashMap;
 import java.util.concurrent.Executor;
@@ -47,21 +47,24 @@ import java.util.concurrent.Executor;
  * The throttling will reduce the world generation and chunk loading workload when the player moves fast,
  * and prioritize the chunks near player.
  * <p>
- * In vanilla, it uses {@link ChunkTaskPriorityQueue} that has 4 slots of "acquired" chunk positions.
- * If the acquired chunk slots are full, it will stop processing task, until a slot releases.
- * The {@link ChunkTaskPriorityQueueSorter} uses a {@link ProcessorMailbox}
- * (the mailbox is similar to a one-thread thread pool but uses threads from the worker thread pool)
- * to do a lot of message-passing (it enqueues at least 5 messages just to add one ticket).
- * In {@link DistanceManager.PlayerTicketTracker} it sends message for acquiring and releasing.
- * The chunk positions to release are passed into {@link DistanceManager#ticketsToRelease}.
- * A callback for sending message for releasing will be added to these chunk's future.
+ * Vanilla uses {@link ThrottlingChunkTaskDispatcher} to limit chunks in execution until
+ * loading futures complete. This implementation manages pending tickets directly by distance,
+ * and uses chunk holder futures to release its loading slots.
  */
 @SuppressWarnings("JavadocReference")
 public class ImmPtlChunkTickets {
     private static final Logger LOGGER = LogUtils.getLogger();
     
-    public static final TicketType TICKET_TYPE =
-        new TicketType(TicketType.NO_TIMEOUT, 0);
+    // Portal-visible chunks must load and simulate even without a player in that dimension.
+    // These tickets follow current watch records and must not persist across server restarts.
+    public static final TicketType TICKET_TYPE = Registry.register(
+        BuiltInRegistries.TICKET_TYPE,
+        McHelper.newResourceLocation("immersive_portals", "portal_loading"),
+        new TicketType(
+            TicketType.NO_TIMEOUT,
+            TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION | TicketType.FLAG_KEEP_DIMENSION_ACTIVE
+        )
+    );
     
     // for debugging
     @SuppressWarnings("FieldMayBeFinal")
@@ -185,9 +188,6 @@ public class ImmPtlChunkTickets {
             return;
         }
         
-        DistanceManager distanceManager = getDistanceManager(world);
-        Executor mainThreadExecutor = ((qouteall.imm_ptl.core.mixin.common.chunk_sync.IEDistanceManager) distanceManager).ip_getMainThreadExecutor();
-        
         // clear the already loaded chunks
         waitingForLoading.removeIf((long chunkPos) -> {
             ChunkHolder chunkHolder = getChunkHolder(world, chunkPos);
@@ -253,8 +253,6 @@ public class ImmPtlChunkTickets {
         ServerLevel world,
         LongPredicate shouldKeepLoadingFunc
     ) {
-        DistanceManager distanceManager = getDistanceManager(world);
-        
         chunkPosToTicketInfo.long2ObjectEntrySet().removeIf(e -> {
             long chunkPos = e.getLongKey();
             ChunkTicketInfo ticketInfo = e.getValue();
@@ -296,17 +294,17 @@ public class ImmPtlChunkTickets {
     }
     
     private static void removeAllTicketsInWorld(ServerLevel world, ImmPtlChunkTickets dimTicketManager) {
+        TicketStorage ticketStorage = ((IEDistanceManager) getDistanceManager(world))
+            .portal_getTicketStorage();
         dimTicketManager.chunkPosToTicketInfo.keySet().forEach((long pos) -> {
-            SortedArraySet<Ticket> tickets = ((IEDistanceManager) getDistanceManager(world))
-                .portal_getTicketSet(pos);
+            List<Ticket> tickets = ticketStorage.getTickets(pos);
             
-            // avoid removing ticket when iterating the ticket set
+            // Snapshot the list before removing tickets from the storage.
             List<Ticket> toRemove = tickets.stream()
                 .filter(t -> t.getType() == TICKET_TYPE).toList();
             
-            ChunkPos chunkPos = ChunkPos.unpack(pos);
             for (Ticket ticket : toRemove) {
-                world.getChunkSource().removeTicketWithRadius(TICKET_TYPE, chunkPos, ticket.getTicketLevel());
+                ticketStorage.removeTicket(pos, ticket);
             }
         });
         
