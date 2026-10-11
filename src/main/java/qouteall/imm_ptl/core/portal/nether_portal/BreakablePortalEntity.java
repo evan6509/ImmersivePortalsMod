@@ -1,6 +1,7 @@
 package qouteall.imm_ptl.core.portal.nether_portal;
 
 import com.mojang.logging.LogUtils;
+import com.mojang.serialization.Codec;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 // // Util removed in MC 26.2  // removed in MC 26.2
@@ -106,7 +107,7 @@ public abstract class BreakablePortalEntity extends Portal {
                     }
                     double overlayOffset = compoundTag.getDoubleOr("overlayOffset", 0.0);
                     DQuaternion rotation = null;
-                    if (compoundTag.child("overlayRotationX").isPresent()) {
+                    if (compoundTag.read("overlayRotationX", Codec.DOUBLE).isPresent()) {
                         rotation = new DQuaternion(
                             compoundTag.getDoubleOr("overlayRotationX", 0.0),
                             compoundTag.getDoubleOr("overlayRotationY", 0.0),

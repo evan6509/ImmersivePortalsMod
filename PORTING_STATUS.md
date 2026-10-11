@@ -139,12 +139,19 @@ establish startup, working portals, or compatibility with optional renderers.
   immediate bounds after movement, resize, shape changes and animation. Section
   searches include the highest section. Placeholder invisibility already used a
   valid override; its skylight method now explicitly overrides the 26.2 signature.
+- Follow-up PR #1 repairs retain the wand's gamemaster threshold and configured
+  creative/survival exceptions, load zero-valued quaternion components and legacy
+  mirror walls at X=0, preserve overlay rotations, refresh loading status through
+  the HUD overlay, and replace bedrock at the maximum valid block height.
 - `checkCommandPermissions` passed 146 assertions, and required mixin preflights
   passed 66/66 server and 117/117 client targets after these repairs. The isolated
   `-Pclient_smoke -Ppr_repair_smoke runClientWorldSmoke` passed real non-operator
   command-stick and player/entity command-source checks (gamemaster allowed,
-  admin/owner denied), 22 portal save/load and bounds assertions including an
-  actual animation tick, highest-section block access, placeholder state checks,
+  admin/owner denied), moderator/gamemaster wand thresholds and configured
+  exceptions, 36 portal/mirror/overlay save/load and bounds assertions including
+  an actual animation tick and legacy mirror survival, highest-section block
+  access, placeholder state checks, all floor/ceiling bedrock columns in a
+  128-block-high chunk, repeated loading status with unchanged chat history,
   normal world rendering and disconnect cleanup. These are regression checks in
   a disposable integrated world; portal traversal/drawing and remote multiplayer
   remain unvalidated.

@@ -294,7 +294,7 @@ public class Portal extends Entity implements
         
         teleportable = compoundTag.getBooleanOr("teleportable", true);
         
-        if (compoundTag.getDoubleOr("rotationA", 0.0) != 0.0) {
+        if (compoundTag.read("rotationA", Codec.DOUBLE).isPresent()) {
             setRotationTransformationD(new DQuaternion(
                 compoundTag.getDoubleOr("rotationB", 0.0),
                 compoundTag.getDoubleOr("rotationC", 0.0),

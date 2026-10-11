@@ -4,7 +4,9 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.server.permissions.Permissions;
+import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -12,7 +14,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.McHelper;
+import qouteall.imm_ptl.core.platform_specific.IPConfig;
 import qouteall.imm_ptl.peripheral.CommandStickItem;
+import qouteall.imm_ptl.peripheral.wand.PortalWandInteraction;
 
 import java.util.List;
 
@@ -86,6 +90,7 @@ public final class CommandPermissionSmokeCheck {
             expectExecutions(executions, 3, "nonplayer teleport-triggered command");
             expect(!player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
                 "executing stored commands must not elevate the player's own permissions");
+            checkWandPermissions(player);
         }
         finally {
             player.setItemInHand(InteractionHand.MAIN_HAND, originalHand);
@@ -95,7 +100,44 @@ public final class CommandPermissionSmokeCheck {
             server.getWorldData().setAllowCommands(originalAllowCommands);
         }
         System.out.println("ImmPtl command permission smoke passed: nonoperator creative stick, "
-            + "player/entity teleport command elevation, admin/owner denial and sender preservation");
+            + "player/entity teleport command elevation, admin/owner denial, sender preservation and wand thresholds");
+    }
+
+    private static void checkWandPermissions(ServerPlayer player) {
+        var ops = player.level().getServer().getPlayerList().getOps();
+        boolean originalCreative = IPGlobal.easeCreativePermission;
+        boolean originalSurvival = IPConfig.getConfig().portalWandUsableOnSurvivalMode;
+        try {
+            var allowed = PortalWandInteraction.class.getDeclaredMethod("canPlayerUsePortalWand", ServerPlayer.class);
+            allowed.setAccessible(true);
+            IPGlobal.easeCreativePermission = false;
+            IPConfig.getConfig().portalWandUsableOnSurvivalMode = false;
+            player.setGameMode(GameType.SURVIVAL);
+            ops.add(new ServerOpListEntry(player.nameAndId(), LevelBasedPermissionSet.MODERATOR, false));
+            expect(player.level().getServer().getPlayerList().isOp(player.nameAndId())
+                && !player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER),
+                "wand fixture must be a level-1 operator without gamemaster capability");
+            expect(!(boolean) allowed.invoke(null, player), "survival moderator must not gain wand access");
+            ops.add(new ServerOpListEntry(player.nameAndId(), LevelBasedPermissionSet.GAMEMASTER, false));
+            expect((boolean) allowed.invoke(null, player), "survival gamemaster must retain wand access");
+            ops.remove(player.nameAndId());
+            expect(!(boolean) allowed.invoke(null, player), "ordinary survival player must be denied by default");
+            IPConfig.getConfig().portalWandUsableOnSurvivalMode = true;
+            expect((boolean) allowed.invoke(null, player), "configured survival exception must retain wand access");
+            IPConfig.getConfig().portalWandUsableOnSurvivalMode = false;
+            player.setGameMode(GameType.CREATIVE);
+            expect(!(boolean) allowed.invoke(null, player), "creative exception must respect its setting");
+            IPGlobal.easeCreativePermission = true;
+            expect((boolean) allowed.invoke(null, player), "configured creative exception must retain wand access");
+        }
+        catch (ReflectiveOperationException e) {
+            throw new AssertionError("Could not check the wand permission gate", e);
+        }
+        finally {
+            ops.remove(player.nameAndId());
+            IPGlobal.easeCreativePermission = originalCreative;
+            IPConfig.getConfig().portalWandUsableOnSurvivalMode = originalSurvival;
+        }
     }
 
     private static void checkSource(CommandSourceStack source, Entity entity, boolean silent, ServerLevel level) {

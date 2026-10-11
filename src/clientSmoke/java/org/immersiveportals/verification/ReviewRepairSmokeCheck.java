@@ -1,15 +1,29 @@
 package org.immersiveportals.verification;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Hud;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.chunk.PalettedContainerFactory;
+import net.minecraft.world.level.chunk.ProtoChunk;
+import net.minecraft.world.level.chunk.UpgradeData;
 import qouteall.imm_ptl.core.McHelper;
+import qouteall.imm_ptl.core.portal.LoadingIndicatorEntity;
 import qouteall.imm_ptl.core.portal.PortalPlaceholderBlock;
 import qouteall.imm_ptl.core.portal.nether_portal.FastBlockAccess;
+import qouteall.imm_ptl.peripheral.dim_stack.DimStackManagement;
+import qouteall.q_misc_util.my_util.IntBox;
 
-/** Review regressions checked on the isolated integrated server's thread. */
+import java.util.List;
+import java.util.Map;
+
+/** Review regressions checked on the disposable integrated world's server and client threads. */
 public final class ReviewRepairSmokeCheck {
     public static void runIfEnabled(MinecraftServer server, ServerPlayer player) {
         if (!Boolean.getBoolean("immptl.clientSmoke.pr_repairs")) return;
@@ -42,7 +56,87 @@ public final class ReviewRepairSmokeCheck {
         PortalStateSmokeCheck.run(level);
         PlaceholderBlockSmokeCheck.run(PortalPlaceholderBlock.instance.defaultBlockState());
         CommandPermissionSmokeCheck.run(level, player);
-        System.out.println("ImmPtl PR repair smoke passed: command permissions, portal persistence/bounds, placeholder state and top-section access");
+        checkBedrockReplacement(level);
+        System.out.println("ImmPtl PR repair smoke passed: command/wand permissions, portal/mirror/overlay persistence, bounds, placeholder state, top-section access and ceiling bedrock replacement");
+    }
+
+    public static void runClientIfEnabled(Minecraft client) {
+        if (!Boolean.getBoolean("immptl.clientSmoke.pr_repairs")) return;
+        var chat = client.gui.hud.getChat();
+        var chatState = chat.storeState();
+        try {
+            var message = Hud.class.getDeclaredField("overlayMessageString");
+            var time = Hud.class.getDeclaredField("overlayMessageTime");
+            var color = Hud.class.getDeclaredField("animateOverlayMessageColor");
+            var messages = chatState.getClass().getDeclaredField("messages");
+            message.setAccessible(true);
+            time.setAccessible(true);
+            color.setAccessible(true);
+            messages.setAccessible(true);
+            Object previousMessage = message.get(client.gui.hud);
+            int previousTime = time.getInt(client.gui.hud);
+            boolean previousColor = color.getBoolean(client.gui.hud);
+            int chatCount = ((List<?>) messages.get(chatState)).size();
+            try {
+                var indicator = new LoadingIndicatorEntity(LoadingIndicatorEntity.entityType, client.level);
+                indicator.setPos(client.player.position());
+                indicator.setBox(new IntBox(client.player.blockPosition(), client.player.blockPosition()));
+                for (int tick = 0; tick < 3; tick++) {
+                    // Level advances entity age before tick(); this fixture is not spawned.
+                    indicator.tickCount = 41 + tick;
+                    Component status = Component.literal("Portal search smoke " + tick);
+                    indicator.setText(status);
+                    indicator.tick();
+                    expect(status.equals(message.get(client.gui.hud)) && time.getInt(client.gui.hud) > 0,
+                        "loading status must refresh the current HUD overlay on every tick");
+                    expect(((List<?>) messages.get(chat.storeState())).size() == chatCount,
+                        "repeated loading status must not append chat entries");
+                }
+            }
+            finally {
+                chat.restoreState(chatState);
+                message.set(client.gui.hud, previousMessage);
+                time.setInt(client.gui.hud, previousTime);
+                color.setBoolean(client.gui.hud, previousColor);
+            }
+        }
+        catch (ReflectiveOperationException e) {
+            throw new AssertionError("Could not inspect the loading status HUD", e);
+        }
+        System.out.println("ImmPtl loading indicator smoke passed: repeated status refreshes overlay and preserves chat history");
+    }
+
+    private static void checkBedrockReplacement(ServerLevel level) {
+        var chunk = new ProtoChunk(new ChunkPos(0, 0), UpgradeData.EMPTY, LevelHeightAccessor.create(0, 128),
+            PalettedContainerFactory.create(level.registryAccess()), null);
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                chunk.setBlockState(new BlockPos(x, 0, z), Blocks.BEDROCK.defaultBlockState());
+                chunk.setBlockState(new BlockPos(x, 127, z), Blocks.BEDROCK.defaultBlockState());
+            }
+        }
+        BlockPos stone = new BlockPos(1, 64, 1);
+        chunk.setBlockState(stone, Blocks.STONE.defaultBlockState());
+        var previous = DimStackManagement.bedrockReplacementMap;
+        try {
+            DimStackManagement.bedrockReplacementMap = Map.of();
+            DimStackManagement.replaceBedrock(level, chunk);
+            expect(chunk.getBlockState(new BlockPos(0, 127, 0)).is(Blocks.BEDROCK),
+                "unconfigured dimension must retain its bedrock");
+            DimStackManagement.bedrockReplacementMap = Map.of(level.dimension(), Blocks.OBSIDIAN.defaultBlockState());
+            DimStackManagement.replaceBedrock(level, chunk);
+            for (int x = 0; x < 16; x++) {
+                for (int z = 0; z < 16; z++) {
+                    expect(chunk.getBlockState(new BlockPos(x, 0, z)).is(Blocks.OBSIDIAN)
+                        && chunk.getBlockState(new BlockPos(x, 127, z)).is(Blocks.OBSIDIAN),
+                        "replacement must include both floor and maximum valid ceiling Y at " + x + "," + z);
+                }
+            }
+            expect(chunk.getBlockState(stone).is(Blocks.STONE), "replacement must preserve ordinary blocks");
+        }
+        finally {
+            DimStackManagement.bedrockReplacementMap = previous;
+        }
     }
 
     private static void expect(boolean condition, String message) {

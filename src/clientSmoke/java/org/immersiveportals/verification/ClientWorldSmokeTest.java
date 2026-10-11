@@ -102,6 +102,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                         "login dimension ID sync did not match server mapping: " + entry.getKey());
                 }
                 assertWorldOwnership(client, mainLightmap);
+                ReviewRepairSmokeCheck.runClientIfEnabled(client);
                 client.player.setYRot(0);
                 client.player.setXRot(25);
                 client.player.yRotO = 0;

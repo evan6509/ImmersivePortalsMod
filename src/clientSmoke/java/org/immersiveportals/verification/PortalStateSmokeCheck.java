@@ -1,11 +1,15 @@
 package org.immersiveportals.verification;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import qouteall.imm_ptl.core.portal.BreakableMirror;
 import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.portal.PortalExtension;
 import qouteall.imm_ptl.core.portal.PortalState;
@@ -14,9 +18,11 @@ import qouteall.imm_ptl.core.portal.animation.AnimationResult;
 import qouteall.imm_ptl.core.portal.animation.DeltaUnilateralPortalState;
 import qouteall.imm_ptl.core.portal.animation.PortalAnimationDriver;
 import qouteall.imm_ptl.core.portal.global_portals.WorldWrappingPortal;
+import qouteall.imm_ptl.core.portal.nether_portal.GeneralBreakablePortal;
 import qouteall.imm_ptl.core.portal.shape.BoxPortalShape;
 import qouteall.q_misc_util.Helper;
 import qouteall.q_misc_util.my_util.DQuaternion;
+import qouteall.q_misc_util.my_util.IntBox;
 
 import java.util.UUID;
 
@@ -28,6 +34,9 @@ public final class PortalStateSmokeCheck {
         assertions = 0;
         checkPlayerRestriction(level);
         checkWrappingPrimitives(level);
+        checkRotation(level);
+        checkLegacyMirror(level);
+        checkOverlayRotation(level);
         checkBounds(level);
         System.out.println("Portal state smoke checks passed: " + assertions + " assertions");
     }
@@ -87,6 +96,81 @@ public final class PortalStateSmokeCheck {
         restored.zoneId = 99;
         restored.readPortalDataFromNbt(withoutWrappingFields);
         require(restored.isInward && restored.zoneId == -1, "missing wrapping fields must restore their defaults");
+    }
+
+    private static void checkRotation(ServerLevel level) {
+        Portal source = initialized(new Portal(Portal.ENTITY_TYPE, level));
+        Portal restored = initialized(new Portal(Portal.ENTITY_TYPE, level));
+        source.setRotationTransformationD(new DQuaternion(0, 1, 0, 0));
+        CompoundTag saved = source.writePortalDataToNbt();
+        require(saved.contains("rotationA") && saved.getDoubleOr("rotationA", 1) == 0,
+            "half-turn fixture must serialize a present zero scalar");
+        restored.readPortalDataFromNbt(saved);
+        require(source.getRotation().equals(restored.getRotation()), "half-turn rotation must survive save/load");
+        require(restored.transformLocalVec(new Vec3(1, 0, 0)).distanceTo(new Vec3(-1, 0, 0)) < 1.0E-6,
+            "restored half-turn must preserve the destination transform");
+        Portal roundTrip = initialized(new Portal(Portal.ENTITY_TYPE, level));
+        roundTrip.readPortalDataFromNbt(restored.writePortalDataToNbt());
+        require(source.getRotation().equals(roundTrip.getRotation()), "half-turn must survive a second save/load");
+        for (String field : new String[]{"rotationA", "rotationB", "rotationC", "rotationD"}) saved.remove(field);
+        restored.readPortalDataFromNbt(saved);
+        require(restored.getRotation() == null, "absent rotation must clear the previous transformation");
+    }
+
+    private static void checkLegacyMirror(ServerLevel level) {
+        BreakableMirror source = initialized(new BreakableMirror(BreakableMirror.ENTITY_TYPE, level));
+        source.wallArea = new IntBox(new BlockPos(0, 63, 20), new BlockPos(0, 65, 22));
+        source.unbreakable = true;
+        CompoundTag legacy = source.writePortalDataToNbt();
+        // Older walls used integer coordinates; current saves use doubles.
+        legacy.putInt("boxXL", 0);
+        legacy.putInt("boxYL", 63);
+        legacy.putInt("boxZL", 20);
+        legacy.putInt("boxXH", 0);
+        legacy.putInt("boxYH", 65);
+        legacy.putInt("boxZH", 22);
+        BreakableMirror restored = initialized(new BreakableMirror(BreakableMirror.ENTITY_TYPE, level));
+        restored.readPortalDataFromNbt(legacy);
+        require(restored.wallArea != null && restored.wallArea.l.equals(source.wallArea.l)
+            && restored.wallArea.h.equals(source.wallArea.h), "legacy X=0 mirror must retain its wall area");
+        require(restored.blockPortalShape == null && restored.isPortalValid(),
+            "a legacy mirror without a newer block shape must remain valid");
+        restored.tick();
+        require(!restored.isRemoved(), "legacy X=0 mirror must survive its first server tick");
+        BreakableMirror roundTrip = initialized(new BreakableMirror(BreakableMirror.ENTITY_TYPE, level));
+        roundTrip.readPortalDataFromNbt(restored.writePortalDataToNbt());
+        require(roundTrip.wallArea != null && roundTrip.wallArea.l.equals(source.wallArea.l)
+            && roundTrip.wallArea.h.equals(source.wallArea.h), "current double wall coordinates must survive save/load");
+        legacy.remove("boxXL");
+        restored.readPortalDataFromNbt(legacy);
+        require(restored.wallArea == null, "absent legacy wall must clear the previous area");
+    }
+
+    private static void checkOverlayRotation(ServerLevel level) {
+        GeneralBreakablePortal portal = initialized(new GeneralBreakablePortal(GeneralBreakablePortal.ENTITY_TYPE, level));
+        portal.markOneWay();
+        CompoundTag saved = portal.writePortalDataToNbt();
+        saved.put("overlayBlockState", NbtUtils.writeBlockState(Blocks.GLASS.defaultBlockState()));
+        saved.putDouble("overlayOpacity", 0.75);
+        saved.putDouble("overlayOffset", 0.125);
+        saved.putDouble("overlayRotationX", 0);
+        saved.putDouble("overlayRotationY", 1);
+        saved.putDouble("overlayRotationZ", 0);
+        saved.putDouble("overlayRotationW", 0);
+        portal.readPortalDataFromNbt(saved);
+        var overlay = portal.getActualOverlay();
+        require(overlay != null && new DQuaternion(0, 1, 0, 0).equals(overlay.rotation()),
+            "numeric overlay quaternion with X=0 must load");
+        require(overlay.blockState().is(Blocks.GLASS) && overlay.opacity() == 0.75 && overlay.offset() == 0.125,
+            "loading overlay rotation must preserve the remaining overlay fields");
+        GeneralBreakablePortal restored = initialized(new GeneralBreakablePortal(GeneralBreakablePortal.ENTITY_TYPE, level));
+        restored.readPortalDataFromNbt(portal.writePortalDataToNbt());
+        require(restored.getActualOverlay() != null && overlay.rotation().equals(restored.getActualOverlay().rotation()),
+            "saving a loaded overlay must retain its quaternion");
+        for (String field : new String[]{"overlayRotationX", "overlayRotationY", "overlayRotationZ", "overlayRotationW"}) saved.remove(field);
+        portal.readPortalDataFromNbt(saved);
+        require(portal.getActualOverlay() != null && portal.getActualOverlay().rotation() == null,
+            "an overlay without rotation fields must remain unrotated");
     }
 
     private static void checkBounds(ServerLevel level) {

@@ -113,9 +113,14 @@ disposable server, these exercise command sticks and teleport-triggered command
 sources with harmless counters (gamemaster allowed, admin/owner denied), legacy
 player UUID migration and wrapping-zone save/load, immediate moved/resized and
 animated portal bounds, top-section block searches, and placeholder block state
-visibility/skylight/shape. Require `ImmPtl PR repair smoke passed` in the run log
-and `pullRequestRepairs=true` in `world-report.txt`. The permission fixture restores
-the world's cheat flags, player mode/held item, and mod permission setting. This
+visibility/skylight/shape. Follow-up checks cover moderator/gamemaster wand access
+and configured exceptions, half-turn quaternion save/load, legacy mirrors at
+X=0, overlay quaternion persistence, floor/ceiling bedrock replacement in a
+128-block-high chunk, and repeated client loading status without chat entries.
+Require `ImmPtl PR repair smoke passed` and `ImmPtl loading indicator smoke passed`
+in the run log and `pullRequestRepairs=true` in `world-report.txt`. Fixtures restore
+the world's cheat flags, player mode/held item and temporary operator entry, mod
+permission settings, bedrock replacement map, and client chat/overlay state. This
 does not establish actual portal traversal, portal drawing, or remote multiplayer.
 
 Add `-Pclient_reload_smoke` to the world command for the real resource-reload

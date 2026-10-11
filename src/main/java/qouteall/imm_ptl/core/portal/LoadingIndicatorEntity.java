@@ -162,7 +162,7 @@ public class LoadingIndicatorEntity extends Entity {
     private void showMessageClient() {
         LocalPlayer clientPlayer = Minecraft.getInstance().player;
         if (clientPlayer != null) {
-            clientPlayer.sendSystemMessage(getText());
+            clientPlayer.sendOverlayMessage(getText());
         }
     }
 }

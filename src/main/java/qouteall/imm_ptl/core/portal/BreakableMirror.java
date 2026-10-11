@@ -1,5 +1,6 @@
 package qouteall.imm_ptl.core.portal;
 
+import com.mojang.serialization.Codec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -46,9 +47,7 @@ public class BreakableMirror extends Mirror {
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
         super.readAdditionalSaveData(input);
-        if (input.read("boxXL", CompoundTag.CODEC).isPresent()
-            || input.getDoubleOr("boxXL", 0) != 0
-        ) {
+        if (input.read("boxXL", Codec.DOUBLE).isPresent()) {
             wallArea = new IntBox(
                 new BlockPos(
                     (int) input.getDoubleOr("boxXL", 0),
