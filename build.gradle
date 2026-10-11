@@ -90,10 +90,19 @@ if (project.hasProperty('client_smoke')) {
                 property 'fabric.client.gametest.modid', 'immptl_client_smoke'
                 property 'immptl.clientSmoke.output', project.layout.buildDirectory.dir('client-smoke/output').get().asFile.absolutePath
             }
+            clientWorldSmoke {
+                inherit clientSmoke
+                runDirectory.set(project.layout.buildDirectory.dir('client-world-smoke/run'))
+                property 'immptl.clientSmoke.world', 'true'
+                property 'immptl.clientSmoke.output', project.layout.buildDirectory.dir('client-world-smoke/output').get().asFile.absolutePath
+            }
         }
     }
     tasks.named('runClientSmoke') {
         timeout = Duration.ofMinutes(2)
+    }
+    tasks.named('runClientWorldSmoke') {
+        timeout = Duration.ofMinutes(4)
     }
 }
 
@@ -208,6 +217,15 @@ tasks.register('checkPortalCollisionGeometry', JavaExec) {
     dependsOn 'classes', 'mixinAuditClasses'
     classpath = sourceSets.mixinAudit.runtimeClasspath
     mainClass = 'org.immersiveportals.verification.PortalCollisionGeometryCheck'
+    timeout = Duration.ofMinutes(1)
+}
+
+tasks.register('checkClientChunkTracking', JavaExec) {
+    group = 'verification'
+    description = 'Check per-world chunk and empty-section update buffers without starting Minecraft.'
+    dependsOn 'classes', 'mixinAuditClasses'
+    classpath = sourceSets.mixinAudit.runtimeClasspath
+    mainClass = 'org.immersiveportals.verification.ClientChunkTrackingCheck'
     timeout = Duration.ofMinutes(1)
 }
 

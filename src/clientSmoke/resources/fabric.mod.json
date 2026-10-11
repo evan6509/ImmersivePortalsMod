@@ -2,11 +2,12 @@
   "schemaVersion": 1,
   "id": "immptl_client_smoke",
   "version": "1.0.0",
-  "name": "Immersive Portals Client Startup Verification",
+  "name": "Immersive Portals Client Verification",
   "environment": "client",
   "entrypoints": {
     "fabric-client-gametest": [
-      "org.immersiveportals.verification.ClientStartupSmokeTest"
+      "org.immersiveportals.verification.ClientStartupSmokeTest",
+      "org.immersiveportals.verification.ClientWorldSmokeTest"
     ]
   },
   "depends": {

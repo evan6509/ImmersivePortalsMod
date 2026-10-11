@@ -1,6 +1,7 @@
 package qouteall.imm_ptl.core.chunk_loading;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.ChatFormatting;
@@ -20,9 +21,9 @@ import org.apache.commons.lang3.Validate;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import qouteall.imm_ptl.core.CHelper;
-import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.core.compat.sodium_compatibility.SodiumInterface;
+import qouteall.imm_ptl.core.ducks.IEClientWorld;
 import qouteall.imm_ptl.core.ducks.IEMinecraftClient;
 import qouteall.imm_ptl.core.miscellaneous.IPVanillaCopy;
 import qouteall.imm_ptl.core.platform_specific.O_O;
@@ -33,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntPredicate;
 
 /**
  * Vanilla use a 2D array to store the chunk references on client and cannot store the chunks that are far from player.
@@ -52,6 +54,8 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
     // other threads read this map, with synchronization
     protected final Long2ObjectOpenHashMap<LevelChunk> chunkMapForOtherThreads =
         new Long2ObjectOpenHashMap<>();
+
+    private final UpdateTracking updateTracking = new UpdateTracking();
     
     public final Thread mainThread;
     
@@ -76,6 +80,9 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
             modifyChunkMap(chunkMap -> {
                 chunkMap.remove(chunkPos.pack());
             });
+            updateTracking.onChunkRemoved(
+                chunkPos.x(), chunkPos.z(), chunk.getMinSectionY(), chunk.getSections().length
+            );
             
             O_O.postClientChunkUnloadEvent(chunk);
             this.level.unload(chunk);
@@ -155,9 +162,18 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
             modifyChunkMap(chunkMap -> {
                 chunkMap.put(chunkPosLong, worldChunkToPut);
             });
+            updateTracking.onChunkAdded(
+                x, z, worldChunk.getMinSectionY(), worldChunk.getSections().length,
+                index -> worldChunkToPut.getSections()[index].hasOnlyAir()
+            );
         }
         else {
             loadChunkDataFromPacket(buf, heightmaps, worldChunk, consumer);
+            LevelChunk updatedChunk = worldChunk;
+            updateTracking.refreshEmptySections(
+                x, z, worldChunk.getMinSectionY(), worldChunk.getSections().length,
+                index -> updatedChunk.getSections()[index].hasOnlyAir()
+            );
         }
         
         this.level.onChunkLoaded(new ChunkPos(x, z));
@@ -235,8 +251,116 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
     
     @Override
     public void onLightUpdate(LightLayer lightType, SectionPos chunkSectionPos) {
-        ClientWorldLoader.getWorldRenderer(level.dimension())
-            .resetLevelRenderData();
+        // Match vanilla's section-dirty notification on this world's extractor.
+        // Resetting renderer data here destroys the graph between extractions.
+        ((IEClientWorld) level).ip_getLevelExtractor().setSectionDirty(
+            chunkSectionPos.x(), chunkSectionPos.y(), chunkSectionPos.z()
+        );
+    }
+
+    @Override
+    public LongOpenHashSet addedEmptySections() {
+        return updateTracking.addedEmptySections();
+    }
+
+    @Override
+    public LongOpenHashSet removedEmptySections() {
+        return updateTracking.removedEmptySections();
+    }
+
+    @Override
+    public LongOpenHashSet addedLoadedChunks() {
+        return updateTracking.addedLoadedChunks();
+    }
+
+    @Override
+    public LongOpenHashSet removedLoadedChunks() {
+        return updateTracking.removedLoadedChunks();
+    }
+
+    @Override
+    public void flipUpdateTrackingSets() {
+        updateTracking.flip();
+    }
+
+    @Override
+    public void onSectionEmptinessChanged(int x, int y, int z, boolean empty) {
+        // Unlike vanilla's rotating storage, our cache has no view-range limit.
+        // Only actual loaded chunks should contribute to the visibility graph.
+        if (isChunkLoaded(x, z)) {
+            updateTracking.onSectionEmptinessChanged(x, y, z, empty);
+        }
+    }
+
+    /** The 26.2 extraction/render handoff, independent of chunk storage layout. */
+    public static final class UpdateTracking {
+        private final LongOpenHashSet[] addedEmptySections = newSets();
+        private final LongOpenHashSet[] removedEmptySections = newSets();
+        private final LongOpenHashSet[] addedLoadedChunks = newSets();
+        private final LongOpenHashSet[] removedLoadedChunks = newSets();
+        private int updatingSetsIndex;
+
+        private static LongOpenHashSet[] newSets() {
+            return new LongOpenHashSet[]{new LongOpenHashSet(), new LongOpenHashSet()};
+        }
+
+        public LongOpenHashSet addedEmptySections() {
+            return addedEmptySections[updatingSetsIndex];
+        }
+
+        public LongOpenHashSet removedEmptySections() {
+            return removedEmptySections[updatingSetsIndex];
+        }
+
+        public LongOpenHashSet addedLoadedChunks() {
+            return addedLoadedChunks[updatingSetsIndex];
+        }
+
+        public LongOpenHashSet removedLoadedChunks() {
+            return removedLoadedChunks[updatingSetsIndex];
+        }
+
+        public void flip() {
+            // LevelExtractor retains the old sets in ChunkLoadingRenderState.
+            // Clear the new writable buffer, leaving that frame's sets intact.
+            updatingSetsIndex = (updatingSetsIndex + 1) % 2;
+            addedEmptySections().clear();
+            removedEmptySections().clear();
+            addedLoadedChunks().clear();
+            removedLoadedChunks().clear();
+        }
+
+        public void onChunkAdded(
+            int x, int z, int minSectionY, int sectionCount, IntPredicate isEmpty
+        ) {
+            addedLoadedChunks().add(ChunkPos.pack(x, z));
+            for (int index = 0; index < sectionCount; index++) {
+                if (isEmpty.test(index)) {
+                    onSectionEmptinessChanged(x, minSectionY + index, z, true);
+                }
+            }
+        }
+
+        public void refreshEmptySections(
+            int x, int z, int minSectionY, int sectionCount, IntPredicate isEmpty
+        ) {
+            for (int index = 0; index < sectionCount; index++) {
+                onSectionEmptinessChanged(x, minSectionY + index, z, isEmpty.test(index));
+            }
+        }
+
+        public void onChunkRemoved(int x, int z, int minSectionY, int sectionCount) {
+            removedLoadedChunks().add(ChunkPos.pack(x, z));
+            for (int index = 0; index < sectionCount; index++) {
+                onSectionEmptinessChanged(x, minSectionY + index, z, false);
+            }
+        }
+
+        public void onSectionEmptinessChanged(int x, int y, int z, boolean empty) {
+            // Preserve vanilla's separate addition/removal sets, including when
+            // opposite updates for a section occur within one extracted frame.
+            (empty ? addedEmptySections() : removedEmptySections()).add(SectionPos.asLong(x, y, z));
+        }
     }
     
 }

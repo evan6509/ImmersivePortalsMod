@@ -1,0 +1,229 @@
+package org.immersiveportals.verification;
+
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.renderer.Lightmap;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import qouteall.imm_ptl.core.ClientWorldLoader;
+import qouteall.imm_ptl.core.ducks.IEClientWorld;
+import qouteall.imm_ptl.core.ducks.IEGameRenderer;
+import qouteall.imm_ptl.core.ducks.IEWorldRenderer;
+import qouteall.imm_ptl.core.miscellaneous.IPortalInitialScreen;
+import qouteall.imm_ptl.core.render.context_management.RenderStates;
+import qouteall.q_misc_util.dimension.DimensionIntId;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+/** Isolated integrated-world verification; excluded from the published mod. */
+public final class ClientWorldSmokeTest implements FabricClientGameTest {
+    private static final int TIMEOUT = 1200;
+
+    @Override
+    public void runTest(ClientGameTestContext context) {
+        if (!Boolean.getBoolean("immptl.clientSmoke.world")) return;
+        context.waitFor(client -> client.isGameLoadFinished() && client.gui.overlay() == null);
+        if (context.computeOnClient(client -> client.gui.screen() instanceof IPortalInitialScreen)) {
+            for (int page = 0; page < 4; page++) {
+                context.clickScreenButton("iportal.initial_screen.i_know");
+                context.waitTick();
+            }
+        }
+        context.waitForScreen(TitleScreen.class);
+        Path output = Path.of(System.getProperty("immptl.clientSmoke.output",
+            FabricLoader.getInstance().getGameDir().resolve("verification").toString()));
+        int initialFrame = context.computeOnClient(client -> RenderStates.frameIndex);
+        Lightmap mainLightmap = context.computeOnClient(client ->
+            ((IEGameRenderer) client.gameRenderer).ip_getLightmapTextureManager());
+        Path saveDirectory;
+        Path screenshot;
+        int renderWait;
+
+        // The official builder uses a flat preset, seed 1, no structures or mobs,
+        // and disabled time/weather progression. It starts an integrated server.
+        try (TestSingleplayerContext world = context.worldBuilder()
+            .adjustSettings(settings -> settings.setName("ImmPtl World Smoke")).create()) {
+            saveDirectory = world.getWorldSave().getSaveDirectory().toAbsolutePath().normalize();
+            Path savesRoot = context.computeOnClient(client ->
+                client.getLevelSource().getBaseDir().toAbsolutePath().normalize());
+            expect(saveDirectory.startsWith(savesRoot), "test save escaped the isolated run's saves directory");
+            context.waitFor(client -> client.level != null && client.player != null
+                && client.gui.screen() == null && hasPlayerChunks(client), TIMEOUT);
+
+            Marker marker = world.getServer().computeOnServer(server -> {
+                expect(server.getPlayerList().getPlayers().size() == 1, "expected one integrated-server player");
+                var player = server.getPlayerList().getPlayers().getFirst();
+                expect(player.level() == server.getLevel(Level.OVERWORLD), "player did not join the flat overworld");
+                var ids = DimensionIntId.getServerMap(server);
+                expect(ids.toIntegerId(Level.OVERWORLD) == 0
+                    && ids.toIntegerId(Level.NETHER) == -1 && ids.toIntegerId(Level.END) == 1,
+                    "server dimension initialization hook did not establish vanilla IDs");
+                Map<ResourceKey<Level>, Integer> dimensions = new HashMap<>();
+                for (var dimension : server.levelKeys()) {
+                    dimensions.put(dimension, ids.toIntegerId(dimension));
+                }
+                BlockPos pos = player.blockPosition().offset(0, 0, 3);
+                expect(player.level().setBlockAndUpdate(pos, Blocks.GOLD_BLOCK.defaultBlockState()),
+                    "server marker block was not changed");
+                return new Marker(pos, Map.copyOf(dimensions), server.getTickCount());
+            });
+
+            context.waitFor(client -> client.level != null && hasPlayerChunks(client)
+                && client.level.getBlockState(marker.pos()).is(Blocks.GOLD_BLOCK)
+                && DimensionIntId.clientRecord != null
+                && ClientWorldLoader.getIsInitialized() && RenderStates.frameIndex > initialFrame, TIMEOUT);
+            context.runOnClient(client -> {
+                var ids = DimensionIntId.getClientMap();
+                for (var entry : marker.dimensions().entrySet()) {
+                    expect(ids.toIntegerId(entry.getKey()) == entry.getValue()
+                        && ids.fromIntegerId(entry.getValue()) == entry.getKey(),
+                        "login dimension ID sync did not match server mapping: " + entry.getKey());
+                }
+                assertWorldOwnership(client, mainLightmap);
+                client.player.setYRot(0);
+                client.player.setXRot(25);
+                client.player.yRotO = 0;
+                client.player.xRotO = 25;
+            });
+
+            // ImmPtl's chunk map leaves vanilla Storage.viewCenter unused. The
+            // player-centered predicate above verifies download; false here uses
+            // the official lighting-queue and rendered-section completion checks.
+            renderWait = world.getClientLevel().waitForChunksRender(false, TIMEOUT);
+            context.waitTicks(2);
+            world.getServer().runOnServer(server ->
+                expect(server.getTickCount() > marker.serverTick(), "integrated server did not continue ticking"));
+            screenshot = context.takeScreenshot(TestScreenshotOptions.of("client-world")
+                .disableCounterPrefix().withDestinationDir(output).withSize(960, 540));
+            verifyFrame(screenshot);
+            context.runOnClient(client -> {
+                assertWorldOwnership(client, mainLightmap);
+                expect(client.gui.screen() == null
+                    && client.level.getBlockState(marker.pos()).is(Blocks.GOLD_BLOCK),
+                    "world or received marker changed during GPU capture");
+            });
+        }
+
+        // close() waits for the integrated server to stop and returns to TitleScreen.
+        context.waitForScreen(TitleScreen.class);
+        context.runOnClient(client -> {
+            expect(client.level == null && client.player == null && client.getSingleplayerServer() == null,
+                "integrated-world disconnect did not finish");
+            expect(!ClientWorldLoader.getIsInitialized() && ClientWorldLoader.WORLD_RENDERER_MAP.isEmpty()
+                && ClientWorldLoader.RENDER_HELPER_MAP.isEmpty(), "client world/render helper cleanup did not run");
+            expect(DimensionIntId.clientRecord == null && ClientWorldLoader.dimIdToDimTypeId == null,
+                "dimension sync state survived disconnect");
+            expect(readField(client.levelExtractor, "level") == null,
+                "main level extractor retained the disconnected world");
+            expect(((IEGameRenderer) client.gameRenderer).ip_getLightmapTextureManager() == mainLightmap
+                && !mainLightmap.getTextureView().isClosed() && !mainLightmap.getTextureView().texture().isClosed(),
+                "cleanup closed or replaced the borrowed main lightmap");
+        });
+        Path titleScreenshot = context.takeScreenshot(TestScreenshotOptions.of("client-world-return-title")
+            .disableCounterPrefix().withDestinationDir(output).withSize(960, 540));
+        verifyFrame(titleScreenshot);
+        try {
+            Files.writeString(output.resolve("world-report.txt"),
+                "PASS: flat integrated world, dimension login sync, server block update, player chunks, "
+                    + "render/extractor/state ownership, GPU world frame and disconnect cleanup\n"
+                    + "save=" + saveDirectory + "\n"
+                    + "screenshot=" + screenshot.toAbsolutePath() + "\n"
+                    + "returnTitleScreenshot=" + titleScreenshot.toAbsolutePath() + "\n"
+                    + "renderWaitTicks=" + renderWait + "\n"
+                    + "scope=ordinary world startup and cleanup; portal views and teleportation untested\n");
+        }
+        catch (IOException e) {
+            throw new AssertionError("Could not write world smoke report", e);
+        }
+        System.out.println("ImmPtl integrated world smoke passed: " + screenshot.toAbsolutePath());
+    }
+
+    private static boolean hasPlayerChunks(Minecraft client) {
+        if (client.level == null || client.player == null) return false;
+        var center = client.player.chunkPosition();
+        for (int dz = -1; dz <= 1; dz++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if (client.level.getChunk(center.x() + dx, center.z() + dz, ChunkStatus.FULL, false) == null) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static void assertWorldOwnership(Minecraft client, Lightmap mainLightmap) {
+        expect(client.level != null && client.player != null && client.player.level() == client.level,
+            "player and Minecraft world ownership disagree");
+        expect(ClientWorldLoader.getIsInitialized(), "normal world rendering did not initialize ClientWorldLoader");
+        expect(ClientWorldLoader.WORLD_RENDERER_MAP.get(client.level.dimension()) == client.levelRenderer,
+            "main dimension renderer ownership disagrees");
+        expect(((IEClientWorld) client.level).ip_getLevelExtractor() == client.levelExtractor,
+            "client world and Minecraft level extractor disagree");
+        LevelRenderState state = ((IEWorldRenderer) client.levelRenderer).ip_getLevelRenderState();
+        expect(state == client.gameRenderer.gameRenderState().levelRenderState
+            && readField(client.levelExtractor, "levelRenderState") == state,
+            "extractor, renderer and game render state disagree");
+        expect(readField(client.levelExtractor, "level") == client.level
+            && readField(client.levelExtractor, "levelRenderer") == client.levelRenderer,
+            "extractor retained a different world or renderer");
+        expect(state.cameraRenderState.initialized && client.gameRenderer.mainCamera().entity() == client.player,
+            "world camera extraction did not initialize for the local player");
+        var helper = ClientWorldLoader.RENDER_HELPER_MAP.get(client.level.dimension());
+        expect(helper != null && helper.world == client.level && helper.lightmapTexture == mainLightmap,
+            "main render helper did not borrow the active world's lightmap");
+    }
+
+    // Test-only inspection of the exact MC 26.2 owner fields; no production accessors.
+    private static Object readField(Object owner, String name) {
+        try {
+            Field field = owner.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(owner);
+        }
+        catch (ReflectiveOperationException e) {
+            throw new AssertionError("Could not inspect 26.2 owner field " + name, e);
+        }
+    }
+
+    private static void verifyFrame(Path screenshot) {
+        try {
+            BufferedImage image = ImageIO.read(screenshot.toFile());
+            expect(image != null && image.getWidth() == 960 && image.getHeight() == 540,
+                "GPU capture did not produce the requested frame");
+            Set<Integer> colors = new HashSet<>();
+            for (int y = 0; y < image.getHeight() && colors.size() < 16; y += 8) {
+                for (int x = 0; x < image.getWidth() && colors.size() < 16; x += 8) {
+                    colors.add(image.getRGB(x, y) & 0x00FFFFFF);
+                }
+            }
+            expect(colors.size() >= 16, "captured frame was blank or nearly uniform");
+        }
+        catch (IOException e) {
+            throw new AssertionError("Could not read GPU frame capture", e);
+        }
+    }
+
+    private static void expect(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    private record Marker(BlockPos pos, Map<ResourceKey<Level>, Integer> dimensions, int serverTick) {}
+}

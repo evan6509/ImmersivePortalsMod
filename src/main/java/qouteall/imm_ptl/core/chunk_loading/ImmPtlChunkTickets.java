@@ -9,9 +9,11 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkHolder;
+import net.minecraft.server.level.ChunkLevel;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ChunkResult;
 import net.minecraft.server.level.DistanceManager;
+import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.Ticket;
 import net.minecraft.server.level.TicketType;
@@ -163,7 +165,9 @@ public class ImmPtlChunkTickets {
      * This method uses the chunk holder's future, so it should be called after
      * {@link DistanceManager#runAllUpdates(ChunkMap)}
      * (as it calls {@link ChunkHolder#updateFutures(ChunkMap, Executor)}).
-     * Before updating the future, the chunk's entity ticking future may be a future that immediately returns {@link ChunkHolder.ChunkLoadingFailure} result.
+     * A newly added ticket has not necessarily propagated yet. Until its
+     * requested level is installed, the holder can still expose the completed
+     * unloaded sentinel instead of a loading future.
      * Each task to {@link net.minecraft.server.level.ServerChunkCache.MainThreadExecutor} will trigger
      * {@link DistanceManager#runAllUpdates(ChunkMap)}.
      */
@@ -187,25 +191,35 @@ public class ImmPtlChunkTickets {
             // https://github.com/iPortalTeam/ImmersivePortalsMod/issues/1455
             return;
         }
+
+        if (!IPConfig.getConfig().enableImmPtlChunkLoading) {
+            return;
+        }
+
+        boolean requireEntityTicking = getLoadingRadius() >= 2;
+        int requestedTicketLevel = ChunkLevel.byStatus(
+            requireEntityTicking ? FullChunkStatus.ENTITY_TICKING : FullChunkStatus.BLOCK_TICKING
+        );
         
         // clear the already loaded chunks
         waitingForLoading.removeIf((long chunkPos) -> {
-            ChunkHolder chunkHolder = getChunkHolder(world, chunkPos);
-            if (chunkHolder == null) {
-                return true;
+            ChunkHolder chunkHolder = ((IEChunkMap) world.getChunkSource().chunkMap)
+                .ip_getUpdatingChunkIfPresent(chunkPos);
+            if (chunkHolder == null || chunkHolder.getTicketLevel() > requestedTicketLevel) {
+                return false;
             }
             
-            ChunkResult<LevelChunk> resultNow = chunkHolder.getEntityTickingChunkFuture()
-                .getNow(null);
+            ChunkResult<LevelChunk> resultNow = (requireEntityTicking
+                ? chunkHolder.getEntityTickingChunkFuture() : chunkHolder.getTickingChunkFuture()).getNow(null);
             
-            if (resultNow == null) {
+            if (resultNow == null || resultNow == ChunkHolder.UNLOADED_LEVEL_CHUNK) {
                 return false;
             }
             
             if (!resultNow.isSuccess()) {
                 LOGGER.error(
                     "Chunk loading failure {} {} {}",
-                    world, ChunkPos.unpack(chunkPos)
+                    world, ChunkPos.unpack(chunkPos), resultNow.getError()
                 );
             }
             

@@ -1,7 +1,7 @@
 # Minecraft 26.2 port checkpoints
 
 Development branch: `codex/development`. Keep `master` for reviewed integration.
-Last updated: October 10, 2026.
+Last updated: October 11, 2026.
 
 This file records resumable implementation checkpoints. Compilation does not
 establish startup, working portals, or compatibility with optional renderers.
@@ -14,6 +14,7 @@ establish startup, working portals, or compatibility with optional renderers.
 - Screens/frustum checkpoint: `12efa89`. Swept collision/interpolation/picking:
   `9b8190a`. Fog/particles/gizmos/framebuffer allocation: `c855213`.
 - Frame lifecycle/camera/mirror pipelines: `74082a1`.
+- Dimension correction/client ownership/GPU startup: `2b48344`.
 - Implemented: registry IDs assigned before block/item construction; removed the
   configured accessor whose target class and `@Mixin` annotation were removed.
 - Implemented: chunk ticket inspection uses `TicketStorage`; registered transient
@@ -92,6 +93,17 @@ establish startup, working portals, or compatibility with optional renderers.
   so biome updates dirty the correct dimension's sections.
 - Corrected: splash replacements operate on a new Component collection before
   vanilla stores its immutable list, fixing an actual client resource-load failure.
+- Implemented: both custom surface dimension types use the 26.2 registry codec,
+  environment attributes and Overworld clock/timelines. Height and spawn limits
+  remain unchanged; beds, respawn anchors and disabled raids retain their intended
+  settings. The bright variant uses full ambient CPU brightness and white GPU
+  ambient light. Actual registry loading passed in the isolated world run.
+- Implemented: the custom client chunk cache publishes per-world added/removed
+  chunks and empty sections through the 26.2 double-buffered extraction handoff.
+  Packet arrival/replacement, block emptiness changes and unloads update these
+  sets. Light updates dirty the receiving world's section instead of destroying
+  its terrain graph. Chunk throttling waits for ticket propagation and the requested
+  ticking status; GPU warning detection reads the actual vendor.
 
 ## Validation
 
@@ -111,7 +123,14 @@ establish startup, working portals, or compatibility with optional renderers.
   Its captured 960x540 GPU frame was inspected and shows the loaded title menu.
   Reproduce with `./gradlew --no-daemon --offline -Pclient_smoke runClientSmoke`;
   the report and image are under `build/client-smoke/output/`.
-  Server world loading and portal gameplay remain unvalidated.
+- The isolated flat singleplayer world check passed server creation, dimension
+  login sync, a server-written block reaching the client, player-centered chunk
+  arrival, terrain/light rendering, renderer/extractor/state ownership, server
+  ticking and disconnect cleanup back to the title screen. The captured GPU frame
+  shows grass terrain and the received gold block. The borrowed main lightmap
+  remains live after cleanup. Reports/images are under `build/client-world-smoke/`.
+  This establishes an integrated-server connection; dedicated-server world loading,
+  physical dimension switches and portal views remain unvalidated.
 - The first real Knot preflight completed on both sides: 49/67 server targets
   and 59/107 client targets defined successfully. Failed targets can share an
   underlying mixin failure; these counts are not counts of distinct bugs.
@@ -140,13 +159,17 @@ establish startup, working portals, or compatibility with optional renderers.
   correction resolution, finite-value validation, delayed receiver capture,
   exception restoration, FIFO ordering and cleanup during queue preparation.
   This check does not establish connected-client packet delivery.
+- `checkClientChunkTracking` passed **32 assertions** covering extracted buffer
+  stability/recycling, empty-section transitions, distant coordinates, replacement,
+  unload completeness and independent dimension buffers.
 - Before implementation, a partial static audit flagged obsolete targets/members
   in 36 of 149 configured required mixins. It did not check every injection
   instruction or callback signature, so additional runtime failures are expected.
 
 ## Next milestones
 
-1. Apply required mixins on both client and dedicated server; load a new world.
+1. Validate physical dimension switches, resource reloads and dedicated-server
+   world loading after the passing required mixin and flat-world checks.
 2. Validate dimension-aware teleport corrections and delayed lighting in a world;
    finish chunk/entity synchronization and initial Fabric chunk attachments.
 3. Implement coherent per-view extraction/render state and an offscreen portal
@@ -198,6 +221,8 @@ also requires replacing raw OpenGL calls or explicitly limiting initial support.
 4. Avoid mutable extracted-state aliases. `QuadParticleGroup` reuses one
    `QuadParticleRenderState`; subsequent extraction can overwrite an outer view's
    particles before that view is drawn. Keep independent extracted outputs.
+   Chunk-update buffers also assume one extraction per world per rendered frame;
+   multiple nested views need a shared published snapshot or independent copies.
 5. Restore world, camera, all render-state owners, targets, buffers, lightmaps,
    particle ownership and view contexts with `try/finally`, including failed
    extraction/draw. Validate nested same-dimension and cross-dimension views plus

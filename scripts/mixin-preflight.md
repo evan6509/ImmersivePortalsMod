@@ -57,6 +57,11 @@ relative position/velocity/rotation calculation, finite-value rejection, delayed
 packet receiver capture, exception restoration, FIFO ordering and cleanup during
 preparation. It does not open a connection or load a world.
 
+`./gradlew checkClientChunkTracking` checks per-world chunk/empty-section arrivals,
+replacements, unloads, distant coordinates and double-buffer ownership. It does
+not load chunks or initialize Minecraft; the world check below covers the actual
+client chunk/light/render path.
+
 For real dedicated-server bootstrap and Fabric initializer coverage, run
 `./gradlew --no-daemon --offline -I scripts/server-init-smoke.gradle runServer`.
 The script uses `build/server-init-smoke/run` and `--initSettings`, then exits
@@ -85,3 +90,16 @@ message and `build/client-smoke/output/report.txt`; the runner stops Minecraft
 on its client thread after the check. The test mod is discovered only when the
 property is present and is excluded from published mod and sources JARs.
 This check does not load a world or compile/draw the portal pipelines.
+
+For ordinary world startup and cleanup, run
+`./gradlew --no-daemon --offline -Pclient_smoke runClientWorldSmoke`.
+This runs the startup check, then creates a disposable flat singleplayer world
+under `build/client-world-smoke/run/saves`. It verifies dimension login sync,
+server block updates, chunks around the player, render-state ownership, GPU world
+drawing, and disconnect cleanup with a live borrowed lightmap. The report and
+world/return-title frames are under `build/client-world-smoke/output`. Require
+`ImmPtl integrated world smoke passed` and `world-report.txt`. The official harness
+closes the world/server and returns to the title screen before stopping Minecraft.
+The four-minute task timeout bounds failed runs. This does not establish a
+dedicated-server world, portal views, physical dimension switches or multiplayer
+behavior with a remote client.

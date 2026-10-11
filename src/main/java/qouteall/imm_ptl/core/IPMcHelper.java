@@ -1,5 +1,6 @@
 package qouteall.imm_ptl.core;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -25,6 +26,7 @@ import qouteall.q_misc_util.my_util.LimitedLogger;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -310,7 +312,9 @@ public class IPMcHelper {
     
     @Environment(EnvType.CLIENT)
     public static boolean isNvidiaVideocard() {
-        return true; // GL vendor check not available in MC 26.2
+        var device = RenderSystem.tryGetDevice();
+        return device != null && device.getDeviceInfo().vendorName()
+            .toLowerCase(Locale.ROOT).contains("nvidia");
     }
     
     public static FriendlyByteBuf bytesToBuf(byte[] packetBytes) {
