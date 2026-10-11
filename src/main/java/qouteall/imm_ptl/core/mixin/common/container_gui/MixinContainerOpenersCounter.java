@@ -3,6 +3,7 @@ package qouteall.imm_ptl.core.mixin.common.container_gui;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.ContainerUser;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.ContainerOpenersCounter;
@@ -18,18 +19,21 @@ import java.util.List;
 @Mixin(ContainerOpenersCounter.class)
 public abstract class MixinContainerOpenersCounter {
     @Shadow
-    protected abstract boolean isOwnContainer(Player player);
+    public abstract boolean isOwnContainer(Player player);
     
-    // the container could be opened via portal. the player could be anywhere in any dimension
-    // check all players
-    @Inject(method = "getPlayersWithContainerOpen", at = @At("HEAD"), cancellable = true)
-    private void getOpenCount(Level level, BlockPos pos, CallbackInfoReturnable<List<Player>> cir) {
-        List<Player> list = new ArrayList<>();
-        
+    // Keep vanilla's non-player container users and include players viewing through portals.
+    @Inject(method = "getEntitiesWithContainerOpen", at = @At("RETURN"), cancellable = true)
+    private void includeRemotePlayers(
+        Level level, BlockPos pos, CallbackInfoReturnable<List<ContainerUser>> cir
+    ) {
         MinecraftServer server = level.getServer();
-        assert server != null;
+        if (server == null) {
+            return;
+        }
+
+        List<ContainerUser> list = new ArrayList<>(cir.getReturnValue());
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (isOwnContainer(player)) {
+            if (!player.isSpectator() && isOwnContainer(player) && !list.contains(player)) {
                 list.add(player);
             }
         }

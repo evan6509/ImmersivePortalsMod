@@ -14,12 +14,24 @@ establish startup, working portals, or compatibility with optional renderers.
 - Implemented: chunk ticket inspection uses `TicketStorage`; registered transient
   tickets request loading, simulation and dimension activity. Cleanup removes the
   exact stored tickets. Debug queries use the current ticket list API.
+- Implemented: current client world/player ownership, map IDs, framebuffer/render
+  buffers, initial screens and transparency hooks. Rendering itself is unfinished.
+- Implemented: current server chunk-ready, dimension-stack startup, teleport,
+  item-thrower, container-viewer and entity-packet hooks. Teleport corrections
+  preserve vanilla relative-position/velocity handling; dimension metadata still
+  needs a dedicated protocol.
+- Added: `checkServerMixins` and `checkClientMixins`, which define required target
+  classes through Fabric Knot without invoking Minecraft main. See
+  `scripts/mixin-preflight.md` for scope and reports.
 
 ## Validation
 
 - `./gradlew --no-daemon build -x test` passed for the first code checkpoint
   (Java 25; October 10, 2026). The initial offline attempt needed two uncached
   Cloth Config dependencies; the online build resolved them.
+- `./gradlew --no-daemon --offline build -x test compileMixinAuditJava` passed
+  for the second code checkpoint. The preflight dry-run graph contains neither
+  game launch tasks nor client asset/native setup tasks.
 - Client/server startup and portal gameplay have not yet been validated.
 - Before implementation, a partial static audit flagged obsolete targets/members
   in 36 of 149 configured required mixins. It did not check every injection
@@ -41,12 +53,11 @@ establish startup, working portals, or compatibility with optional renderers.
 
 ## Known startup contracts still needing repair
 
-The initial audit found stale hooks in level weather, chunk-ready callbacks,
-minecart/entity collision, container viewers, entity broadcasts, item throwers,
-server teleportation, client world/player ownership, debug display, interpolation,
-Minecraft/GameRenderer fields, picking, ambient sounds, fog, particles, camera,
-submission buffers, screen effects, isometric projection and dimension-stack
-startup. Port behavior to actual 26.2 APIs rather than disabling required hooks.
+Remaining initial-audit findings include minecart/entity collision, debug display,
+interpolation, GameRenderer hooks, picking, ambient sounds, fog, particles,
+camera, submission buffers, screen effects and isometric projection. Run the
+headless checks to establish the next concrete startup failures. Port behavior
+to actual 26.2 APIs rather than disabling required hooks.
 
 The rendering redesign must account for extraction preceding drawing and the
 26.2 reversed-Z convention. The current render-pass API lacks the stencil

@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
     id 'maven-publish'
@@ -38,6 +40,11 @@ loom {
 }
 
 sourceSets {
+    // Verification code is deliberately separate from the published mod.
+    mixinAudit {
+        compileClasspath += sourceSets.main.runtimeClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
     if (project.enable_sodium.equals('true')) {
         sodium {
             compileClasspath += sourceSets.main.compileClasspath
@@ -160,5 +167,45 @@ publishing {
 task printClasspath {
     doLast {
         configurations.compileClasspath.each { println "\"" + (it.toString().replace("\\", "/")) + "\"," }
+    }
+}
+
+['server', 'client'].each { side ->
+    def originalRun = tasks.named("run${side.capitalize()}")
+    tasks.register("check${side.capitalize()}Mixins", JavaExec) {
+        group = 'verification'
+        description = "Apply required ${side} mixins through Knot without starting Minecraft."
+        dependsOn 'classes', 'mixinAuditClasses', 'configureLaunch'
+        timeout = Duration.ofMinutes(2)
+
+        // Preserve Loom's selected libraries and mod classpath groups. Client
+        // asset download/native extraction is unnecessary before game main.
+        // A TaskProvider.map here would carry runServer/runClient as an
+        // implicit dependency and start the game before this check.
+        classpath = files({ originalRun.get().classpath }, sourceSets.mixinAudit.output)
+        javaLauncher = providers.provider { originalRun.get().javaLauncher.get() }
+        mainClass = 'net.fabricmc.devlaunchinjector.Main'
+
+        def auditDirectory = layout.buildDirectory.dir("mixin-preflight/${side}")
+        workingDir auditDirectory.map { it.dir('run') }
+        jvmArgumentProviders.add({
+            def run = originalRun.get()
+            def originalArguments = run.allJvmArgs + run.jvmArgumentProviders.collectMany {
+                it.asArguments().toList()
+            }
+            originalArguments.findAll { !it.startsWith('-Dfabric.dli.main=') }.unique() + [
+                '-Dfabric.dli.main=org.immersiveportals.verification.MixinApplicationPreflight',
+                "-Dimmptl.mixinAudit.side=${side}",
+                "-Dimmptl.mixinAudit.resources=${sourceSets.main.output.resourcesDir.absolutePath}",
+                "-Dimmptl.mixinAudit.classes=${sourceSets.main.output.classesDirs.asPath}",
+                "-Dimmptl.mixinAudit.report=${auditDirectory.get().file('report.tsv').asFile.absolutePath}",
+                '-Dmixin.debug.verbose=true',
+                '-Dmixin.debug.countInjections=true',
+                '-Dmixin.dumpTargetOnFailure=true'
+            ]
+        } as org.gradle.process.CommandLineArgumentProvider)
+        doFirst {
+            auditDirectory.get().dir('run').asFile.mkdirs()
+        }
     }
 }

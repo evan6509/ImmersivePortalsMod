@@ -24,7 +24,6 @@ import org.objectweb.asm.Opcodes;
 import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -36,12 +35,10 @@ import qouteall.imm_ptl.core.ducks.IEEntity;
 import qouteall.imm_ptl.core.ducks.IEPlayerMoveC2SPacket;
 import qouteall.imm_ptl.core.ducks.IEServerPlayNetworkHandler;
 import qouteall.imm_ptl.core.mc_utils.ServerTaskList;
-import qouteall.imm_ptl.core.miscellaneous.IPVanillaCopy;
 import qouteall.imm_ptl.core.platform_specific.IPConfig;
 import qouteall.imm_ptl.core.teleportation.ServerTeleportationManager;
 import qouteall.q_misc_util.my_util.CountDownInt;
 
-import java.util.Collections;
 import java.util.Set;
 
 @Mixin(value = ServerGamePacketListenerImpl.class, priority = 900)
@@ -50,12 +47,6 @@ public abstract class MixinServerGamePacketListenerImpl implements IEServerPlayN
     public ServerPlayer player;
     @Shadow
     private Vec3 awaitingPositionFromClient;
-    @Shadow
-    private int awaitingTeleport;
-    @Shadow
-    private int awaitingTeleportTime;
-    @Shadow
-    private int tickCount;
     
     @Shadow
     private double vehicleLastGoodX;
@@ -173,15 +164,12 @@ public abstract class MixinServerGamePacketListenerImpl implements IEServerPlayN
         }
     }
     
-    /**
-     * @reason make PlayerPositionLookS2CPacket contain dimension data and do some special handling
-     * @author qouteall
-     */
-    @Overwrite
-    @IPVanillaCopy
-    public void teleport(
-        double x, double y, double z, float yaw, float pitch,
-        Set<Relative> relativeAttrs
+    @Inject(
+        method = "teleport(Lnet/minecraft/world/entity/PositionMoveRotation;Ljava/util/Set;)V",
+        at = @At("HEAD"), cancellable = true
+    )
+    private void onBeforeTeleport(
+        PositionMoveRotation change, Set<Relative> relativeAttrs, CallbackInfo ci
     ) {
         // it may request teleport while this.player is marked removed during respawn
         
@@ -190,72 +178,62 @@ public abstract class MixinServerGamePacketListenerImpl implements IEServerPlayN
                 "[ImmPtl] Tries to send player pos packet to a removed player {}",
                 player, new Throwable()
             );
+            ci.cancel();
             return;
         }
         
         if (IPConfig.getConfig().serverTeleportLogging) {
+            Vec3 destination = PositionMoveRotation.calculateAbsolute(
+                PositionMoveRotation.of(player), change, relativeAttrs
+            ).position();
             LOGGER.info(
                 "Teleporting player {} to {} {} {} {}",
-                player, player.level().dimension().identifier(), x, y, z
+                player, player.level().dimension().identifier(),
+                destination.x, destination.y, destination.z
             );
         }
-        
-        double xBase = relativeAttrs.contains(Relative.X) ? this.player.getX() : 0.0;
-        double yBase = relativeAttrs.contains(Relative.Y) ? this.player.getY() : 0.0;
-        double zBase = relativeAttrs.contains(Relative.Z) ? this.player.getZ() : 0.0;
-        float yRotBase = relativeAttrs.contains(Relative.Y_ROT) ? this.player.getYRot() : 0.0f;
-        float xRotBase = relativeAttrs.contains(Relative.X_ROT) ? this.player.getXRot() : 0.0f;
-        
-        this.awaitingPositionFromClient = new Vec3(x, y, z);
-        this.ip_dimOfAwaitingPosition = player.level().dimension();
-        if (++this.awaitingTeleport == Integer.MAX_VALUE) {
-            this.awaitingTeleport = 0;
-        }
-        
-        this.awaitingTeleportTime = this.tickCount;
-        this.player.teleportSetPosition(
-            new PositionMoveRotation(new Vec3(x, y, z), Vec3.ZERO, yaw, pitch),
-            Set.of()
-        );
-        PositionMoveRotation change = new PositionMoveRotation(
-            new Vec3(x - xBase, y - yBase, z - zBase),
-            new Vec3(0, 0, 0),
-            yaw - yRotBase, pitch - xRotBase
-        );
-        ClientboundPlayerPositionPacket lookPacket = new ClientboundPlayerPositionPacket(
-            this.awaitingTeleport, change, relativeAttrs
-        );
-        
-        // TODO: MC 26.2 port - ClientboundPlayerPositionPacket is now a record,
-        // IEPlayerPositionLookS2CPacket no longer works. Need custom payload for dimension info.
-        
-        this.player.connection.send(lookPacket);
+    }
+
+    // Keep vanilla's relative position/velocity handling and teleport acknowledgment.
+    @Inject(
+        method = "teleport(Lnet/minecraft/world/entity/PositionMoveRotation;Ljava/util/Set;)V",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/network/protocol/game/ClientboundPlayerPositionPacket;of(ILnet/minecraft/world/entity/PositionMoveRotation;Ljava/util/Set;)Lnet/minecraft/network/protocol/game/ClientboundPlayerPositionPacket;"
+        )
+    )
+    private void onPreparePositionCorrection(
+        PositionMoveRotation change, Set<Relative> relativeAttrs, CallbackInfo ci
+    ) {
+        ip_dimOfAwaitingPosition = player.level().dimension();
+        // TODO: send dimension information alongside the vanilla record packet.
     }
     
     @Inject(
-        method = "isPlayerCollidingWithAnythingNew", at = @At("HEAD"), cancellable = true
+        method = "isEntityCollidingWithAnythingNew", at = @At("HEAD"), cancellable = true
     )
     private void onIsPlayerCollidingWithAnythingNew(
-        LevelReader level, AABB playerBB, double newX, double newY, double newZ, CallbackInfoReturnable<Boolean> cir
+        LevelReader level, Entity entity, AABB playerBB,
+        double newX, double newY, double newZ, CallbackInfoReturnable<Boolean> cir
     ) {
-        if (!IPGlobal.crossPortalCollision) {
+        if (!IPGlobal.crossPortalCollision || !((IEEntity) entity).ip_isRecentlyCollidingWithPortal()) {
             return;
         }
         
         // for this to work, the player's portal collision status must be updated after teleporting
         
-        AABB activePlayerBB = ((IEEntity) player).ip_getActiveCollisionBox(playerBB);
+        AABB activePlayerBB = ((IEEntity) entity).ip_getActiveCollisionBox(playerBB);
         
         if (activePlayerBB == null) {
             cir.setReturnValue(false);
             return;
         }
         
-        AABB newBB = this.player.getBoundingBox().move(
-            newX - this.player.getX(), newY - this.player.getY(), newZ - this.player.getZ()
+        AABB newBB = entity.getBoundingBox().move(
+            newX - entity.getX(), newY - entity.getY(), newZ - entity.getZ()
         );
         
-        AABB activeNewBB = ((IEEntity) player).ip_getActiveCollisionBox(newBB);
+        AABB activeNewBB = ((IEEntity) entity).ip_getActiveCollisionBox(newBB);
         
         if (activeNewBB == null) {
             cir.setReturnValue(false);
@@ -263,7 +241,7 @@ public abstract class MixinServerGamePacketListenerImpl implements IEServerPlayN
         }
         
         Iterable<VoxelShape> newBBCollisions =
-            level.getCollisions(this.player, activeNewBB.deflate(1.0E-5F));
+            level.getPreMoveCollisions(entity, activeNewBB.deflate(1.0E-5F), activePlayerBB.getBottomCenter());
         
         VoxelShape activePlayerBBShape = Shapes.create(activePlayerBB.deflate(1.0E-5F));
         
@@ -293,7 +271,7 @@ public abstract class MixinServerGamePacketListenerImpl implements IEServerPlayN
         method = "handleAcceptTeleportPacket",
         at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/server/level/ServerPlayer;absMoveTo(DDDFF)V"
+            target = "Lnet/minecraft/server/level/ServerPlayer;absSnapTo(DDDFF)V"
         )
     )
     private void onHandleAcceptTeleportPacket(
