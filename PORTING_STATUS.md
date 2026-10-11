@@ -9,6 +9,8 @@ establish startup, working portals, or compatibility with optional renderers.
 ## Checkpoints
 
 - Existing documentation changes saved separately in commit `7e692cf`.
+- Registry/ticket checkpoint: `05968c9`. Client ownership/server hook/preflight
+  checkpoint: `24efeaa`. Interaction/packet/skyland checkpoint: `1e9a584`.
 - Implemented: registry IDs assigned before block/item construction; removed the
   configured accessor whose target class and `@Mixin` annotation were removed.
 - Implemented: chunk ticket inspection uses `TicketStorage`; registered transient
@@ -29,6 +31,9 @@ establish startup, working portals, or compatibility with optional renderers.
   ambient sound world ownership and Fabric invalidation callback dispatch.
 - Implemented: skyland noise router construction preserving the old climate
   noise rather than invoking removed `NoiseRouterData.noNewCaves`.
+- Corrected: accessor interfaces must contain only accessors/invokers when
+  targeting a class. The debug command obtains chunk holders from accessor map
+  values directly; a default helper method caused real Mixin preparation failure.
 
 ## Validation
 
@@ -36,12 +41,18 @@ establish startup, working portals, or compatibility with optional renderers.
   (Java 25; October 10, 2026). The initial offline attempt needed two uncached
   Cloth Config dependencies; the online build resolved them.
 - `./gradlew --no-daemon --offline build -x test compileMixinAuditJava` passed
-  for the second and third code checkpoints. The preflight dry-run graph contains neither
-  game launch tasks nor client asset/native setup tasks.
+  for the later code checkpoints. The preflight dry-run graph contains neither
+  game launch tasks nor client asset/native setup tasks. The verification helper
+  is absent from both the built mod JAR and sources JAR.
 - Client/server startup and portal gameplay have not yet been validated.
 - The first real Knot preflight completed on both sides: 49/67 server targets
   and 59/107 client targets defined successfully. Failed targets can share an
   underlying mixin failure; these counts are not counts of distinct bugs.
+- Latest preflight after the interaction fixes/accessor correction: **55/67
+  server targets and 73/107 client targets** defined successfully. Both tasks
+  still fail, as intended, because required mixins remain invalid. Run
+  `./gradlew --no-daemon --offline checkServerMixins checkClientMixins --continue`
+  to regenerate full TSV reports and logs under `build/mixin-preflight/`.
 - Before implementation, a partial static audit flagged obsolete targets/members
   in 36 of 149 configured required mixins. It did not check every injection
   instruction or callback signature, so additional runtime failures are expected.
@@ -62,11 +73,27 @@ establish startup, working portals, or compatibility with optional renderers.
 
 ## Known startup contracts still needing repair
 
-Remaining initial-audit findings include minecart/entity collision, debug display,
-interpolation, GameRenderer hooks, picking, ambient sounds, fog, particles,
-camera, submission buffers, screen effects and isometric projection. Run the
-headless checks to establish the next concrete startup failures. Port behavior
-to actual 26.2 APIs rather than disabling required hooks.
+The latest transformation run found these root causes. Fixing the first error on
+a class may expose another one; successful target definition does not run its
+static initializer or mod entrypoints.
+
+| Priority | Remaining contract | Next implementation step |
+| --- | --- | --- |
+| 1 | `MixinEntity` targets removed `checkInsideBlocks()V` | Preserve portal-active collision bounds through the new movement list and per-segment `checkInsideBlocks(Vec3, Vec3, StepBasedCollector, LongSet, int)` path. It builds a box with `makeBoundingBox(to)`, then visits swept block intersections. Simply renaming the old getBoundingBox redirect is insufficient. |
+| 1 | `MixinAbstractMinecartEntity.lerpTo`, `MixinLivingEntity_C.lerpX` | Port teleport/debug interpolation guards to `InterpolationHandler`; living entities and normal minecart behavior now own handlers. |
+| 2 | `MixinCreateWorldScreen_CVB`, `MixinMoreTab` | Constructor now takes a Runnable and CreateWorldCallback; replace obsolete `field_42178` shadow with the actual field. |
+| 2 | `MixinMinecraft_B`, `MixinMultiPlayerGameMode` | Replace removed pickBlock hook and intermediary `method_41930` selector with current interaction ownership. |
+| 2 | `MixinDebugRenderer`, `MixinDebugScreenOverlay` | Port render/extraction and debug text hooks. |
+| 2 | `MixinGlDebug`, `MixinGlStateManager` | Some method selectors still name the removed `blaze3d/platform` package despite correct mixin class targets. |
+| 3 | FogRenderer, RenderSystem, GameRenderer, Camera | Replace removed fogRed, shader-fog setters, resetProjectionMatrix and camera entity ownership in the new extraction/render pipeline. |
+| 3 | ParticleEngine, SubmitNodeStorage, ScreenEffectRenderer | Replace removed render/endBatch/overlay hooks while retaining portal clipping and visibility behavior. |
+| 3 | Frustum and LevelRenderer rebuild hook | Correct BoundingBox callback descriptor and move rebuilding controls to their current owner. |
+| 3 | MainTarget, RenderTarget, CompileTask | Replace removed GL texture calls, correct RenderTarget constructor `(String, boolean, GpuFormat)`, and replace obsolete isCancelled field access. |
+
+The updated packet hooks transform successfully, but dimension-aware position
+correction and queued light updates capturing their destination world still need
+implementation and multiplayer validation. Skyland generation, remote container
+reach, projectile ownership and portal tickets also need world-level checks.
 
 The rendering redesign must account for extraction preceding drawing and the
 26.2 reversed-Z convention. The current render-pass API lacks the stencil

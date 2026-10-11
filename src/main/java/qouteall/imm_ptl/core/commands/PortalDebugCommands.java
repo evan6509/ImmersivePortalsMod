@@ -456,7 +456,7 @@ public class PortalDebugCommands {
             .requires(serverCommandSource -> serverCommandSource.permissions().equals(PermissionSet.ALL_PERMISSIONS))
             .executes(context -> {
                 ServerLevel world = context.getSource().getLevel();
-                Iterable<ChunkHolder> chunkHolders = ((IEChunkMap_Accessor) world.getChunkSource().chunkMap).ip_getChunks();
+                Iterable<ChunkHolder> chunkHolders = ((IEChunkMap_Accessor) world.getChunkSource().chunkMap).ip_getVisibleChunkMap().values();
                 
                 Object2IntOpenHashMap<TicketType> stat = new Object2IntOpenHashMap<>();
                 for (ChunkHolder chunkHolder : chunkHolders) {

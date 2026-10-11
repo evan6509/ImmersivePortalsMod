@@ -11,7 +11,4 @@ public interface IEChunkMap_Accessor {
     @Accessor("visibleChunkMap")
     Long2ObjectLinkedOpenHashMap<ChunkHolder> ip_getVisibleChunkMap();
 
-    default Iterable<ChunkHolder> ip_getChunks() {
-        return ip_getVisibleChunkMap().values();
-    }
 }
