@@ -56,6 +56,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
         Path saveDirectory;
         Path screenshot;
         int renderWait;
+        RendererReloadSmokeCheck.Session reloadSession = null;
 
         // The official builder uses a flat preset, seed 1, no structures or mobs,
         // and disabled time/weather progression. It starts an integrated server.
@@ -104,6 +105,8 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                 client.player.xRotO = 25;
             });
 
+            reloadSession = RendererReloadSmokeCheck.runIfEnabled(context, TIMEOUT);
+
             // ImmPtl's chunk map leaves vanilla Storage.viewCenter unused. The
             // player-centered predicate above verifies download; false here uses
             // the official lighting-queue and rendered-section completion checks.
@@ -124,6 +127,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
 
         // close() waits for the integrated server to stop and returns to TitleScreen.
         context.waitForScreen(TitleScreen.class);
+        RendererReloadSmokeCheck.assertCleanedUp(context, reloadSession);
         context.runOnClient(client -> {
             expect(client.level == null && client.player == null && client.getSingleplayerServer() == null,
                 "integrated-world disconnect did not finish");
@@ -148,6 +152,8 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "screenshot=" + screenshot.toAbsolutePath() + "\n"
                     + "returnTitleScreenshot=" + titleScreenshot.toAbsolutePath() + "\n"
                     + "renderWaitTicks=" + renderWait + "\n"
+                    + "resourceReload=" + (reloadSession != null) + "\n"
+                    + "reloadWaitTicks=" + (reloadSession == null ? 0 : reloadSession.reloadWaitTicks()) + "\n"
                     + "scope=ordinary world startup and cleanup; portal views and teleportation untested\n");
         }
         catch (IOException e) {

@@ -88,12 +88,14 @@ if (project.hasProperty('client_smoke')) {
                 runDirectory.set(project.layout.buildDirectory.dir('client-smoke/run'))
                 property 'fabric.client.gametest', ''
                 property 'fabric.client.gametest.modid', 'immptl_client_smoke'
+                programArgs '--width', '960', '--height', '540'
                 property 'immptl.clientSmoke.output', project.layout.buildDirectory.dir('client-smoke/output').get().asFile.absolutePath
             }
             clientWorldSmoke {
                 inherit clientSmoke
                 runDirectory.set(project.layout.buildDirectory.dir('client-world-smoke/run'))
                 property 'immptl.clientSmoke.world', 'true'
+                property 'immptl.clientSmoke.reload', project.hasProperty('client_reload_smoke').toString()
                 property 'immptl.clientSmoke.output', project.layout.buildDirectory.dir('client-world-smoke/output').get().asFile.absolutePath
             }
         }

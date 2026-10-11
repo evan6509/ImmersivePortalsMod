@@ -15,6 +15,7 @@ establish startup, working portals, or compatibility with optional renderers.
   `9b8190a`. Fog/particles/gizmos/framebuffer allocation: `c855213`.
 - Frame lifecycle/camera/mirror pipelines: `74082a1`.
 - Dimension correction/client ownership/GPU startup: `2b48344`.
+- World registry/chunk rendering/integrated lifecycle: `38974e9`.
 - Implemented: registry IDs assigned before block/item construction; removed the
   configured accessor whose target class and `@Mixin` annotation were removed.
 - Implemented: chunk ticket inspection uses `TicketStorage`; registered transient
@@ -104,6 +105,13 @@ establish startup, working portals, or compatibility with optional renderers.
   sets. Light updates dirty the receiving world's section instead of destroying
   its terrain graph. Chunk throttling waits for ticket propagation and the requested
   ticking status; GPU warning detection reads the actual vendor.
+- Implemented: resource reload listeners resolve current owners and preserve
+  their original Fabric identities/order edges. Cloud PNG preparation crosses
+  the reload barrier once; its CPU data is shared with independent per-world cloud
+  renderers. Secondary clouds receive initial data before first use. All loaded
+  extractors receive reload flags and post-upload terrain invalidation. Inactive
+  extractors detach their worlds on cleanup. Remote uploads skip terrain dispatchers
+  that have not been initialized or were released during invalidation.
 
 ## Validation
 
@@ -131,10 +139,17 @@ establish startup, working portals, or compatibility with optional renderers.
   remains live after cleanup. Reports/images are under `build/client-world-smoke/`.
   This establishes an integrated-server connection; dedicated-server world loading,
   physical dimension switches and portal views remain unvalidated.
+- The real resource-reload variant passed with an independent secondary Nether
+  world. It checked renderer/extractor/state pairing, distinct cloud uniform-buffer
+  owners, initial and newly prepared shared CPU cloud data, restoration after an
+  intentional temporary-world exception, and both saved extractors detaching on
+  disconnect. The refreshed world GPU frame was inspected. The reload completed
+  in 18 harness ticks; this is one run, not a performance bound. Secondary cloud
+  drawing and switching physical dimensions remain separate validation.
 - The first real Knot preflight completed on both sides: 49/67 server targets
   and 59/107 client targets defined successfully. Failed targets can share an
   underlying mixin failure; these counts are not counts of distinct bugs.
-- Latest preflight: **66/66 server targets and 116/116 client targets** defined
+- Latest preflight: **66/66 server targets and 117/117 client targets** defined
   successfully. Both checks pass. Removed legacy targets and added current owners
   changed the target totals. Run
   `./gradlew --no-daemon --offline checkServerMixins checkClientMixins --continue`
@@ -168,8 +183,8 @@ establish startup, working portals, or compatibility with optional renderers.
 
 ## Next milestones
 
-1. Validate physical dimension switches, resource reloads and dedicated-server
-   world loading after the passing required mixin and flat-world checks.
+1. Validate physical dimension switches and dedicated-server world loading after
+   the passing required mixin, flat-world and resource-reload checks.
 2. Validate dimension-aware teleport corrections and delayed lighting in a world;
    finish chunk/entity synchronization and initial Fabric chunk attachments.
 3. Implement coherent per-view extraction/render state and an offscreen portal
@@ -190,7 +205,6 @@ run static initializers or mod entrypoints. Client/world runtime checks remain.
 | --- | --- | --- |
 | 1 | Physical dimension switches and resource ownership | Validate matching renderer/extractor/state binding, lightmap transfer and cleanup in a world. |
 | 1 | Position correction and queued light delivery | Validate redirected corrections, acknowledgments and queued lighting with an active connection. |
-| 1 | Renderer resource reload | Replace constructor-registered renderer/extractor listeners with current ownership dispatch; initialize and reload secondary cloud resources. |
 | 1 | Nested renderer state | Implement the per-view ownership sequence below before treating secondary rendering as functional. |
 
 Dimension-aware position correction and queued light receiver capture are now

@@ -236,7 +236,12 @@ public class MyRenderHelper {
         
         ClientWorldLoader.WORLD_RENDERER_MAP.forEach((dim, worldRenderer) -> {
             if (client.level.dimension() != dim) {
-                worldRenderer.sectionRenderDispatcher().uploadTerrainBuffersToGpu();
+                // Terrain dispatchers are created lazily by the first extraction
+                // and removed by reload invalidation. There is no upload yet then.
+                SectionRenderDispatcher dispatcher = worldRenderer.sectionRenderDispatcher();
+                if (dispatcher != null) {
+                    dispatcher.uploadTerrainBuffersToGpu();
+                }
             }
         });
     }

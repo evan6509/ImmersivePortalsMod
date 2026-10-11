@@ -103,3 +103,12 @@ closes the world/server and returns to the title screen before stopping Minecraf
 The four-minute task timeout bounds failed runs. This does not establish a
 dedicated-server world, portal views, physical dimension switches or multiplayer
 behavior with a remote client.
+
+Add `-Pclient_reload_smoke` to the world command for the real resource-reload
+variant. It creates a secondary Nether client world, checks independent render
+owners and initial cloud data, verifies temporary-world failure restoration,
+performs a normal resource-pack reload, checks new shared CPU cloud data and
+retained ownership, then verifies both saved extractors detach at disconnect.
+Require the renderer reload marker, the final integrated-world marker and
+`resourceReload=true` in `world-report.txt`. It does not draw a nested portal view
+or validate clouds in the secondary dimension.

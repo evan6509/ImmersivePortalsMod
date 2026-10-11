@@ -13,6 +13,8 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderBuffers;
 import net.minecraft.client.renderer.extract.LevelExtractor;
+import net.minecraft.server.packs.resources.PreparableReloadListener;
+import net.minecraft.server.packs.resources.ReloadableResourceManager;
 import net.minecraft.util.profiling.Profiler;
 import net.minecraft.util.profiling.ProfilerFiller;
 import org.jetbrains.annotations.Nullable;
@@ -34,6 +36,7 @@ import qouteall.imm_ptl.core.mixin.client.accessor.IEGameRenderer_Accessor;
 import qouteall.imm_ptl.core.miscellaneous.ClientPerformanceMonitor;
 import qouteall.imm_ptl.core.portal.animation.ClientPortalAnimationManagement;
 import qouteall.imm_ptl.core.portal.animation.StableClientTimer;
+import qouteall.imm_ptl.core.render.WorldRendererResources;
 import qouteall.imm_ptl.core.render.context_management.RenderStates;
 import qouteall.imm_ptl.core.teleportation.ClientTeleportationManager;
 
@@ -69,6 +72,37 @@ public abstract class MixinMinecraft implements IEMinecraftClient {
     private static Logger LOGGER;
     
     @Shadow private Thread gameThread;
+
+    @WrapOperation(
+        method = "<init>",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/server/packs/resources/ReloadableResourceManager;registerReloadListener(Lnet/minecraft/server/packs/resources/PreparableReloadListener;)V"
+        )
+    )
+    private void ip_registerDynamicWorldReloadListeners(
+        ReloadableResourceManager resourceManager, PreparableReloadListener listener,
+        Operation<Void> original
+    ) {
+        original.call(
+            resourceManager,
+            WorldRendererResources.wrapReloadListener((Minecraft) (Object) this, listener)
+        );
+    }
+
+    @WrapOperation(
+        method = "lambda$reloadResourcePacks$2(Ljava/util/concurrent/CompletableFuture;Lnet/minecraft/client/GameLoadCookie;)V",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;allChanged()V"
+        )
+    )
+    private void ip_invalidateLoadedExtractorsAfterReload(
+        LevelExtractor extractor, Operation<Void> original
+    ) {
+        original.call(extractor);
+        WorldRendererResources.onReloadFinished((Minecraft) (Object) this, extractor);
+    }
     
     @WrapOperation(
         method = "Lnet/minecraft/client/Minecraft;run()V",

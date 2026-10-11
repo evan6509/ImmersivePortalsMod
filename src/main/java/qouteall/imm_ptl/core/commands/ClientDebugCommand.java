@@ -393,7 +393,7 @@ public class ClientDebugCommand {
             .executes(context -> {
                 Minecraft.getInstance().execute(() -> {
                     ClientWorldLoader.disposeRenderHelpers();
-                    Minecraft.getInstance().levelRenderer.resetLevelRenderData();
+                    Minecraft.getInstance().levelExtractor.allChanged();
                 });
                 return 0;
             })

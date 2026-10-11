@@ -42,8 +42,8 @@ import qouteall.imm_ptl.core.ducks.IEWorldRenderer;
 import qouteall.imm_ptl.core.mixin.client.accessor.IEClientLevelData;
 import qouteall.imm_ptl.core.mixin.client.accessor.IEClientLevel_Accessor;
 import qouteall.imm_ptl.core.portal.Portal;
+import qouteall.imm_ptl.core.render.WorldRendererResources;
 import qouteall.imm_ptl.core.render.context_management.DimensionRenderHelper;
-import qouteall.imm_ptl.core.render.context_management.PortalRendering;
 import qouteall.q_misc_util.Helper;
 import qouteall.q_misc_util.my_util.CountDownInt;
 
@@ -207,13 +207,14 @@ public class ClientWorldLoader {
     }
     
     public static void cleanUp() {
+        for (ClientLevel clientWorld : CLIENT_WORLD_MAP.values()) {
+            detachInactiveExtractor(clientWorld);
+            ((IEClientWorld) clientWorld).ip_resetWorldRendererRef();
+        }
+
         WORLD_RENDERER_MAP.values().forEach(
             ClientWorldLoader::disposeWorldRenderer
         );
-        
-        for (ClientLevel clientWorld : CLIENT_WORLD_MAP.values()) {
-            ((IEClientWorld) clientWorld).ip_resetWorldRendererRef();
-        }
         
         CLIENT_WORLD_MAP.clear();
         WORLD_RENDERER_MAP.clear();
@@ -223,6 +224,13 @@ public class ClientWorldLoader {
         isInitialized = false;
     }
     
+    private static void detachInactiveExtractor(ClientLevel clientWorld) {
+        LevelExtractor extractor = ((IEClientWorld) clientWorld).ip_getLevelExtractor();
+        if (extractor != null && extractor != CLIENT.levelExtractor) {
+            extractor.setLevel(null);
+        }
+    }
+
     private static void disposeWorldRenderer(LevelRenderer worldRenderer) {
         if (worldRenderer != CLIENT.levelRenderer) {
             worldRenderer.close();
@@ -242,13 +250,15 @@ public class ClientWorldLoader {
         );
         Validate.isTrue(CLIENT.isSameThread(), "not on client thread");
         
+        ClientLevel clientWorld = CLIENT_WORLD_MAP.get(dimension);
+        detachInactiveExtractor(clientWorld);
+
         LevelRenderer worldRenderer = WORLD_RENDERER_MAP.get(dimension);
         disposeWorldRenderer(worldRenderer);
         WORLD_RENDERER_MAP.remove(dimension);
         
         Validate.isTrue(CLIENT.levelRenderer != worldRenderer);
         
-        ClientLevel clientWorld = CLIENT_WORLD_MAP.get(dimension);
         ((IEClientWorld) clientWorld).ip_resetWorldRendererRef();
         CLIENT_WORLD_MAP.remove(dimension);
         
@@ -415,6 +425,8 @@ public class ClientWorldLoader {
                 CLIENT.getWindow().getHeight()
             );
 
+            WorldRendererResources.initializeSecondaryClouds(CLIENT, worldRenderer);
+
             LevelRenderState levelRenderState = new LevelRenderState();
             ((IEWorldRenderer) worldRenderer).ip_setLevelRenderState(levelRenderState);
             LevelExtractor levelExtractor = new LevelExtractor(
@@ -514,46 +526,6 @@ public class ClientWorldLoader {
         Validate.isTrue(isInitialized);
         
         return CLIENT_WORLD_MAP.values();
-    }
-    
-    private static boolean isReloadingOtherWorldRenderers = false;
-    
-    @SuppressWarnings("Convert2MethodRef")
-    public static void _onWorldRendererReloaded() {
-        Validate.isTrue(CLIENT.isSameThread());
-        if (CLIENT.level != null) {
-            LOGGER.info("WorldRenderer reloaded {}", CLIENT.level.dimension().identifier());
-        }
-        
-        if (isReloadingOtherWorldRenderers) {
-            return;
-        }
-        if (PortalRendering.isRendering()) {
-            return;
-        }
-        if (ClientWorldLoader.getIsCreatingClientWorld()) {
-            return;
-        }
-        
-        isReloadingOtherWorldRenderers = true;
-        
-        List<ResourceKey<Level>> toReload = WORLD_RENDERER_MAP.keySet().stream()
-            .filter(d -> d != CLIENT.level.dimension()).toList();
-        
-        for (ResourceKey<Level> dim : toReload) {
-            ClientLevel world = CLIENT_WORLD_MAP.get(dim);
-            Validate.notNull(world, "missing client world %s", dim.identifier());
-            withSwitchedWorld(
-                world,
-                () -> {
-                    // cannot be replaced into method reference
-                    // because levelRenderer field is actually mutable
-                    CLIENT.levelRenderer.resetLevelRenderData();
-                }
-            );
-        }
-        
-        isReloadingOtherWorldRenderers = false;
     }
     
     /**
