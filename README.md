@@ -1,6 +1,6 @@
-Update: this repo is not being maintained now. Forks are welcomed.
+# Immersive Portals Mod (MC 26.2 Port)
 
-# Immersive Portals Mod
+**Port in progress.** Upstream repo is no longer maintained; this fork targets Minecraft 26.2 with Fabric.
 
 It's a Minecraft mod that provides see-through portals and seamless teleportation. It also can create "Non-Euclidean" (Uneuclidean) space effect.
 

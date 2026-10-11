@@ -20,7 +20,7 @@ Clean: `./gradlew clean`
 | Gradle wrapper | 9.6.1 |
 | Minecraft | 26.2 |
 | Fabric Loader | 0.19.3 |
-| Branch | `26.2` |
+| Development branch | `codex/development` |
 
 No CI, no linters, no formatters, no pre-commit hooks.
 
@@ -43,7 +43,7 @@ Server: `IPModEntryDedicatedServer` | ModMenu: `IPModMenuConfigEntry`.
 
 | Config | Required | Plugin | Targets (common + client) |
 |---|---|---|---|
-| `imm_ptl.mixins.json` | yes | `IPMixinPlugin` | 75 + 31 |
+| `imm_ptl.mixins.json` | yes | `IPMixinPlugin` | 75 + 28 |
 | `imm_ptl_peripheral.mixins.json` | yes | `IPPeripheralMixinPlugin` | 10 + 8 |
 | `imm_ptl_fabric.mixins.json` | yes | none | 2 + 2 |
 | `imm_ptl_compat.mixins.json` | **no** | `IPCompatMixinPlugin` | 0 (legacy, plugin-gated) |
@@ -74,6 +74,13 @@ Enable in `gradle.properties`:
 - Package naming: `qouteall.imm_ptl.core.mixin.{common,client}.{feature}/`
 - `fabric.mod.json` declares mod aliases, Sodium/Iris version pins, Lithium & Dashloader shader disables, Polymer networking disable, and `fabric-renderer-indigo:force_compatibility: true`
 
+## Git workflow
+
+- Use `codex/development` for routine work and commits.
+- Keep `master` as the integration branch; submit development changes through a reviewed pull request.
+- Do not merge into or push directly to `master`, or publish a release, without explicit user approval.
+- Preserve existing uncommitted work when switching branches or committing changes.
+
 ## Commit rule
 
 After every successful `./gradlew build`: `git status && git diff && git log --oneline -3`, then stage all and commit with a descriptive message.
@@ -86,23 +93,28 @@ The mod is being ported to MC 26.2. Core compilation and functionality are the f
 - Source-set gating for Sodium/Iris/GravityChanger compat
 - Dependency updates (modmenu 20.0.0-beta.4, gravity_changer unofficial port 1.5.0-beta.1)
 - Fabric.mod.json version constraints updated
-- Access widener updated (removed Program$Type)
+- Access widener updated (removed Program$Type, GameRules entries, RegistryDataLoader$Loader)
 
-### Phase 1 🔄 -- Rendering API Port (~200 errors remaining)
-- Simple import package moves: DONE
-- EntityRenderer type parameter fix: DONE
-- DelegatedChunkGenerator port: DONE
-- Batch import fixes (20+ categories): DONE
+### Phase 1 ✅ -- Compilation port (~200 errors fixed)
+- **All core/peripheral/q_misc_util modules compile** against MC 26.2 (180 files, 2104 insertions, 3677 deletions)
+- NBT/DataComponent: `CompoundTag`→`ValueInput`/`ValueOutput` across all entity/portal/animation files
+- Entity: `EntitySpawnReason` pattern, `EntityRenderer<T,S>`, `EntityRenderState`, record accessors
+- Rendering: `ViewArea`→`RotatingSectionStorage`, `MultiBufferSource`→`SubmitNodeCollector`, `GuiGraphics`→`GuiRenderState`
+- Shaders: `ShaderInstance`/`Program` stubs (pipeline port deferred), `RenderSystem`→`GlStateManager._*`
+- GUI: `setScreen`→`setScreenAndShow`, `keyPressed(KeyEvent)`, new `appendHoverText` signature
+- Networking: `PayloadTypeRegistry.{playC2S,playS2C}`→`{serverboundPlay,clientboundPlay}`, `ClientboundSetTimePacket` record
+- Items: `InteractionResultHolder`→`InteractionResult`, tooltip changes
+- Build: compat source sets gated behind `enable_*` flags (Gradle `sourceSets` + `jar`)
+- Mixins: `MixinLevelRenderer`, `MixinLevelRenderer_Clouds`, `MixinSectionBufferBuilderPack` removed from config (obsolete)
 
-### Remaining error categories
-
-| Group | Files | Count | Description |
-|---|---|---|---|
-| NBT/DataComponent | Portal.java, PortalExtension.java, PortalAnimation.java, DQuaternion.java | ~60 | `addAdditionalSaveData(CompoundTag)` → `addAdditionalSaveData(ValueOutput)`; data components return `Optional` |
-| Shader mixins | MixinShaderInstance, MixinProgram, MixinGameRenderer_Shaders, ShaderCodeTransformation | ~20 | `@Shadow` references removed `ShaderInstance`/`Program`/`Shader` classes |
-| MultiBufferSource usages | MixinLevelRenderer, OverlayRendering, wand files | ~40 | Code still calls `.endBatch()`, `.getBuffer()` methods on removed API |
-| GuiGraphics removal | DimStack screens, GuiHelper, ExampleGuiPortalRendering, MixinGui_Overlay | ~30 | `GuiGraphics` removed; GUI rendering API changed |
-| Misc | MixinLevelRenderer_BeforeIris, MixinParticleEngine, FrontClipping | ~50 | Various method signature mismatches from removed API classes |
+### Phase 2 🔜 -- Runtime functionality port
+Many rendering methods are now stubs; the following need proper MC 26.2 implementations:
+- Portal renderers (`RendererUsingStencil`, `RendererUsingFrameBuffer`, `RendererDebug`)
+- Cross-portal entity rendering (stubbed `endBatch` calls)
+- Fog/lighting pipeline (`FogRendererContext`, `DimensionRenderHelper`)
+- Shader code transformation (`ShaderCodeTransformation`)
+- GuiPortalRendering / example GUI rendering
+- MixinLevelRenderer_BeforeIris, shader mixins (pipeline-based shader system)
 
 ### MC 26.2 API Change Reference
 
