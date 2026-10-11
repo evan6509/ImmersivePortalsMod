@@ -1,7 +1,6 @@
 package qouteall.imm_ptl.peripheral.wand;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.logging.LogUtils;
 import net.fabricmc.api.EnvType;
@@ -9,10 +8,6 @@ import net.fabricmc.api.Environment;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-// removed in MC 26.2
-import net.minecraft.client.renderer.SubmitNodeStorage;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceKey;
@@ -836,8 +831,6 @@ public class ClientPortalWandPortalDrag {
     private static final double renderedPreCircleRadius = 0.5;
     
     public static void render(
-        PoseStack matrixStack,
-        SubmitNodeStorage bufferSource,
         double camX, double camY, double camZ
     ) {
         LocalPlayer player = Minecraft.getInstance().player;
@@ -875,6 +868,7 @@ public class ClientPortalWandPortalDrag {
         ResourceKey<Level> currDim = player.level().dimension();
         
         Vec3 cameraPos = new Vec3(camX, camY, camZ);
+        PoseStack matrixStack = new PoseStack();
         
         Vec3 renderedCursor = getCursorToRender();
         
@@ -915,7 +909,7 @@ public class ClientPortalWandPortalDrag {
         UnilateralPortalState rectFinal = rectLocal;
         Vec3 renderedCursorFinal = renderedCursor;
         
-        bufferSource.submitCustomGeometry(matrixStack, RenderTypes.LINES, (pose, vertexConsumer) -> {
+        try (WandGizmoRenderer vertexConsumer = new WandGizmoRenderer(cameraPos)) {
             if (renderedCursorFinal != null) {
                 WireRenderingHelper.renderSmallCubeFrame(
                     vertexConsumer, cameraPos, renderedCursorFinal,
@@ -926,13 +920,13 @@ public class ClientPortalWandPortalDrag {
             if (draggingContext != null) {
                 if (portalFinal != null) {
                     renderRect(
-                        matrixStack, cameraPos, vertexConsumer, portalFinal.getThisSideState()
+                        matrixStack, cameraPos, portalFinal.getThisSideState()
                     );
                 }
             }
             else {
                 if (rectFinal != null && rectFinal.dimension() == currDim) {
-                    renderRect(matrixStack, cameraPos, vertexConsumer, rectFinal);
+                    renderRect(matrixStack, cameraPos, rectFinal);
                 }
             }
             
@@ -947,14 +941,13 @@ public class ClientPortalWandPortalDrag {
                     
                     double lockExtraScale = getLockExtraScale(portalFinal.getThisSideState());
                     
-                    matrixStack.pushPose();
-                    matrixStack.scale(0.5f, 0.5f, 0.5f);
-                    WireRenderingHelper.renderLockShape(
-                        vertexConsumer, cameraPos,
-                        lockPos, current.scale() * lockExtraScale, colorOfLock,
-                        matrixStack
-                    );
-                    matrixStack.popPose();
+                    try (WandGizmoRenderer overlayLines = WandGizmoRenderer.overlay(cameraPos)) {
+                        WireRenderingHelper.renderLockShape(
+                            overlayLines, cameraPos,
+                            lockPos, current.scale() * lockExtraScale, colorOfLock,
+                            matrixStack
+                        );
+                    }
                     
                     WireRenderingHelper.renderSmallCubeFrame(
                         vertexConsumer, cameraPos, lockPos,
@@ -962,11 +955,11 @@ public class ClientPortalWandPortalDrag {
                     );
                 }
                 
-                renderWidthHeightLock(matrixStack, cameraPos, vertexConsumer, portalFinal.getThisSideState());
+                renderWidthHeightLock(matrixStack, cameraPos, portalFinal.getThisSideState());
             }
             
             if (rectFinal != null) {
-                renderWidthHeightLineSegment(matrixStack, cameraPos, vertexConsumer, rectFinal);
+                renderWidthHeightLineSegment(matrixStack, cameraPos, rectFinal);
             }
             
             RenderedPlane plane = renderedPlane.getCurrent();
@@ -981,7 +974,7 @@ public class ClientPortalWandPortalDrag {
                     vertexConsumer, cameraPos, planeValue,
                     plane.scale(), colorOfPlane,
                     matrixStack,
-                    true
+                    false
                 );
             }
             
@@ -995,16 +988,17 @@ public class ClientPortalWandPortalDrag {
                     planeValue = planeValue.getParallelPlane(renderedCursorFinal);
                 }
                 
-                WireRenderingHelper.renderCircle(
-                    vertexConsumer, cameraPos, new Circle(
-                        planeValue, planeValue.pos(),
-                        prePlane.scale() * renderedPreCircleRadius
-                    ),
-                    colorOfPlane,
-                    matrixStack
-                );
+                try (WandGizmoRenderer circleLines = WandGizmoRenderer.lineStrip(cameraPos)) {
+                    WireRenderingHelper.renderCircle(
+                        circleLines, cameraPos, new Circle(
+                            planeValue, planeValue.pos(),
+                            prePlane.scale() * renderedPreCircleRadius
+                        ),
+                        colorOfPlane, matrixStack
+                    );
+                }
             }
-        });
+        }
     }
     
     @Nullable
@@ -1029,10 +1023,10 @@ public class ClientPortalWandPortalDrag {
     }
     
     public static void renderRect(
-        PoseStack matrixStack, Vec3 cameraPos, VertexConsumer vertexConsumer,
+        PoseStack matrixStack, Vec3 cameraPos,
         UnilateralPortalState rect
     ) {
-        WireRenderingHelper.renderRectFrameFlow(matrixStack, cameraPos, vertexConsumer, rect, colorOfRect1, colorOfRect2);
+        WandGizmoRenderer.renderRectFrameFlow(matrixStack, cameraPos, rect, colorOfRect1, colorOfRect2);
     }
     
     private static double getLockExtraScale(UnilateralPortalState rect) {
@@ -1040,151 +1034,145 @@ public class ClientPortalWandPortalDrag {
     }
     
     private static void renderWidthHeightLock(
-        PoseStack matrixStack, Vec3 cameraPos, VertexConsumer vertexConsumer, UnilateralPortalState rect
+        PoseStack matrixStack, Vec3 cameraPos, UnilateralPortalState rect
     ) {
-        matrixStack.pushPose();
-        matrixStack.scale(0.5f, 0.5f, 0.5f); // make it closer to camera to see it through block
-        
-        double lockPadding = 0.1;
-        
-        double lockExtraScale = getLockExtraScale(rect);
-        
-        Double widthLockAnim = renderedWidthLock.getCurrent();
-        if (widthLockAnim != null && widthLockAnim > 0.001) {
-            WireRenderingHelper.renderLockShape(
-                vertexConsumer, cameraPos,
-                new PortalLocalXYNormalized(0.5, -lockPadding).getPos(rect),
-                widthLockAnim * lockExtraScale,
-                colorOfWidthLine,
-                matrixStack
-            );
-            WireRenderingHelper.renderLockShape(
-                vertexConsumer, cameraPos,
-                new PortalLocalXYNormalized(0.5, 1 + lockPadding).getPos(rect),
-                widthLockAnim * lockExtraScale,
-                colorOfWidthLine,
-                matrixStack
-            );
+        try (WandGizmoRenderer vertexConsumer = WandGizmoRenderer.overlay(cameraPos)) {
+            double lockPadding = 0.1;
+
+            double lockExtraScale = getLockExtraScale(rect);
+
+            Double widthLockAnim = renderedWidthLock.getCurrent();
+            if (widthLockAnim != null && widthLockAnim > 0.001) {
+                WireRenderingHelper.renderLockShape(
+                    vertexConsumer, cameraPos,
+                    new PortalLocalXYNormalized(0.5, -lockPadding).getPos(rect),
+                    widthLockAnim * lockExtraScale,
+                    colorOfWidthLine,
+                    matrixStack
+                );
+                WireRenderingHelper.renderLockShape(
+                    vertexConsumer, cameraPos,
+                    new PortalLocalXYNormalized(0.5, 1 + lockPadding).getPos(rect),
+                    widthLockAnim * lockExtraScale,
+                    colorOfWidthLine,
+                    matrixStack
+                );
+            }
+
+            Double heightLockAnim = renderedHeightLock.getCurrent();
+            if (heightLockAnim != null && heightLockAnim > 0.001) {
+                WireRenderingHelper.renderLockShape(
+                    vertexConsumer, cameraPos,
+                    new PortalLocalXYNormalized(-lockPadding, 0.5).getPos(rect),
+                    heightLockAnim * lockExtraScale,
+                    colorOfHeightLine,
+                    matrixStack
+                );
+                WireRenderingHelper.renderLockShape(
+                    vertexConsumer, cameraPos,
+                    new PortalLocalXYNormalized(1 + lockPadding, 0.5).getPos(rect),
+                    heightLockAnim * lockExtraScale,
+                    colorOfHeightLine,
+                    matrixStack
+                );
+            }
         }
-        
-        Double heightLockAnim = renderedHeightLock.getCurrent();
-        if (heightLockAnim != null && heightLockAnim > 0.001) {
-            WireRenderingHelper.renderLockShape(
-                vertexConsumer, cameraPos,
-                new PortalLocalXYNormalized(-lockPadding, 0.5).getPos(rect),
-                heightLockAnim * lockExtraScale,
-                colorOfHeightLine,
-                matrixStack
-            );
-            WireRenderingHelper.renderLockShape(
-                vertexConsumer, cameraPos,
-                new PortalLocalXYNormalized(1 + lockPadding, 0.5).getPos(rect),
-                heightLockAnim * lockExtraScale,
-                colorOfHeightLine,
-                matrixStack
-            );
-        }
-        
-        matrixStack.popPose();
     }
-    
+
     private static void renderWidthHeightLineSegment(
-        PoseStack matrixStack, Vec3 cameraPos, VertexConsumer vertexConsumer, UnilateralPortalState rect
+        PoseStack matrixStack, Vec3 cameraPos, UnilateralPortalState rect
     ) {
-        matrixStack.pushPose();
-        matrixStack.scale(0.5f, 0.5f, 0.5f); // make it closer to camera to see it through block
-        
-        double padding1 = 0.04;
-        double padding2 = padding1 + 0.02;
-        double padding3 = padding2 + 0.03;
-        
-        Double widthLineAnim = renderedWidthLineSegment.getCurrent();
-        
-        if (widthLineAnim != null && widthLineAnim > 0.001) {
-            double rangeStart = 0.5 - widthLineAnim / 2;
-            double rangeEnd = 0.5 + widthLineAnim / 2;
-            
-            WireRenderingHelper.renderLines(
-                vertexConsumer, cameraPos,
-                rect.position(),
-                new Vec3[]{
-                    // the main lines
-                    new PortalLocalXYNormalized(rangeStart, -padding2).getOffset(rect),
-                    new PortalLocalXYNormalized(rangeEnd, -padding2).getOffset(rect),
-                    
-                    new PortalLocalXYNormalized(rangeStart, 1 + padding2).getOffset(rect),
-                    new PortalLocalXYNormalized(rangeEnd, 1 + padding2).getOffset(rect),
-                    
-                    // the endpoint lines
-                    new PortalLocalXYNormalized(rangeStart, -padding1).getOffset(rect),
-                    new PortalLocalXYNormalized(rangeStart, -padding2).getOffset(rect),
-                    
-                    new PortalLocalXYNormalized(rangeEnd, -padding1).getOffset(rect),
-                    new PortalLocalXYNormalized(rangeEnd, -padding2).getOffset(rect),
-                    
-                    new PortalLocalXYNormalized(rangeStart, 1 + padding1).getOffset(rect),
-                    new PortalLocalXYNormalized(rangeStart, 1 + padding2).getOffset(rect),
-                    
-                    new PortalLocalXYNormalized(rangeEnd, 1 + padding1).getOffset(rect),
-                    new PortalLocalXYNormalized(rangeEnd, 1 + padding2).getOffset(rect),
-                    
-                    // the lock connecting lines
-                    new PortalLocalXYNormalized(0.5, -padding2).getOffset(rect),
-                    new PortalLocalXYNormalized(0.5, -padding3).getOffset(rect),
-                    
-                    new PortalLocalXYNormalized(0.5, 1 + padding2).getOffset(rect),
-                    new PortalLocalXYNormalized(0.5, 1 + padding3).getOffset(rect),
-                },
-                1, DQuaternion.identity,
-                colorOfWidthLine, matrixStack
-            );
+        try (WandGizmoRenderer vertexConsumer = WandGizmoRenderer.overlay(cameraPos)) {
+            double padding1 = 0.04;
+            double padding2 = padding1 + 0.02;
+            double padding3 = padding2 + 0.03;
+
+            Double widthLineAnim = renderedWidthLineSegment.getCurrent();
+
+            if (widthLineAnim != null && widthLineAnim > 0.001) {
+                double rangeStart = 0.5 - widthLineAnim / 2;
+                double rangeEnd = 0.5 + widthLineAnim / 2;
+
+                WireRenderingHelper.renderLines(
+                    vertexConsumer, cameraPos,
+                    rect.position(),
+                    new Vec3[]{
+                        // the main lines
+                        new PortalLocalXYNormalized(rangeStart, -padding2).getOffset(rect),
+                        new PortalLocalXYNormalized(rangeEnd, -padding2).getOffset(rect),
+
+                        new PortalLocalXYNormalized(rangeStart, 1 + padding2).getOffset(rect),
+                        new PortalLocalXYNormalized(rangeEnd, 1 + padding2).getOffset(rect),
+
+                        // the endpoint lines
+                        new PortalLocalXYNormalized(rangeStart, -padding1).getOffset(rect),
+                        new PortalLocalXYNormalized(rangeStart, -padding2).getOffset(rect),
+
+                        new PortalLocalXYNormalized(rangeEnd, -padding1).getOffset(rect),
+                        new PortalLocalXYNormalized(rangeEnd, -padding2).getOffset(rect),
+
+                        new PortalLocalXYNormalized(rangeStart, 1 + padding1).getOffset(rect),
+                        new PortalLocalXYNormalized(rangeStart, 1 + padding2).getOffset(rect),
+
+                        new PortalLocalXYNormalized(rangeEnd, 1 + padding1).getOffset(rect),
+                        new PortalLocalXYNormalized(rangeEnd, 1 + padding2).getOffset(rect),
+
+                        // the lock connecting lines
+                        new PortalLocalXYNormalized(0.5, -padding2).getOffset(rect),
+                        new PortalLocalXYNormalized(0.5, -padding3).getOffset(rect),
+
+                        new PortalLocalXYNormalized(0.5, 1 + padding2).getOffset(rect),
+                        new PortalLocalXYNormalized(0.5, 1 + padding3).getOffset(rect),
+                    },
+                    1, DQuaternion.identity,
+                    colorOfWidthLine, matrixStack
+                );
+            }
+
+            Double heightLineAnim = renderedHeightLineSegment.getCurrent();
+
+            if (heightLineAnim != null && heightLineAnim > 0.001) {
+                double rangeStart = 0.5 - heightLineAnim / 2;
+                double rangeEnd = 0.5 + heightLineAnim / 2;
+
+                WireRenderingHelper.renderLines(
+                    vertexConsumer, cameraPos,
+                    rect.position(),
+                    new Vec3[]{
+                        // the main lines
+                        new PortalLocalXYNormalized(-padding2, rangeStart).getOffset(rect),
+                        new PortalLocalXYNormalized(-padding2, rangeEnd).getOffset(rect),
+
+                        new PortalLocalXYNormalized(1 + padding2, rangeStart).getOffset(rect),
+                        new PortalLocalXYNormalized(1 + padding2, rangeEnd).getOffset(rect),
+
+                        // the endpoint lines
+                        new PortalLocalXYNormalized(-padding1, rangeStart).getOffset(rect),
+                        new PortalLocalXYNormalized(-padding2, rangeStart).getOffset(rect),
+
+                        new PortalLocalXYNormalized(-padding1, rangeEnd).getOffset(rect),
+                        new PortalLocalXYNormalized(-padding2, rangeEnd).getOffset(rect),
+
+                        new PortalLocalXYNormalized(1 + padding1, rangeStart).getOffset(rect),
+                        new PortalLocalXYNormalized(1 + padding2, rangeStart).getOffset(rect),
+
+                        new PortalLocalXYNormalized(1 + padding1, rangeEnd).getOffset(rect),
+                        new PortalLocalXYNormalized(1 + padding2, rangeEnd).getOffset(rect),
+
+                        // the lock connecting lines
+                        new PortalLocalXYNormalized(-padding2, 0.5).getOffset(rect),
+                        new PortalLocalXYNormalized(-padding3, 0.5).getOffset(rect),
+
+                        new PortalLocalXYNormalized(1 + padding2, 0.5).getOffset(rect),
+                        new PortalLocalXYNormalized(1 + padding3, 0.5).getOffset(rect),
+                    },
+                    1, DQuaternion.identity,
+                    colorOfHeightLine, matrixStack
+                );
+            }
         }
-        
-        Double heightLineAnim = renderedHeightLineSegment.getCurrent();
-        
-        if (heightLineAnim != null && heightLineAnim > 0.001) {
-            double rangeStart = 0.5 - heightLineAnim / 2;
-            double rangeEnd = 0.5 + heightLineAnim / 2;
-            
-            WireRenderingHelper.renderLines(
-                vertexConsumer, cameraPos,
-                rect.position(),
-                new Vec3[]{
-                    // the main lines
-                    new PortalLocalXYNormalized(-padding2, rangeStart).getOffset(rect),
-                    new PortalLocalXYNormalized(-padding2, rangeEnd).getOffset(rect),
-                    
-                    new PortalLocalXYNormalized(1 + padding2, rangeStart).getOffset(rect),
-                    new PortalLocalXYNormalized(1 + padding2, rangeEnd).getOffset(rect),
-                    
-                    // the endpoint lines
-                    new PortalLocalXYNormalized(-padding1, rangeStart).getOffset(rect),
-                    new PortalLocalXYNormalized(-padding2, rangeStart).getOffset(rect),
-                    
-                    new PortalLocalXYNormalized(-padding1, rangeEnd).getOffset(rect),
-                    new PortalLocalXYNormalized(-padding2, rangeEnd).getOffset(rect),
-                    
-                    new PortalLocalXYNormalized(1 + padding1, rangeStart).getOffset(rect),
-                    new PortalLocalXYNormalized(1 + padding2, rangeStart).getOffset(rect),
-                    
-                    new PortalLocalXYNormalized(1 + padding1, rangeEnd).getOffset(rect),
-                    new PortalLocalXYNormalized(1 + padding2, rangeEnd).getOffset(rect),
-                    
-                    // the lock connecting lines
-                    new PortalLocalXYNormalized(-padding2, 0.5).getOffset(rect),
-                    new PortalLocalXYNormalized(-padding3, 0.5).getOffset(rect),
-                    
-                    new PortalLocalXYNormalized(1 + padding2, 0.5).getOffset(rect),
-                    new PortalLocalXYNormalized(1 + padding3, 0.5).getOffset(rect),
-                },
-                1, DQuaternion.identity,
-                colorOfHeightLine, matrixStack
-            );
-        }
-        
-        matrixStack.popPose();
     }
-    
+
     private static PortalCorner getClosestCorner(Portal portal, Vec3 hitPos) {
         return Arrays.stream(PortalCorner.values())
             .min(Comparator.comparingDouble(

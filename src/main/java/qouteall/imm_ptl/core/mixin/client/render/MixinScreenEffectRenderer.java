@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.ScreenEffectRenderer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,13 +18,15 @@ import qouteall.imm_ptl.core.teleportation.ClientTeleportationManager;
 public class MixinScreenEffectRenderer {
     //avoid rendering suffocating when colliding with portal
     @Inject(
-        method = "Lnet/minecraft/client/renderer/ScreenEffectRenderer;renderTex(Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;Lcom/mojang/blaze3d/vertex/PoseStack;)V",
+        method = "submitBlockSprite(Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V",
         at = @At("HEAD"),
         cancellable = true
     )
     private static void onRenderInWallOverlay(
         TextureAtlasSprite sprite,
         PoseStack matrices,
+        SubmitNodeCollector collector,
+        int color,
         CallbackInfo ci
     ) {
         if (PortalRendering.isRendering()) {

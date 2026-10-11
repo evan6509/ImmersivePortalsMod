@@ -35,3 +35,19 @@ active middle interval, diagonal motion, rotated clipping planes, thin overlaps,
 partial blocks, fluid heights, and multiple ordered planes. It also compares
 unclipped sweeps with Minecraft's AABB implementation. This establishes geometry
 behavior only; it does not exercise block callbacks, entity movement, or a world.
+
+`./gradlew checkPortalWandGizmos` checks the native line primitives emitted by
+the wand adapter: world coordinates near the world border, color/alpha/width,
+separate pairs and circle strips, transparent delimiters, and overlay properties.
+It uses a local collector and does not create a game, window or GPU. Visual
+appearance and interaction still need a running client.
+
+For real dedicated-server bootstrap and Fabric initializer coverage, run
+`./gradlew --no-daemon --offline -I scripts/server-init-smoke.gradle runServer`.
+The script uses `build/server-init-smoke/run` and `--initSettings`, then exits
+before loading a world or opening a server. It generates `eula=false` without
+accepting the EULA. Require the positive `Initialized ...server.properties...
+and ...eula.txt` message: Minecraft catches some startup errors and returns
+normally, so Gradle success alone is insufficient. Missing settings files produce
+an expected first-run error before they are generated. This mode does not exercise
+server-start callbacks, dimensions, chunk loading, clients or gameplay.

@@ -1,0 +1,11 @@
+// Use with: ./gradlew --no-daemon --offline -I scripts/server-init-smoke.gradle runServer
+// Runs real bootstrap and Fabric initializers, then exits before world/server startup.
+gradle.projectsEvaluated {
+    def project = gradle.rootProject
+    def serverRun = project.extensions.getByName('loom').runs.getByName('server')
+    serverRun.runDirectory.set(project.layout.buildDirectory.dir('server-init-smoke/run'))
+    serverRun.programArguments.set(['nogui', '--initSettings'])
+    project.tasks.named('runServer') {
+        timeout = java.time.Duration.ofMinutes(1)
+    }
+}

@@ -1,6 +1,5 @@
 package qouteall.imm_ptl.peripheral.wand;
 
-import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.serialization.Codec;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -9,8 +8,6 @@ import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-// removed in MC 26.2
-import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -286,7 +283,7 @@ public class PortalWandItem extends Item {
     
     @Environment(EnvType.CLIENT)
     public static void clientRender(
-        LocalPlayer player, ItemStack itemStack, PoseStack poseStack, SubmitNodeStorage bufferSource,
+        ItemStack itemStack,
         double camX, double camY, double camZ
     ) {
         if (!instructionInformed) {
@@ -297,13 +294,13 @@ public class PortalWandItem extends Item {
         
         switch (mode) {
             case CREATE_PORTAL -> ClientPortalWandPortalCreation.render(
-                poseStack, bufferSource, camX, camY, camZ
+                camX, camY, camZ
             );
             case DRAG_PORTAL -> ClientPortalWandPortalDrag.render(
-                poseStack, bufferSource, camX, camY, camZ
+                camX, camY, camZ
             );
             case COPY_PORTAL -> ClientPortalWandPortalCopy.render(
-                poseStack, bufferSource, camX, camY, camZ
+                camX, camY, camZ
             );
         }
     }

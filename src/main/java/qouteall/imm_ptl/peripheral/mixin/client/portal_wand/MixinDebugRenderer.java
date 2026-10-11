@@ -1,10 +1,8 @@
 package qouteall.imm_ptl.peripheral.mixin.client.portal_wand;
 
-import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-// removed in MC 26.2
-import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.debug.DebugRenderer;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,13 +15,13 @@ import qouteall.imm_ptl.peripheral.wand.PortalWandItem;
 public class MixinDebugRenderer {
     // let's put portal wand marking render into debug renderer
     @Inject(
-        method = "render",
+        method = "emitGizmos(Lnet/minecraft/client/renderer/culling/Frustum;DDDF)V",
         at = @At("RETURN")
     )
     private void onRender(
-        PoseStack poseStack,
-        SubmitNodeStorage bufferSource,
+        Frustum frustum,
         double camX, double camY, double camZ,
+        float partialTick,
         CallbackInfo ci
     ) {
         LocalPlayer player = Minecraft.getInstance().player;
@@ -34,7 +32,7 @@ public class MixinDebugRenderer {
         ItemStack itemStack = player.getMainHandItem();
         
         if (itemStack.getItem() == PortalWandItem.instance) {
-            PortalWandItem.clientRender(player, itemStack, poseStack, bufferSource, camX, camY, camZ);
+            PortalWandItem.clientRender(itemStack, camX, camY, camZ);
         }
     }
     

@@ -49,6 +49,20 @@ establish startup, working portals, or compatibility with optional renderers.
   and uses vanilla creative/block-data/inventory handling with portal reach checks.
 - Implemented: camera position adjustment runs after entity alignment and before
   frustum construction; chunk cancellation access targets the `SectionTask` owner.
+- Implemented: particle extraction filters quad, elder-guardian and item-pickup
+  groups; particle ticking follows the particle's dimension. Overlay suppression
+  targets block-sprite submission, and forced rebuilds use vanilla `compileSync`.
+- Implemented: portal wand creation/drag/copy markings emit native per-frame gizmos,
+  preserving animation, circles, colors and through-block frames/locks at actual
+  world coordinates. The adapter retains double-precision camera origins.
+- Implemented: fog policy is captured in extracted `FogData`, and portal background
+  color snapshots no longer shadow removed static biome/RGB fields. Fog queries
+  seed a camera environment probe in the destination world and reuse the existing
+  renderer instead of allocating GPU buffers. Alternate-dimension darkness uses
+  the explicitly supplied view world.
+- Implemented: stencil texture allocation uses `GpuFormat`; OpenGL framebuffer
+  caching attaches the stencil aspect and restores draw-buffer binding. Stencil
+  passes/clears and mixed-format depth copies remain part of the renderer port.
 
 ## Validation
 
@@ -59,11 +73,15 @@ establish startup, working portals, or compatibility with optional renderers.
   for the later code checkpoints. The preflight dry-run graph contains neither
   game launch tasks nor client asset/native setup tasks. The verification helper
   is absent from both the built mod JAR and sources JAR.
-- Client/server startup and portal gameplay have not yet been validated.
+- Actual dedicated-server bootstrap and all Fabric main/server entrypoints passed
+  with `--initSettings` in `build/server-init-smoke/run`, evidenced by the positive
+  initialized-settings message and generated `eula=false`. No world was loaded.
+  Reproduce with the isolated script in `scripts/mixin-preflight.md`.
+- Client startup, server world loading and portal gameplay remain unvalidated.
 - The first real Knot preflight completed on both sides: 49/67 server targets
   and 59/107 client targets defined successfully. Failed targets can share an
   underlying mixin failure; these counts are not counts of distinct bugs.
-- Latest preflight: **66/66 server targets and 98/108 client targets** defined
+- Latest preflight: **66/66 server targets and 111/113 client targets** defined
   successfully. The server check passes; the client check still fails because
   required rendering mixins remain invalid. Removed legacy interpolation targets
   and added current owners changed the target totals. Run
@@ -77,6 +95,9 @@ establish startup, working portals, or compatibility with optional renderers.
 - Swept block effects still need world-level checks of damage, fluids and callbacks.
   Planes use the current portal orientation and current box-face selection; temporal
   portal rotation and custom nonlinear active shapes are outside this implementation.
+- `checkPortalWandGizmos` passed five cases for native primitive attributes,
+  line/strip boundaries, overlay properties and world-border precision. Visual
+  appearance still needs a running client.
 - Before implementation, a partial static audit flagged obsolete targets/members
   in 36 of 149 configured required mixins. It did not check every injection
   instruction or callback signature, so additional runtime failures are expected.
@@ -103,11 +124,8 @@ static initializer or mod entrypoints.
 
 | Priority | Remaining contract | Next implementation step |
 | --- | --- | --- |
-| 2 | `MixinDebugRenderer` | Port wand markings to gizmo extraction. |
-| 3 | FogRenderer, RenderSystem, GameRenderer | Replace removed fogRed, shader-fog setters and resetProjectionMatrix in the new extraction/render pipeline. |
-| 3 | ParticleEngine, SubmitNodeStorage, ScreenEffectRenderer | Replace removed render/endBatch/overlay hooks while retaining portal clipping and visibility behavior. |
-| 3 | LevelRenderer rebuild hook | Move rebuilding controls to their current owner. |
-| 3 | MainTarget, RenderTarget | Replace removed GL texture calls and port RenderTarget constructor `(String, boolean, GpuFormat)` alongside backend attachment support. |
+| 1 | `MixinGameRenderer` | Migrate frame lifecycle, lightmap ownership, camera/projection transforms and hand callbacks to `update`/`extract`/`render` and current render states. The first remaining failure is the removed `resetProjectionMatrix` shadow. |
+| 1 | `MixinMultiBufferSourceBufferSource` | Preserve mirror culling with the current pipeline draw owner and per-view state. `SubmitNodeStorage.endBatch` was removed; raw GL toggles alone are overwritten by pipeline state. |
 
 The updated packet hooks transform successfully, but dimension-aware position
 correction and queued light updates capturing their destination world still need

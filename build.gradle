@@ -179,6 +179,15 @@ tasks.register('checkPortalCollisionGeometry', JavaExec) {
     timeout = Duration.ofMinutes(1)
 }
 
+tasks.register('checkPortalWandGizmos', JavaExec) {
+    group = 'verification'
+    description = 'Check portal wand gizmo primitives without starting Minecraft.'
+    dependsOn 'classes', 'mixinAuditClasses'
+    classpath = sourceSets.mixinAudit.runtimeClasspath
+    mainClass = 'org.immersiveportals.verification.PortalWandGizmoCheck'
+    timeout = Duration.ofMinutes(1)
+}
+
 ['server', 'client'].each { side ->
     def originalRun = tasks.named("run${side.capitalize()}")
     tasks.register("check${side.capitalize()}Mixins", JavaExec) {

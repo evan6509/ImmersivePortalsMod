@@ -1,16 +1,11 @@
 package qouteall.imm_ptl.peripheral.wand;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.datafixers.util.Pair;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-// removed in MC 26.2
-import net.minecraft.client.renderer.SubmitNodeStorage;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
@@ -285,8 +280,6 @@ public class ClientPortalWandPortalCopy {
     private static final int colorOfPendingPlacement2 = 0xffDC4BFF;
     
     public static void render(
-        PoseStack matrixStack,
-        SubmitNodeStorage bufferSource,
         double camX, double camY, double camZ
     ) {
         LocalPlayer player = Minecraft.getInstance().player;
@@ -301,6 +294,7 @@ public class ClientPortalWandPortalCopy {
         
         ResourceKey<Level> currDim = player.level().dimension();
         Vec3 cameraPos = new Vec3(camX, camY, camZ);
+        PoseStack matrixStack = new PoseStack();
         
         Vec3 cursorPos = null;
         RenderedPoint currentCursor = cursor.getCurrent();
@@ -314,7 +308,7 @@ public class ClientPortalWandPortalCopy {
         }
         
         Vec3 finalCursorPos = cursorPos;
-        bufferSource.submitCustomGeometry(matrixStack, RenderTypes.LINES, (pose, vertexConsumer) -> {
+        try (WandGizmoRenderer vertexConsumer = new WandGizmoRenderer(cameraPos)) {
             if (finalCursorPos != null) {
                 WireRenderingHelper.renderSmallCubeFrame(
                     vertexConsumer, cameraPos, finalCursorPos,
@@ -326,9 +320,9 @@ public class ClientPortalWandPortalCopy {
             
             if (rect != null) {
                 if (rect.dimension() == currDim) {
-                    WireRenderingHelper.renderRectFrameFlow(
+                    WandGizmoRenderer.renderRectFrameFlow(
                         matrixStack, cameraPos,
-                        vertexConsumer, rect,
+                        rect,
                         colorOfSelection1,
                         colorOfSelection2
                     );
@@ -352,15 +346,15 @@ public class ClientPortalWandPortalCopy {
                         req.width(), req.height()
                     );
                     
-                    WireRenderingHelper.renderRectFrameFlow(
+                    WandGizmoRenderer.renderRectFrameFlow(
                         matrixStack, cameraPos,
-                        vertexConsumer, placement,
+                        placement,
                         colorOfPendingPlacement1,
                         colorOfPendingPlacement2
                     );
                 }
             }
-        });
+        }
         
     }
 }

@@ -1,17 +1,12 @@
 package qouteall.imm_ptl.peripheral.wand;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.logging.LogUtils;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-// removed in MC 26.2
-import net.minecraft.client.renderer.SubmitNodeStorage;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,6 +20,7 @@ import qouteall.imm_ptl.core.mc_utils.WireRenderingHelper;
 import qouteall.imm_ptl.core.platform_specific.IPConfig;
 import qouteall.imm_ptl.core.portal.animation.TimingFunction;
 import qouteall.imm_ptl.core.render.context_management.RenderStates;
+import qouteall.imm_ptl.core.render.context_management.PortalRendering;
 import qouteall.q_misc_util.CustomTextOverlay;
 import qouteall.q_misc_util.Helper;
 import qouteall.q_misc_util.api.McRemoteProcedureCall;
@@ -220,8 +216,6 @@ public class ClientPortalWandPortalCreation {
     private static final int colorOfSecondPortalArea2 = 0xff60f2fc;
     
     public static void render(
-        PoseStack matrixStack,
-        SubmitNodeStorage bufferSource,
         double camX, double camY, double camZ
     ) {
         LocalPlayer player = Minecraft.getInstance().player;
@@ -229,10 +223,14 @@ public class ClientPortalWandPortalCreation {
         if (player == null) {
             return;
         }
+        if (PortalRendering.isRendering()) {
+            return;
+        }
         
         ResourceKey<Level> currDim = player.level().dimension();
         
         Vec3 cameraPos = new Vec3(camX, camY, camZ);
+        PoseStack matrixStack = new PoseStack();
         
         WithDim<Circle> circle = protoPortal.getCursorConstraintCircle();
         
@@ -259,9 +257,8 @@ public class ClientPortalWandPortalCreation {
         
         ProtoPortal finalRenderedProtoPortal = renderedProtoPortal;
         WithDim<Circle> finalCircle = circle;
-        Vec3 finalRenderedCursor = renderedCursor;
         
-        bufferSource.submitCustomGeometry(matrixStack, RenderTypes.LINES, (pose, vertexConsumer) -> {
+        try (WandGizmoRenderer vertexConsumer = new WandGizmoRenderer(cameraPos)) {
             if (finalRenderedProtoPortal.firstSide != null && currDim == finalRenderedProtoPortal.firstSide.dimension) {
                 WireRenderingHelper.renderSmallCubeFrame(
                     vertexConsumer, cameraPos, finalRenderedProtoPortal.firstSide.leftBottom,
@@ -321,12 +318,12 @@ public class ClientPortalWandPortalCreation {
             WithDim<Circle> renderedCircle = finalCircle != null ?
                 finalCircle : finalRenderedProtoPortal.getCursorConstraintCircle();
             if (renderedCircle != null && renderedCircle.dimension() == currDim) {
-                WireRenderingHelper.renderCircle(
-                    vertexConsumer, cameraPos,
-                    renderedCircle.value(),
-                    colorOfCircle,
-                    matrixStack
-                );
+                try (WandGizmoRenderer circleLines = WandGizmoRenderer.lineStrip(cameraPos)) {
+                    WireRenderingHelper.renderCircle(
+                        circleLines, cameraPos,
+                        renderedCircle.value(), colorOfCircle, matrixStack
+                    );
+                }
             }
             
             RenderedPlane currRenderedPlane = renderedPlane.getCurrent();
@@ -342,11 +339,11 @@ public class ClientPortalWandPortalCreation {
                         scale,
                         colorOfPlane,
                         matrixStack,
-                        true
+                        false
                     );
                 }
             }
-        });
+        }
     }
     
 }

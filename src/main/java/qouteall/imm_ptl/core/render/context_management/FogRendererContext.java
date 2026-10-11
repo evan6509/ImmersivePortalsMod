@@ -1,7 +1,6 @@
 package qouteall.imm_ptl.core.render.context_management;
 
 import net.minecraft.client.Camera;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.FogData;
@@ -12,9 +11,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Vector4f;
 import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.ducks.IECamera;
-
-import java.util.function.Consumer;
-import java.util.function.Supplier;
+import qouteall.imm_ptl.core.mixin.client.accessor.IEGameRenderer_Accessor;
 
 /**
  * {@link FogRenderer}
@@ -22,29 +19,24 @@ import java.util.function.Supplier;
  */
 @SuppressWarnings("SpellCheckingInspection")
 public class FogRendererContext {
-    public float red;
-    public float green;
-    public float blue;
-    public int targetBiomeFog = -1;
-    public int previousBiomeFog = -1;
-    public long biomeChangedTime = -1L;
-    
-    public static Consumer<FogRendererContext> copyContextFromObject;
-    public static Consumer<FogRendererContext> copyContextToObject;
-    public static Supplier<Vec3> getCurrentFogColor;
-    
-    public static StaticFieldsSwappingManager<FogRendererContext> swappingManager;
-    
-    public static void init() {
-        //load the class and apply mixin
-        FogRenderer.class.hashCode();
-        
-        swappingManager = new StaticFieldsSwappingManager<>(
-            copyContextFromObject, copyContextToObject, false,
-            FogRendererContext::new
+    private Vec3 color = Vec3.ZERO;
+    private static Vec3 currentFogColor = Vec3.ZERO;
+
+    // 26.2 stores fog in extracted FogData rather than static RGB/biome
+    // transition fields. Only the portal background color needs a swapped snapshot.
+    public static final StaticFieldsSwappingManager<FogRendererContext> swappingManager =
+        new StaticFieldsSwappingManager<>(
+            context -> currentFogColor = context.color,
+            context -> context.color = currentFogColor,
+            false, FogRendererContext::new
         );
-        
-        
+
+    public static Vec3 getCurrentFogColor() {
+        return currentFogColor;
+    }
+
+    public static void captureFogColor(FogData data) {
+        currentFogColor = new Vec3(data.color.x, data.color.y, data.color.z);
     }
     
     public static void update() {
@@ -82,18 +74,21 @@ public class FogRendererContext {
         );
         
         swappingManager.pushSwapping(newWorldKey);
-        client.level = destWorld;
-        
-        Camera newCamera = new Camera();
-        ((IECamera) newCamera).portal_setPos(pos);
-        ((IECamera) newCamera).portal_setFocusedEntity(client.getCameraEntity());
-        
         try {
-            FogData fogData = new FogRenderer().setupFog(
+            client.level = destWorld;
+            Camera newCamera = new Camera();
+            ((IECamera) newCamera).ip_resetState(pos, destWorld);
+            ((IECamera) newCamera).portal_setFocusedEntity(client.getCameraEntity());
+            newCamera.attributeProbe().tick(destWorld, pos);
+
+            // setupFog computes CPU data; reuse the existing renderer so querying
+            // a color does not allocate and leak GPU uniform buffers.
+            FogRenderer renderer = ((IEGameRenderer_Accessor) client.gameRenderer).ip_getFogRenderer();
+            FogData fogData = renderer.setupFog(
                 newCamera,
                 client.options.getEffectiveRenderDistance(),
-                DeltaTracker.ZERO,
-                RenderStates.getPartialTick(),
+                client.getDeltaTracker(),
+                client.gameRenderer.bossOverlayWorldDarkening(RenderStates.getPartialTick()),
                 destWorld
             );
             
@@ -103,8 +98,8 @@ public class FogRendererContext {
             return result;
         }
         finally {
-            swappingManager.popSwapping();
             client.level = oldWorld;
+            swappingManager.popSwapping();
         }
     }
     
