@@ -1,27 +1,23 @@
 package qouteall.imm_ptl.core.render;
 
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.systems.RenderSystem;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.fog.FogRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.Lightmap;
 import net.minecraft.client.renderer.RenderBuffers;
+import net.minecraft.client.renderer.extract.LevelExtractor;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.util.profiling.Profiler;
 import net.minecraft.client.renderer.SectionBufferBuilderPack;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 import qouteall.imm_ptl.core.CHelper;
 import qouteall.imm_ptl.core.ClientWorldLoader;
@@ -30,6 +26,10 @@ import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.block_manipulation.BlockManipulationClient;
 import qouteall.imm_ptl.core.compat.iris_compatibility.IrisInterface;
 import qouteall.imm_ptl.core.compat.sodium_compatibility.SodiumInterface;
+import qouteall.imm_ptl.core.ducks.IEBlockEntityRenderDispatcher;
+import qouteall.imm_ptl.core.ducks.IECamera;
+import qouteall.imm_ptl.core.ducks.IEClientWorld;
+import qouteall.imm_ptl.core.ducks.IEGameRenderState;
 import qouteall.imm_ptl.core.ducks.IEGameRenderer;
 import qouteall.imm_ptl.core.ducks.IEMinecraftClient;
 import qouteall.imm_ptl.core.ducks.IEParticleManager;
@@ -40,9 +40,7 @@ import qouteall.imm_ptl.core.mixin.client.render.IESectionRenderDispatcher;
 import qouteall.imm_ptl.core.render.context_management.DimensionRenderHelper;
 import qouteall.imm_ptl.core.render.context_management.FogRendererContext;
 import qouteall.imm_ptl.core.render.context_management.PortalRendering;
-import qouteall.imm_ptl.core.render.context_management.RenderStates;
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
-import qouteall.q_misc_util.my_util.LimitedLogger;
 
 import java.util.Stack;
 import java.util.function.Consumer;
@@ -51,12 +49,8 @@ import java.util.function.Consumer;
 public class MyGameRenderer {
     public static final Minecraft client = Minecraft.getInstance();
     
-    private static final LimitedLogger limitedLogger = new LimitedLogger(10);
-    
-//    public static final int MAX_SECONDARY_BUFFER_NUM = 2;
-    
     // portal rendering and outer world rendering uses different buffer builder storages
-    private static Stack<RenderBuffers> secondaryRenderBuffers = new Stack<>();
+    private static final Stack<RenderBuffers> secondaryRenderBuffers = new Stack<>();
     private static int usingRenderBuffersObjectNum = 0;
     
     // the vanilla visibility sections discovery code is multithreaded
@@ -68,46 +62,42 @@ public class MyGameRenderer {
     
     public static void init() {
         IPCGlobal.CLIENT_CLEANUP_EVENT.register(() -> {
-            secondaryRenderBuffers.clear();
+            try (RestorationScope cleanup = new RestorationScope()) {
+                while (!secondaryRenderBuffers.isEmpty()) {
+                    RenderBuffers buffers = secondaryRenderBuffers.pop();
+                    cleanup.restoreWith(buffers::close);
+                }
+            }
         });
     }
     
-    @Nullable
     private static RenderBuffers acquireRenderBuffersObject() {
-//        if (usingRenderBuffersObjectNum >= MAX_SECONDARY_BUFFER_NUM) {
-//            return null;
-//        }
+        RenderBuffers result = secondaryRenderBuffers.isEmpty()
+            ? new RenderBuffers(0) : secondaryRenderBuffers.pop();
+        // Construction can fail; only count buffers that were actually acquired.
         usingRenderBuffersObjectNum++;
-        
-        if (secondaryRenderBuffers.isEmpty()) {
-            return new RenderBuffers(0);
-        }
-        else {
-            return secondaryRenderBuffers.pop();
-        }
+        return result;
     }
     
     private static void returnRenderBuffersObject(RenderBuffers renderBuffers) {
-        usingRenderBuffersObjectNum--;
         secondaryRenderBuffers.push(renderBuffers);
+        usingRenderBuffersObjectNum--;
     }
     
     public static void renderWorldNew(
         WorldRenderInfo worldRenderInfo,
         Consumer<Runnable> invokeWrapper
     ) {
-        WorldRenderInfo.pushRenderInfo(worldRenderInfo);
-        
-        switchAndRenderTheWorld(
-            worldRenderInfo.world,
-            worldRenderInfo.cameraPos,
-            worldRenderInfo.cameraPos,
-            invokeWrapper,
-            worldRenderInfo.renderDistance,
-            worldRenderInfo.doRenderHand
-        );
-        
-        WorldRenderInfo.popRenderInfo();
+        try (RenderInfoScope ignored = new RenderInfoScope(worldRenderInfo)) {
+            switchAndRenderTheWorld(
+                worldRenderInfo.world,
+                worldRenderInfo.cameraPos,
+                worldRenderInfo.cameraPos,
+                invokeWrapper,
+                worldRenderInfo.renderDistance,
+                worldRenderInfo.doRenderHand
+            );
+        }
     }
     
     private static void switchAndRenderTheWorld(
@@ -118,155 +108,206 @@ public class MyGameRenderer {
         int renderDistance,
         boolean doRenderHand
     ) {
-        if (!enablePortalCaveCulling) {
-            client.smartCull = false;
-        }
-        
-        if (!PortalRendering.shouldEnableSodiumCaveCulling()) {
-            client.smartCull = false;
-        }
-        
         ResourceKey<Level> newDimension = newWorld.dimension();
-        
         LevelRenderer worldRenderer = ClientWorldLoader.getWorldRenderer(newDimension);
-        
-        CHelper.checkGlError();
-        
-        IEGameRenderer ieGameRenderer = (IEGameRenderer) client.gameRenderer;
         DimensionRenderHelper helper =
             ClientWorldLoader.getDimensionRenderHelper(newDimension);
-        Camera newCamera = new Camera();
-        
-        // store old state
+        IEGameRenderer ieGameRenderer = (IEGameRenderer) client.gameRenderer;
+        IEMinecraftClient ieClient = (IEMinecraftClient) client;
+        IEWorldRenderer ieWorldRenderer = (IEWorldRenderer) worldRenderer;
+        IEParticleManager ieParticleManager = (IEParticleManager) client.particleEngine;
+        var gameRenderState = client.gameRenderer.gameRenderState();
+        var entityDispatcher = client.getEntityRenderDispatcher();
+        var blockEntityDispatcher = client.getBlockEntityRenderDispatcher();
+        var sodiumInvoker = SodiumInterface.invoker;
+        var irisInvoker = IrisInterface.invoker;
+
+        // Snapshot before changing any owner. A scope may itself be nested inside
+        // another temporary view, so the entry state is not necessarily the player world.
         ClientLevel oldWorld = client.level;
         LevelRenderer oldWorldRenderer = client.levelRenderer;
+        LevelExtractor oldLevelExtractor = client.levelExtractor;
+        LevelRenderState oldLevelRenderState = gameRenderState.levelRenderState;
         Lightmap oldLightmap = ieGameRenderer.ip_getLightmapTextureManager();
-        boolean oldNoClip = client.player.noPhysics;
-        ObjectArrayList<SectionRenderDispatcher.RenderSection> oldChunkInfoList =
-            oldWorldRenderer.visibleSections();
+        var player = client.player;
+        boolean oldNoClip = player.noPhysics;
+        boolean oldSmartCull = client.smartCull;
         HitResult oldCrosshairTarget = client.hitResult;
+        var oldCrosshairPickEntity = client.crosshairPickEntity;
         Camera oldCamera = client.gameRenderer.mainCamera();
-        RenderBuffers oldRenderBuffers = ((IEWorldRenderer) worldRenderer).ip_getRenderBuffers();
+        ClientLevel oldParticleWorld = ieParticleManager.ip_getWorld();
+        Camera oldDispatcherCamera = entityDispatcher.camera;
+        var oldDispatcherTarget = entityDispatcher.crosshairPickEntity;
+        Vec3 oldBlockEntityCameraPos =
+            ((IEBlockEntityRenderDispatcher) blockEntityDispatcher).ip_getCameraPos();
+        ObjectArrayList<SectionRenderDispatcher.RenderSection> oldChunkInfoList =
+            worldRenderer.visibleSections();
+        RenderBuffers oldRenderBuffers = ieWorldRenderer.ip_getRenderBuffers();
         RenderBuffers oldClientRenderBuffers = client.gameRenderer.renderBuffers();
-        SectionBufferBuilderPack oldSectionRenderDispatcherFixedBuffers =
-            ((IESectionRenderDispatcher) worldRenderer.sectionRenderDispatcher())
-                .ip_getFixedBuffers();
-        
+        SectionRenderDispatcher sectionDispatcher = worldRenderer.sectionRenderDispatcher();
+        SectionBufferBuilderPack oldFixedBuffers = sectionDispatcher == null ? null :
+            ((IESectionRenderDispatcher) sectionDispatcher).ip_getFixedBuffers();
         Matrix4fStack oldModelViewStack = IERenderSystem.ip_getModelViewStack();
-        
-        ObjectArrayList<SectionRenderDispatcher.RenderSection> newChunkInfoList =
-            VisibleSectionDiscovery.takeList();
-        ((IEWorldRenderer) oldWorldRenderer).portal_setChunkInfoList(newChunkInfoList);
-        
-        Object irisPipeline = IrisInterface.invoker.getPipeline(worldRenderer);
-        
-        // switch (note: it will no longer switch the world that client player is in )
-        ((IEMinecraftClient) client).ip_setWorldRenderer(worldRenderer);
-        client.level = newWorld;
-        ieGameRenderer.ip_setLightmapTextureManager(helper.lightmapTexture);
-        
-//        client.getBlockEntityRenderDispatcher().level = newWorld;
-        client.player.noPhysics = true;
-        
-        FogRendererContext.swappingManager.pushSwapping(newDimension);
-        ((IEParticleManager) client.particleEngine).ip_setWorld(newWorld);
-        if (BlockManipulationClient.remotePointedDim == newDimension) {
-            client.hitResult = BlockManipulationClient.remoteHitResult;
+        Vec3 oldFogColor = FogRendererContext.getCurrentFogColor();
+        Object irisPipeline = irisInvoker.getPipeline(worldRenderer);
+        LevelExtractor newLevelExtractor = ((IEClientWorld) newWorld).ip_getLevelExtractor();
+        if (newLevelExtractor == null) {
+            throw new IllegalStateException("Destination world has no level extractor");
         }
-        if (!PortalRendering.shouldRenderHitResult()) {
-            client.hitResult = null;
-        }
-        ieGameRenderer.ip_setCamera(newCamera);
-        
-        RenderBuffers newRenderBuffers = null;
-        if (IPGlobal.useSecondaryEntityVertexConsumer) {
-            newRenderBuffers = acquireRenderBuffersObject();
-            if (newRenderBuffers != null) {
-                ((IEWorldRenderer) worldRenderer).ip_setRenderBuffers(newRenderBuffers);
-                ((IEMinecraftClient) client).ip_setRenderBuffers(newRenderBuffers);
-                
-                /*
-                  the vanilla buffer pack may be used by {@link net.minecraft.client.renderer.SubmitNodeStorage}
-                  The BufferSource does not always immediately finish building.
-                  Reusing that may cause "Already Building" error in Buffer Builder when doing main-thread chunk rebuilding.
-                  This does not occur in vanilla because vanilla does main-thread chunk rebuilding before entity rendering. With portal rendering it could do chunk rebuilding after some entity rendering.
-                 */
-                ((IESectionRenderDispatcher) worldRenderer.sectionRenderDispatcher())
-                    .ip_setFixedBuffers(newRenderBuffers.fixedBufferPack());
-            }
-            else{
-                // draw the content in the buffers,
-                // to avoid messing with content in the portals
-                // TODO it may draw with wrong stencil func here
-//                client.renderBuffers().bufferSource().endBatch();
-            }
-        }
-        
-        Object newSodiumContext = SodiumInterface.invoker.createNewContext(renderDistance);
-        SodiumInterface.invoker.switchContextWithCurrentWorldRenderer(newSodiumContext);
-        
-        IERenderSystem.ip_setModelViewStack(new Matrix4fStack(16));
-//        RenderSystem.applyModelViewMatrix();
-        
-        IrisInterface.invoker.setPipeline(worldRenderer, null);
-        
-        //update lightmap
-        if (!RenderStates.isDimensionRendered(newDimension)) {
-//            helper.lightmapTexture.updateLightmap(0);
-        }
-        
-        //invoke rendering
-        invokeWrapper.accept(() -> {
-            Profiler.get().push("render_portal_content");
-            client.gameRenderer.renderLevel(
-                client.getDeltaTracker()
-            );
-            Profiler.get().pop();
-        });
-        
-        SodiumInterface.invoker.switchContextWithCurrentWorldRenderer(newSodiumContext);
-        
-        //recover
-        
-        ((IEMinecraftClient) client).ip_setWorldRenderer(oldWorldRenderer);
-        client.level = oldWorld;
-        ieGameRenderer.ip_setLightmapTextureManager(oldLightmap);
-//        client.getBlockEntityRenderDispatcher().level = oldWorld;
-        client.player.noPhysics = oldNoClip;
-        
-        ((IEParticleManager) client.particleEngine).ip_setWorld(oldWorld);
-        client.hitResult = oldCrosshairTarget;
-        ieGameRenderer.ip_setCamera(oldCamera);
-        
-        FogRendererContext.swappingManager.popSwapping();
-        
-        ((IEWorldRenderer) oldWorldRenderer).portal_setChunkInfoList(oldChunkInfoList);
-        VisibleSectionDiscovery.returnList(newChunkInfoList);
-        
-        ((IEWorldRenderer) worldRenderer).ip_setRenderBuffers(oldRenderBuffers);
-        ((IEMinecraftClient) client).ip_setRenderBuffers(oldClientRenderBuffers);
-        ((IESectionRenderDispatcher) worldRenderer.sectionRenderDispatcher())
-            .ip_setFixedBuffers(oldSectionRenderDispatcherFixedBuffers);
-        if (newRenderBuffers != null) {
-            returnRenderBuffersObject(newRenderBuffers);
-        }
-        
-        IERenderSystem.ip_setModelViewStack(oldModelViewStack);
-//        RenderSystem.applyModelViewMatrix();
-        
-        IrisInterface.invoker.setPipeline(worldRenderer, irisPipeline);
-        
-        client.getEntityRenderDispatcher()
-            .prepare(
-                oldCamera,
-                client.crosshairPickEntity
-            );
-        
+        LevelRenderState newLevelRenderState = ieWorldRenderer.ip_getLevelRenderState();
+        Camera newCamera = new Camera();
+        IECamera ieNewCamera = (IECamera) newCamera;
+        ieNewCamera.ip_resetState(thisTickCameraPos, newWorld);
+        ieNewCamera.portal_setFocusedEntity(oldCamera.entity());
+        ieNewCamera.ip_setRotation(oldCamera.yRot(), oldCamera.xRot());
+        ieNewCamera.ip_setCameraY(
+            ((IECamera) oldCamera).ip_getCameraY(),
+            ((IECamera) oldCamera).ip_getLastCameraY()
+        );
+        newCamera.attributeProbe().tick(newWorld, thisTickCameraPos);
+
         CHelper.checkGlError();
-        
-        client.smartCull = true;
+        try (RestorationScope restoration = new RestorationScope()) {
+            restoration.restoreWith(() -> client.smartCull = oldSmartCull);
+            restoration.restoreWith(() -> entityDispatcher.prepare(
+                oldDispatcherCamera, oldDispatcherTarget
+            ));
+            restoration.restoreWith(() -> blockEntityDispatcher.prepare(oldBlockEntityCameraPos));
+            restoration.restoreWith(() -> client.crosshairPickEntity = oldCrosshairPickEntity);
+            restoration.restoreWith(() -> client.hitResult = oldCrosshairTarget);
+            restoration.restoreWith(() -> ieParticleManager.ip_setWorld(oldParticleWorld));
+            restoration.restoreWith(() -> player.noPhysics = oldNoClip);
+            restoration.restoreWith(() -> ieGameRenderer.ip_setCamera(oldCamera));
+            restoration.restoreWith(() -> ieGameRenderer.ip_setLightmapTextureManager(oldLightmap));
+            restoration.restoreWith(() -> ieClient.ip_setWorldRenderer(oldWorldRenderer));
+            restoration.restoreWith(() -> client.level = oldWorld);
+            restoration.restoreWith(() -> ieClient.ip_setLevelExtractor(oldLevelExtractor));
+            restoration.restoreWith(() -> ((IEGameRenderState) gameRenderState)
+                .ip_setLevelRenderState(oldLevelRenderState));
+
+            if (!enablePortalCaveCulling || !PortalRendering.shouldEnableSodiumCaveCulling()) {
+                client.smartCull = false;
+            }
+            ieClient.ip_setWorldRenderer(worldRenderer);
+            client.level = newWorld;
+            ieClient.ip_setLevelExtractor(newLevelExtractor);
+            ((IEGameRenderState) gameRenderState).ip_setLevelRenderState(newLevelRenderState);
+            ieGameRenderer.ip_setLightmapTextureManager(helper.lightmapTexture);
+            player.noPhysics = true;
+            ieParticleManager.ip_setWorld(newWorld);
+            ieGameRenderer.ip_setCamera(newCamera);
+            if (BlockManipulationClient.remotePointedDim == newDimension) {
+                client.hitResult = BlockManipulationClient.remoteHitResult;
+            }
+            if (!PortalRendering.shouldRenderHitResult()) {
+                client.hitResult = null;
+            }
+            entityDispatcher.prepare(newCamera, client.crosshairPickEntity);
+            blockEntityDispatcher.prepare(thisTickCameraPos);
+
+            ObjectArrayList<SectionRenderDispatcher.RenderSection> newChunkInfoList =
+                VisibleSectionDiscovery.takeList();
+            restoration.restoreWith(() -> VisibleSectionDiscovery.returnList(newChunkInfoList));
+            restoration.restoreWith(() -> ieWorldRenderer.portal_setChunkInfoList(oldChunkInfoList));
+            ieWorldRenderer.portal_setChunkInfoList(newChunkInfoList);
+
+            // A same-dimension push/pop shares one context record, so restore the
+            // entry color explicitly as well as balancing the dimension stack.
+            restoration.restoreWith(() -> FogRendererContext.restoreFogColor(oldFogColor));
+            FogRendererContext.swappingManager.pushSwapping(newDimension);
+            restoration.restoreWith(FogRendererContext.swappingManager::popSwapping);
+
+            RenderBuffers newRenderBuffers = IPGlobal.useSecondaryEntityVertexConsumer
+                ? acquireRenderBuffersObject() : null;
+            if (newRenderBuffers != null) {
+                restoration.restoreWith(() -> returnRenderBuffersObject(newRenderBuffers));
+            }
+            restoration.restoreWith(() -> ieClient.ip_setRenderBuffers(oldClientRenderBuffers));
+            restoration.restoreWith(() -> ieWorldRenderer.ip_setRenderBuffers(oldRenderBuffers));
+            if (sectionDispatcher != null) {
+                restoration.restoreWith(() -> ((IESectionRenderDispatcher) sectionDispatcher)
+                    .ip_setFixedBuffers(oldFixedBuffers));
+            }
+            if (newRenderBuffers != null) {
+                ieClient.ip_setRenderBuffers(newRenderBuffers);
+                if (sectionDispatcher != null) {
+                    ieWorldRenderer.ip_setRenderBuffers(newRenderBuffers);
+                    ((IESectionRenderDispatcher) sectionDispatcher)
+                        .ip_setFixedBuffers(newRenderBuffers.fixedBufferPack());
+                }
+                // A cold renderer retains its owned terrain buffers. If its lazy
+                // dispatcher is created here, it must not retain a borrowed pool.
+            }
+
+            Object newSodiumContext = sodiumInvoker.createNewContext(renderDistance);
+            sodiumInvoker.switchContextWithCurrentWorldRenderer(newSodiumContext);
+            // This must run while the destination renderer is still installed.
+            restoration.restoreWith(() -> sodiumInvoker
+                .switchContextWithCurrentWorldRenderer(newSodiumContext));
+
+            restoration.restoreWith(() -> IERenderSystem.ip_setModelViewStack(oldModelViewStack));
+            IERenderSystem.ip_setModelViewStack(new Matrix4fStack(16));
+            restoration.restoreWith(() -> irisInvoker.setPipeline(worldRenderer, irisPipeline));
+            irisInvoker.setPipeline(worldRenderer, null);
+
+            // This scope establishes and restores owners only. MC 26.2 still
+            // needs separate per-view extraction and submission before portal drawing.
+            invokeWrapper.accept(() -> {
+                try (var zone = Profiler.get().zone("render_portal_content")) {
+                    client.gameRenderer.renderLevel(client.getDeltaTracker());
+                }
+            });
+        }
+        CHelper.checkGlError();
     }
-    
+
+    private static final class RenderInfoScope implements AutoCloseable {
+        private RenderInfoScope(WorldRenderInfo info) {
+            WorldRenderInfo.pushRenderInfo(info);
+        }
+
+        @Override
+        public void close() {
+            WorldRenderInfo.popRenderInfo();
+        }
+    }
+
+    /** Restores in reverse order and retains all recovery failures as suppressed exceptions. */
+    private static final class RestorationScope implements AutoCloseable {
+        private final Stack<Runnable> restorations = new Stack<>();
+
+        private void restoreWith(Runnable action) {
+            restorations.push(action);
+        }
+
+        @Override
+        public void close() {
+            Throwable failure = null;
+            while (!restorations.isEmpty()) {
+                try {
+                    restorations.pop().run();
+                }
+                catch (Throwable t) {
+                    if (failure == null) {
+                        failure = t;
+                    }
+                    else if (failure != t) {
+                        failure.addSuppressed(t);
+                    }
+                }
+            }
+            if (failure instanceof RuntimeException exception) {
+                throw exception;
+            }
+            if (failure instanceof Error error) {
+                throw error;
+            }
+            if (failure != null) {
+                throw new AssertionError(failure);
+            }
+        }
+    }
+
     /**
      * {@link LevelRenderer#renderLevel}
      */

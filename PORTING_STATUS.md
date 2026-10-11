@@ -17,6 +17,7 @@ establish startup, working portals, or compatibility with optional renderers.
 - Dimension correction/client ownership/GPU startup: `2b48344`.
 - World registry/chunk rendering/integrated lifecycle: `38974e9`.
 - Renderer resource reload/secondary owner cleanup: `c5ac191`.
+- Redirect negotiation/forced dimension-switch verification: `1010065`.
 - Implemented: registry IDs assigned before block/item construction; removed the
   configured accessor whose target class and `@Mixin` annotation were removed.
 - Implemented: chunk ticket inspection uses `TicketStorage`; registered transient
@@ -116,6 +117,13 @@ establish startup, working portals, or compatibility with optional renderers.
 - Corrected: the redirect payload has a Fabric client receiver as well as its
   pre-dispatch packet handler. This advertises the channel to the server; without
   it, the negotiated-support check sent dimension corrections as vanilla packets.
+- Implemented: secondary render scopes restore the exact entry world, renderer,
+  extractor and level state, camera/lightmap/particle owners, dispatcher cameras,
+  targeting, culling, visibility lists, buffers, model-view and fog state after
+  failures. Recovery attempts all registered actions and preserves the original
+  exception. Cold terrain dispatchers retain owned terrain buffers; idle borrowed
+  buffers close at cleanup. This establishes scoped ownership, while independent
+  per-depth extraction, submission, GPU targets and drawing remain unfinished.
 
 ## Validation
 
@@ -159,6 +167,14 @@ establish startup, working portals, or compatibility with optional renderers.
   inactive Nether lightmap and preserved the restored active Overworld manager.
   Reports/images are under `build/client-world-smoke/output/`. This checks forced
   corrections, not portal traversal or a remote multiplayer connection.
+- The secondary-render scope variant passed six failure cases through eight
+  wrapper entries: cross-world, same-world and nested scopes, each with incoming
+  culling enabled/disabled. It used a cold End renderer, perturbed actual particle,
+  dispatcher, targeting, model-view and fog state, propagated the exact injected
+  exception, and checked restoration at both nested levels. A normal world GPU
+  frame drawn afterward was inspected. Combined reload and forced dimension-switch
+  checks also passed; disconnect cleared the extra End owners. The wrapper never
+  invokes the rendering runnable, so this does not establish nested portal drawing.
 - The first real Knot preflight completed on both sides: 49/67 server targets
   and 59/107 client targets defined successfully. Failed targets can share an
   underlying mixin failure; these counts are not counts of distinct bugs.
@@ -253,8 +269,9 @@ also requires replacing raw OpenGL calls or explicitly limiting initial support.
    multiple nested views need a shared published snapshot or independent copies.
 5. Restore world, camera, all render-state owners, targets, buffers, lightmaps,
    particle ownership and view contexts with `try/finally`, including failed
-   extraction/draw. Validate nested same-dimension and cross-dimension views plus
-   failure recovery before adding recursive composition.
+   extraction/draw. Entry-owner restoration now passes nested failure checks;
+   extend it to the additional per-view GPU targets and extracted/submitted state.
+   Validate actual same-dimension and cross-dimension views before composition.
 6. Implement the portal GPU geometry and composition path, then stencil/masking,
    clipping, reversed-Z depth, split entities, mirrors and resource disposal.
    The current renderer methods and shader transformation still contain stubs.

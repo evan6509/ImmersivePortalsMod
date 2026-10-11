@@ -124,3 +124,14 @@ Require both `ImmPtl forced dimension switch smoke passed` and
 `ImmPtl forced dimension lightmap and ownership cleanup passed`, the final world
 marker, and `dimension-switch-report.txt`. This checks forced corrections through
 the integrated connection; portal traversal and remote multiplayer remain separate.
+
+Add `-Pclient_render_scope_smoke` to the world command for secondary-render owner
+and failure recovery checks. It creates a cold End renderer and runs cross-world,
+same-world and nested wrappers for both incoming culling settings. Each wrapper
+checks destination owner installation, perturbs scoped state and throws before
+invoking the rendering runnable. Both nested levels must restore their entry
+state, including fog, particle and dispatcher owners. Normal main-world drawing
+and disconnect follow. Require `ImmPtl secondary render scope restoration smoke
+passed`, its cleanup marker and `secondary-render-scope-report.txt`. This proves
+owner restoration only; no nested extraction or portal draw is performed. Reload,
+render-scope and teleport flags can be combined in one isolated world run.

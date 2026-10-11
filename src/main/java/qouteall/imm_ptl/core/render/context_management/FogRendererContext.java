@@ -35,6 +35,10 @@ public class FogRendererContext {
         return currentFogColor;
     }
 
+    public static void restoreFogColor(Vec3 color) {
+        currentFogColor = color;
+    }
+
     public static void captureFogColor(FogData data) {
         currentFogColor = new Vec3(data.color.x, data.color.y, data.color.z);
     }

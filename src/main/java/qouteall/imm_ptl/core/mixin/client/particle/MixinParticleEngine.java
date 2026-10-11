@@ -39,6 +39,11 @@ public class MixinParticleEngine implements IEParticleManager {
     }
     
     @Override
+    public ClientLevel ip_getWorld() {
+        return level;
+    }
+
+    @Override
     public void ip_setWorld(ClientLevel world_) {
         level = world_;
     }
