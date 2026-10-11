@@ -18,6 +18,7 @@ establish startup, working portals, or compatibility with optional renderers.
 - World registry/chunk rendering/integrated lifecycle: `38974e9`.
 - Renderer resource reload/secondary owner cleanup: `c5ac191`.
 - Redirect negotiation/forced dimension-switch verification: `1010065`.
+- Secondary renderer failure recovery/buffer cleanup: `37004c7`.
 - Implemented: registry IDs assigned before block/item construction; removed the
   configured accessor whose target class and `@Mixin` annotation were removed.
 - Implemented: chunk ticket inspection uses `TicketStorage`; registered transient
@@ -124,6 +125,11 @@ establish startup, working portals, or compatibility with optional renderers.
   exception. Cold terrain dispatchers retain owned terrain buffers; idle borrowed
   buffers close at cleanup. This establishes scoped ownership, while independent
   per-depth extraction, submission, GPU targets and drawing remain unfinished.
+- Implemented: initial Fabric chunk attachments are sent after their owning
+  chunk, within the same dimension redirection scope. The custom chunk sender
+  bypasses Fabric's vanilla send hook, so it must invoke the current attachment
+  synchronization helper itself. Negotiated attachment support remains filtered
+  by Fabric.
 
 ## Validation
 
@@ -175,6 +181,13 @@ establish startup, working portals, or compatibility with optional renderers.
   frame drawn afterward was inspected. Combined reload and forced dimension-switch
   checks also passed; disconnect cleared the extra End owners. The wrapper never
   invokes the rendering runnable, so this does not establish nested portal drawing.
+- Initial chunk attachment delivery passed over the integrated connection. A
+  sync-only test value was set on an unvisited Nether chunk with zero ImmPtl/Fabric
+  watchers, before the teleport requested its first send. The value was never
+  mutated afterward or serialized into chunk NBT. The client received it alongside
+  the destination chunk. The same test failed before restoring the missing send
+  call, then passed with combined reload, render-scope, correction and cleanup
+  checks. This establishes initial synchronization rather than a later mutation.
 - The first real Knot preflight completed on both sides: 49/67 server targets
   and 59/107 client targets defined successfully. Failed targets can share an
   underlying mixin failure; these counts are not counts of distinct bugs.
@@ -215,7 +228,7 @@ establish startup, working portals, or compatibility with optional renderers.
 1. Validate dedicated-server world loading after the passing required mixin,
    flat-world, resource-reload and forced dimension-switch checks.
 2. Validate portal traversal and delayed redirected lighting in a world;
-   finish chunk/entity synchronization and initial Fabric chunk attachments.
+   finish remaining chunk/entity synchronization checks.
 3. Implement coherent per-view extraction/render state and an offscreen portal
    render with GPU upload, draw and composition; verify one cross-dimension portal.
 4. Finish clipping, reversed-Z depth, fog/lightmaps, visibility, transparency,

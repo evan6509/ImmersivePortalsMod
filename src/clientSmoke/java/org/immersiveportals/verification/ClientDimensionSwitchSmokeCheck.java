@@ -64,12 +64,15 @@ public final class ClientDimensionSwitchSmokeCheck {
             expect(nether != null, "server did not create the Nether");
             Vec3 netherPosition = new Vec3(0.5, 80, 0.5);
             BlockPos netherMarker = preparePlatform(nether, netherPosition, Blocks.GOLD_BLOCK);
+            var attachmentFixture = InitialChunkAttachmentSmokeCheck.prepareBeforeFirstSend(nether, netherMarker);
             BlockPos overworldMarker = preparePlatform(player.level(), returnPosition, Blocks.EMERALD_BLOCK);
-            return new Preparation(player.getUUID(), returnPosition, netherPosition, overworldMarker, netherMarker);
+            return new Preparation(player.getUUID(), returnPosition, netherPosition, overworldMarker, netherMarker,
+                attachmentFixture);
         });
 
         Request netherRequest = request(world, preparation.playerId(), Level.NETHER, preparation.netherPosition());
         int netherWait = awaitArrival(context, world, netherRequest, preparation.netherMarker(), Blocks.GOLD_BLOCK, timeout);
+        InitialChunkAttachmentSmokeCheck.awaitInitialValue(context, preparation.attachmentFixture(), Math.min(timeout, 100));
         Owners nether = context.computeOnClient(client -> {
             Owners owners = owners(client);
             assertActiveOwners(client, owners);
@@ -113,6 +116,7 @@ public final class ClientDimensionSwitchSmokeCheck {
                     + "returnRequestId=" + session.returnRequestId() + "\n"
                     + "returnAcknowledgedId=" + session.returnAcknowledgedId() + "\n"
                     + "netherWaitTicks=" + netherWait + "\nreturnWaitTicks=" + returnWait + "\n"
+                    + "initialFabricChunkAttachment=true\n"
                     + "netherScreenshot=" + netherScreenshot.toAbsolutePath() + "\n"
                     + "returnScreenshot=" + returnScreenshot.toAbsolutePath() + "\n"
                     + "scope=forced dimension correction; portal views and portal traversal untested\n");
@@ -322,7 +326,8 @@ public final class ClientDimensionSwitchSmokeCheck {
     }
 
     private record Preparation(UUID playerId, Vec3 returnPosition, Vec3 netherPosition,
-                               BlockPos overworldMarker, BlockPos netherMarker) {}
+                               BlockPos overworldMarker, BlockPos netherMarker,
+                               InitialChunkAttachmentSmokeCheck.Fixture attachmentFixture) {}
     private record Request(UUID playerId, ResourceKey<Level> dimension, Vec3 target, int id) {}
     public record Owners(ClientLevel world, LevelRenderer renderer, LevelExtractor extractor,
                          LevelRenderState state, Lightmap lightmap) {}

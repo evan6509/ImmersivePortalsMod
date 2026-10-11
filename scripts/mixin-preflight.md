@@ -118,11 +118,16 @@ Overworld → Nether → Overworld round trip. The check requires Fabric redirec
 channel negotiation, observes pending vanilla correction requests and their
 acknowledgments, waits for destination player chunks and server marker blocks,
 checks renderer/extractor/state, camera, packet listener, particle and lightmap
-ownership, and captures both destination GPU frames. Disconnect must close the
+ownership, verifies initial Fabric attachment delivery and captures both
+destination GPU frames. The attachment is set once on an unvisited Nether chunk
+with zero tracking viewers before its first send, so a later mutation cannot
+satisfy the check. Disconnect must close the
 inactive Nether lightmap while preserving the restored active Overworld manager.
 Require both `ImmPtl forced dimension switch smoke passed` and
 `ImmPtl forced dimension lightmap and ownership cleanup passed`, the final world
-marker, and `dimension-switch-report.txt`. This checks forced corrections through
+marker, `ImmPtl initial Fabric chunk attachment smoke passed`, and
+`initialFabricChunkAttachment=true` in `dimension-switch-report.txt`.
+This checks forced corrections through
 the integrated connection; portal traversal and remote multiplayer remain separate.
 
 Add `-Pclient_render_scope_smoke` to the world command for secondary-render owner

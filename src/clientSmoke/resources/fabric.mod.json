@@ -5,6 +5,7 @@
   "name": "Immersive Portals Client Verification",
   "environment": "client",
   "entrypoints": {
+    "main": ["org.immersiveportals.verification.InitialChunkAttachmentSmokeCheck"],
     "fabric-client-gametest": [
       "org.immersiveportals.verification.ClientStartupSmokeTest",
       "org.immersiveportals.verification.ClientWorldSmokeTest"
