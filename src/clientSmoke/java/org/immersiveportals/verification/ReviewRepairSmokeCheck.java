@@ -13,7 +13,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.PalettedContainerFactory;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.UpgradeData;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import qouteall.imm_ptl.core.McHelper;
+import qouteall.imm_ptl.core.ducks.IEServerPlayerEntity;
 import qouteall.imm_ptl.core.portal.LoadingIndicatorEntity;
 import qouteall.imm_ptl.core.portal.PortalPlaceholderBlock;
 import qouteall.imm_ptl.core.portal.nether_portal.FastBlockAccess;
@@ -57,7 +60,56 @@ public final class ReviewRepairSmokeCheck {
         PlaceholderBlockSmokeCheck.run(PortalPlaceholderBlock.instance.defaultBlockState());
         CommandPermissionSmokeCheck.run(level, player);
         checkBedrockReplacement(level);
+        LegacyGlobalPortalStorageSmokeCheck.run(server);
+        checkForcedRemount(player);
         System.out.println("ImmPtl PR repair smoke passed: command/wand permissions, portal/mirror/overlay persistence, bounds, placeholder state, top-section access and ceiling bedrock replacement");
+    }
+
+    private static void checkForcedRemount(ServerPlayer player) {
+        expect(!player.isPassenger(), "remount smoke requires a dismounted player");
+        var vehicle = new ArmorStand(player.level(), player.getX(), player.getY(), player.getZ());
+        var helper = (IEServerPlayerEntity) player;
+        var previousPose = player.getPose();
+        try {
+            var cooldown = Entity.class.getDeclaredField("boardingCooldown");
+            cooldown.setAccessible(true);
+            int previousCooldown = cooldown.getInt(player);
+            try {
+                var teleportId = player.connection.getClass().getDeclaredField("awaitingTeleport");
+                var pendingPosition = player.connection.getClass().getDeclaredField("awaitingPositionFromClient");
+                teleportId.setAccessible(true);
+                pendingPosition.setAccessible(true);
+                int beforeMount = teleportId.getInt(player.connection);
+                Object beforePosition = pendingPosition.get(player.connection);
+                helper.ip_startRidingWithoutTeleportRequest(vehicle);
+                expect(player.getVehicle() == vehicle, "initial force mount failed");
+                expect(teleportId.getInt(player.connection) == beforeMount
+                    && pendingPosition.get(player.connection) == beforePosition,
+                    "remount helper must bypass ServerPlayer's extra teleport correction");
+                helper.ip_stopRidingWithoutTeleportRequest();
+                expect(cooldown.getInt(player) == 0, "26.2 Player.removeVehicle must clear the dismount cooldown");
+                // Players clear the natural cooldown; inject one to verify the force contract too.
+                cooldown.setInt(player, 60);
+                expect(!player.startRiding(vehicle), "ordinary remount must fail during the boarding cooldown");
+                beforeMount = teleportId.getInt(player.connection);
+                beforePosition = pendingPosition.get(player.connection);
+                helper.ip_startRidingWithoutTeleportRequest(vehicle);
+                expect(player.getVehicle() == vehicle && vehicle.getPassengers().contains(player),
+                    "dimension-change helper must force remount despite boarding cooldown");
+                expect(teleportId.getInt(player.connection) == beforeMount
+                    && pendingPosition.get(player.connection) == beforePosition,
+                    "forced remount must not create an extra teleport correction");
+            }
+            finally {
+                helper.ip_stopRidingWithoutTeleportRequest();
+                cooldown.setInt(player, previousCooldown);
+                player.setPose(previousPose);
+            }
+        }
+        catch (ReflectiveOperationException e) {
+            throw new AssertionError("Could not verify forced remount", e);
+        }
+        System.out.println("ImmPtl forced remount smoke passed: no extra teleport correction, passenger relationship restored with an injected cooldown");
     }
 
     public static void runClientIfEnabled(Minecraft client) {

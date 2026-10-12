@@ -143,6 +143,13 @@ establish startup, working portals, or compatibility with optional renderers.
   creative/survival exceptions, load zero-valued quaternion components and legacy
   mirror walls at X=0, preserve overlay rotations, refresh loading status through
   the HUD overlay, and replace bedrock at the maximum valid block height.
+- Legacy global portal storage now imports unnamespaced files from the old
+  per-dimension folders or the relocated dimension data folder. The original file
+  is retained, future saves use the namespaced 26.2 path, and current files take
+  precedence. Unreadable files prevent empty or stale data from overwriting them.
+  Player remounting calls the three-argument superclass overload with force
+  enabled, bypassing ServerPlayer's extra teleport correction. The review's
+  natural-cooldown premise does not apply: 26.2 Player.removeVehicle clears it.
 - `checkCommandPermissions` passed 146 assertions, and required mixin preflights
   passed 66/66 server and 117/117 client targets after these repairs. The isolated
   `-Pclient_smoke -Ppr_repair_smoke runClientWorldSmoke` passed real non-operator
@@ -152,8 +159,12 @@ establish startup, working portals, or compatibility with optional renderers.
   an actual animation tick and legacy mirror survival, highest-section block
   access, placeholder state checks, all floor/ceiling bedrock columns in a
   128-block-high chunk, repeated loading status with unchanged chat history,
-  normal world rendering and disconnect cleanup. These are regression checks in
-  a disposable integrated world; portal traversal/drawing and remote multiplayer
+  legacy storage import/save/reload for the Overworld, Nether and End (both old
+  and relocated folders), retained wrapping/bedrock data, current-file precedence
+  and corrupt-file protection. Remount checks confirm no extra teleport correction
+  and restore the passenger relationship with an injected cooldown. Normal world
+  rendering and disconnect cleanup also passed. These are regression checks in a
+  disposable integrated world; portal traversal/drawing and remote multiplayer
   remain unvalidated.
 
 - `./gradlew --no-daemon build -x test` passed for the first code checkpoint

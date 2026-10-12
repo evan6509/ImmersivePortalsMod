@@ -35,7 +35,7 @@ public abstract class MixinServerPlayer extends Player implements IEServerPlayer
     
     @Override
     public void ip_startRidingWithoutTeleportRequest(Entity newVehicle) {
-        super.startRiding(newVehicle);
+        super.startRiding(newVehicle, true, true);
     }
     
     /**

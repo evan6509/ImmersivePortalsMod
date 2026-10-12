@@ -117,11 +117,20 @@ visibility/skylight/shape. Follow-up checks cover moderator/gamemaster wand acce
 and configured exceptions, half-turn quaternion save/load, legacy mirrors at
 X=0, overlay quaternion persistence, floor/ceiling bedrock replacement in a
 128-block-high chunk, and repeated client loading status without chat entries.
+Legacy saved-data fixtures check both old and relocated dimension folders for
+the Overworld, Nether and End, retained wrapping/bedrock data, namespaced saving,
+reload precedence and corrupt-file protection. The remount helper is checked for
+the absence of an extra ServerPlayer teleport correction and with an injected
+boarding cooldown (26.2 players clear their natural dismount cooldown).
 Require `ImmPtl PR repair smoke passed` and `ImmPtl loading indicator smoke passed`
-in the run log and `pullRequestRepairs=true` in `world-report.txt`. Fixtures restore
+plus `ImmPtl legacy global portal storage smoke passed` and
+`ImmPtl forced remount smoke passed` in the run log and `pullRequestRepairs=true`
+in `world-report.txt`. Fixtures restore
 the world's cheat flags, player mode/held item and temporary operator entry, mod
 permission settings, bedrock replacement map, and client chat/overlay state. This
-does not establish actual portal traversal, portal drawing, or remote multiplayer.
+also restores the player's boarding cooldown and pose and removes temporary
+saved-data directories. This does not establish a mounted dimension round trip,
+actual portal traversal, portal drawing, or remote multiplayer.
 
 Add `-Pclient_reload_smoke` to the world command for the real resource-reload
 variant. It creates a secondary Nether client world, checks independent render
