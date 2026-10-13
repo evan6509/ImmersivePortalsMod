@@ -32,11 +32,14 @@ use active submission collectors, split entities have a clipping collector,
 destination clipping uses the view/projection path and composition shader, and
 GUI portals use the secondary-view machinery. Reload/disconnect cleanup covers
 per-view owners, borrowed buffers, pipeline resources and offscreen targets.
-These are implementations awaiting further runtime verification, not a claim
-that every recursive/mirrored/split/GUI/shader scene has been proven correct. The
-latest GPU marker fixture failed: destination sky was visible without the expected
-portal/marker composition. Static repairs continue; the next game run is deferred
-under the user constraint above.
+These implementations need further runtime verification. The latest integrated
+GPU marker fixture failed: its destination readback contained End sky without the
+marker, and the source screenshot showed no portal rectangle. A hidden LWJGL probe
+of the exact shaders passed (1,196 purple pixels at 64×64, uniform block 160 bytes,
+GL error 0). A second hidden probe through the actual vanilla GPU framework also drew 1,196
+pixels. Neither initialized a Minecraft client/world or opened a visible window.
+The integrated composition failure remains unresolved; the next game run is
+deferred under the user constraint above.
 
 The peripheral fixes target the correct End world, preserve cancelled-world
 settings boundaries and rejected stack edits, reject invalid connection geometry
@@ -58,21 +61,52 @@ See `AUDIT_REPAIRS.md` for passing fixtures and any remaining failures/retries.
 | GravityChanger | Core reflective adapter for the unofficial port's attribute-based direction API; optional wrapper shares it. | `maven.modrinth:gravity-changer-unofficial-port:1.5.0-beta.1-mc26.2` |
 
 Optional source sets include main output on their compile classpaths and are
-registered with Loom. All three compile together. The default flags remain false,
+registered with Loom. All three compile and package together; default and optional
+artifacts passed content inspection. The default flags remain false,
 but the core adapters supply their current basic callbacks when those mods are
-installed. Iris 1.11.1 rejects Sodium 0.9.1; Iris 1.11.2 with Sodium 0.9.1 passed an
-ordinary-world run. A live GravityChanger startup exposed a collision redirect
-conflict and is being repaired. These facts do not establish optional portal or
-shader-pack rendering; final outcomes belong in `AUDIT_REPAIRS.md`.
+installed. Iris 1.11.1 rejects Sodium 0.9.1; Iris 1.11.2 with Sodium 0.9.1 passed
+ordinary-world runs, including Complementary Unbound r5.8.1, before the launch
+restriction. GravityChanger's movement and pose hard injection collisions are
+fixed with `WrapOperation`; all-mod no-game preflight passes, while its live rerun
+is deferred. These facts do not establish portals with optional mods or shader
+packs; individual outcomes belong in `AUDIT_REPAIRS.md`.
+
+### Verified checkpoint — `61b2125`
+
+- A clean default `build -x test` passed and the repair checkpoint was committed.
+  Mod/sources JAR inspection excluded verification helpers and stale ` 2`
+  duplicate resources and confirmed all five dimension definitions, portal shaders,
+  and core adapters.
+- Default strict preflight passed 66/66 server and 118/118 client targets. With
+  Sodium 0.9.1, Iris 1.11.2, and GravityChanger 1.5.0-beta.1, compatibility preflight
+  passed 66/66 server and 120/120 client targets, including both Sodium hooks.
+  That mode checks actual injection `require` counts; debug `expect` is disabled
+  because Iris provides alternate optional `require=0` `addMainPass` selectors.
+  Default preflight retains strict debug checks. Neither mode invokes game main.
+- All three optional source sets compile together. Standalone checks passed:
+  permissions 146; networking 4,146; chunks 32; camera 311; gravity collision 10;
+  config migration 6; portal collision geometry 33,849; mirror pipelines 8;
+  wand gizmos 5. These checks establish their context/math scenarios, not gameplay.
+- The peripheral integrated-world fixture passed actual alternate-dimension chunks,
+  End platform placement, legacy shapes, reverse registrations, rejected-stack
+  preservation, and box copies. Mounted/finite validation, seat inverse, private
+  visibility, and delayed remote mining also passed their runtime fixtures.
+
+Build/artifact, target transformation, hidden shader drawing, ordinary-world
+startup, and portal gameplay remain separate gates. The integrated portal image
+check has not passed. The nested riding fixture now uses registered-entity lookup
+for hidden sections, but its rerun and receiving-world client retries remain
+pending. This checkpoint does not establish that all audit findings are resolved.
 
 ### Current verification still required
 
 After game launches are authorized again, rerun the failed portal GPU marker/image
-and resource-disposal fixture, and any failing travel/client-retry gates. Then separately exercise actual
+and resource-disposal fixture, the corrected nested riding fixture, receiving-world
+client retries, and live GravityChanger startup. Then separately exercise actual
 portal traversal, mounted round trips, remote multiplayer, dedicated-server world
 ticking, destination walls in third person, recursive/split/mirrored/GUI views,
 Fabulous/Vulkan, and optional shader/mod combinations. Keep verification helpers
-out of published artifacts and record the final packaged build and commit.
+out of published artifacts and record additional validated checkpoints.
 
 ## Earlier checkpoints — October 10–11
 

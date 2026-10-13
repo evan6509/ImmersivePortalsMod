@@ -37,7 +37,10 @@ public final class ClippedEntityCollector {
                 return proxy(((SubmitNodeCollector) collector).order((int) args[0]), OrderedSubmitNodeCollector.class, planes);
             }
             if (method.getName().equals("submitModel") && args.length == 10 && args[3] instanceof RenderType renderType
-                && renderType.primitiveTopology() == PrimitiveTopology.QUADS) {
+                && renderType.primitiveTopology() == PrimitiveTopology.QUADS
+                // Custom geometry has no native outline/crumbling metadata.
+                // Preserve those features until their geometry can be split.
+                && (int) args[8] == 0 && args[9] == null) {
                 Model model = (Model) args[0];
                 Object state = args[1];
                 PoseStack stack = (PoseStack) args[2];
