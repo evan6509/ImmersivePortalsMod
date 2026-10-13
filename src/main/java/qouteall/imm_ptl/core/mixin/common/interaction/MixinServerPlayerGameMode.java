@@ -2,6 +2,7 @@ package qouteall.imm_ptl.core.mixin.common.interaction;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
@@ -39,6 +40,20 @@ public class MixinServerPlayerGameMode {
     
     @Unique
     private ServerLevel ip_destroyPosLevel;
+
+    // The delayed destroy calls other game-mode methods after the packet's
+    // context has ended. Keep their world reads and replies in the same context.
+    @WrapMethod(method = "tick")
+    private void ip_tickInDestroyWorld(Operation<Void> original) {
+        if (ip_destroyPosLevel == null) {
+            original.call();
+            return;
+        }
+        BlockManipulationServer.withRedirect(
+            new BlockManipulationServer.Context(ip_destroyPosLevel, null),
+            () -> original.call()
+        );
+    }
     
     @Unique
     private ServerLevel ip_getActualWorld() {

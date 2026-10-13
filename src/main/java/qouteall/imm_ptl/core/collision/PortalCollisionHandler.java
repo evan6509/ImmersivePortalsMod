@@ -227,7 +227,7 @@ public class PortalCollisionHandler {
                 collided = handleOtherSideMove(
                     entity, collided,
                     indirectCollidingPortal, boxOtherSide,
-                    collidingPortal.transformPoint(transformedEyePos),
+                    indirectCollidingPortal.transformPoint(transformedEyePos),
                     portalLayer + 1
                 );
             }

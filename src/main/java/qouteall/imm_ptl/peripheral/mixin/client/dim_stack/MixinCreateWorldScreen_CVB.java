@@ -1,26 +1,37 @@
 package qouteall.imm_ptl.peripheral.mixin.client.dim_stack;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldCallback;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationContext;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
+import net.minecraft.client.gui.screens.worldselection.WorldOpenFlows;
+import net.minecraft.core.LayeredRegistryAccess;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.RegistryLayer;
+import net.minecraft.server.ReloadableServerResources;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.WorldDimensions;
 import net.minecraft.world.level.levelgen.presets.WorldPreset;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.storage.LevelDataAndDimensions;
+import net.minecraft.world.level.storage.LevelStorageSource;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import qouteall.imm_ptl.peripheral.dim_stack.DimStackGuiController;
+import qouteall.imm_ptl.peripheral.dim_stack.DimStackInfo;
 import qouteall.imm_ptl.peripheral.dim_stack.DimStackManagement;
 import qouteall.imm_ptl.peripheral.dim_stack.DimensionStackAPI;
 import qouteall.imm_ptl.peripheral.ducks.IECreateWorldScreen;
@@ -47,6 +58,9 @@ public abstract class MixinCreateWorldScreen_CVB extends Screen implements IECre
     
     @Nullable
     private DimStackGuiController ip_dimStackController;
+    @Unique
+    @Nullable
+    private DimStackInfo ip_pendingDimStack;
     
     protected MixinCreateWorldScreen_CVB(Component title) {
         super(title);
@@ -62,8 +76,8 @@ public abstract class MixinCreateWorldScreen_CVB extends Screen implements IECre
         Optional<ResourceKey<WorldPreset>> optional, OptionalLong optionalLong,
         CreateWorldCallback createWorldCallback, CallbackInfo ci
     ) {
-        DimStackManagement.dimStackToApply = DimStackManagement.getDimStackPreset();
-        if (DimStackManagement.dimStackToApply != null) {
+        ip_pendingDimStack = DimStackManagement.getDimStackPreset();
+        if (ip_pendingDimStack != null) {
             LOGGER.info("[ImmPtl] Applying dimension stack preset");
         }
     }
@@ -76,7 +90,7 @@ public abstract class MixinCreateWorldScreen_CVB extends Screen implements IECre
                 this_,
                 () -> portal_getDimensionList(),
                 info -> {
-                    DimStackManagement.dimStackToApply = info;
+                    ip_pendingDimStack = info;
                     Minecraft.getInstance().setScreenAndShow(this_);
                 }
             );
@@ -84,6 +98,31 @@ public abstract class MixinCreateWorldScreen_CVB extends Screen implements IECre
         }
         
         Minecraft.getInstance().setScreenAndShow(ip_dimStackController.view);
+    }
+
+    // Publish only after directory creation succeeds, and clear even when world startup throws.
+    @WrapOperation(method = "createNewWorld", at = @At(value = "INVOKE", target =
+        "Lnet/minecraft/client/gui/screens/worldselection/WorldOpenFlows;createLevelFromExistingSettings(Lnet/minecraft/world/level/storage/LevelStorageSource$LevelStorageAccess;Lnet/minecraft/server/ReloadableServerResources;Lnet/minecraft/core/LayeredRegistryAccess;Lnet/minecraft/world/level/storage/LevelDataAndDimensions$WorldDataAndGenSettings;Ljava/util/Optional;)V"))
+    private void ip_beginCreatingWorld(
+        WorldOpenFlows flows, LevelStorageSource.LevelStorageAccess storage,
+        ReloadableServerResources resources, LayeredRegistryAccess<RegistryLayer> registries,
+        LevelDataAndDimensions.WorldDataAndGenSettings settings, Optional<GameRules> rules,
+        Operation<Void> original
+    ) {
+        DimStackManagement.dimStackToApply = ip_pendingDimStack == null ? null : ip_pendingDimStack.copy();
+        try {
+            original.call(flows, storage, resources, registries, settings, rules);
+        }
+        catch (RuntimeException | Error e) {
+            DimStackManagement.dimStackToApply = null;
+            throw e;
+        }
+    }
+
+    @Inject(method = "onClose", at = @At("HEAD"))
+    private void ip_cancelCreatingWorld(CallbackInfo ci) {
+        ip_pendingDimStack = null;
+        DimStackManagement.dimStackToApply = null;
     }
     
     private List<ResourceKey<Level>> portal_getDimensionList() {

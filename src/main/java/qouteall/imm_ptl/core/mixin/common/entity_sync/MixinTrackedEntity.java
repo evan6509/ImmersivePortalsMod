@@ -235,6 +235,9 @@ public abstract class MixinTrackedEntity implements IETrackedEntity {
         if (entity == player) {
             return false;
         }
+        if (!entity.broadcastToPlayer(player)) {
+            return false;
+        }
         
         return rec.distanceToSource * 16 + 8 <= effectiveRange;
     }

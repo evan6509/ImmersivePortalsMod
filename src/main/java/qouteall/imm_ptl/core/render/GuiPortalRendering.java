@@ -2,6 +2,8 @@ package qouteall.imm_ptl.core.render;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.opengl.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
+import org.joml.Vector4f;
 import com.mojang.logging.LogUtils;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -39,49 +41,25 @@ public class GuiPortalRendering {
         WorldRenderInfo worldRenderInfo,
         RenderTarget framebuffer
     ) {
-        RenderStates.basicProjectionMatrix = null;
-        
-        CHelper.checkGlError();
-        
-        ((IECamera) RenderStates.originalCamera).ip_resetState(
-            worldRenderInfo.cameraPos, worldRenderInfo.world
-        );
-        
+        var oldProjection = RenderStates.basicProjectionMatrix;
         Validate.isTrue(renderingFrameBuffer == null);
         renderingFrameBuffer = framebuffer;
-        
-        MyRenderHelper.restoreViewPort();
-        
         RenderTarget mcFb = MyGameRenderer.client.gameRenderer.mainRenderTarget();
-        
         Validate.isTrue(mcFb != framebuffer);
-        
-        ((IEMinecraftClient) MyGameRenderer.client).ip_setFrameBuffer(framebuffer);
-        
-        if (!worldRenderInfo.doRenderSky) {
-            // pre-clear the framebuffer with 0 alpha, if it doesn't render the sky
-            GlStateManager._colorMask(1, 1);
+        try {
+            RenderStates.basicProjectionMatrix = null;
+            ((IEMinecraftClient) MyGameRenderer.client).ip_setFrameBuffer(framebuffer);
+            RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
+                framebuffer.getColorTexture(), new Vector4f(0, 0, 0, worldRenderInfo.doRenderSky ? 1 : 0),
+                framebuffer.getDepthTexture(), 0
+            );
+            IPCGlobal.renderer.invokeWorldRendering(worldRenderInfo);
         }
-        
-        // TODO: MC 26.2 port - framebuffer bindWrite/clear removed
-        
-        IPCGlobal.renderer.prepareRendering();
-        
-        IPCGlobal.renderer.invokeWorldRendering(worldRenderInfo);
-        
-        IPCGlobal.renderer.finishRendering();
-        
-        ((IEMinecraftClient) MyGameRenderer.client).ip_setFrameBuffer(mcFb);
-        
-        // TODO: MC 26.2 port - framebuffer bindWrite removed
-        
-        renderingFrameBuffer = null;
-        
-        MyRenderHelper.restoreViewPort();
-        
-        CHelper.checkGlError();
-        
-        RenderStates.basicProjectionMatrix = null;
+        finally {
+            ((IEMinecraftClient) MyGameRenderer.client).ip_setFrameBuffer(mcFb);
+            renderingFrameBuffer = null;
+            RenderStates.basicProjectionMatrix = oldProjection;
+        }
     }
     
     private static final HashMap<RenderTarget, WorldRenderInfo> renderingTasks = new HashMap<>();
@@ -108,12 +86,12 @@ public class GuiPortalRendering {
     
     // Not API
     public static void _onGameRenderEnd() {
-        renderingTasks.forEach((frameBuffer, worldRendering) -> {
-            renderWorldIntoFrameBuffer(
-                worldRendering, frameBuffer
-            );
-        });
-        renderingTasks.clear();
+        try {
+            renderingTasks.forEach((frameBuffer, worldRendering) -> renderWorldIntoFrameBuffer(worldRendering, frameBuffer));
+        }
+        finally {
+            renderingTasks.clear();
+        }
     }
     
     // not API

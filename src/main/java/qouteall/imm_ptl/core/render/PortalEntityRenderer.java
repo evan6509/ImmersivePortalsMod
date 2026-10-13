@@ -38,8 +38,9 @@ public class PortalEntityRenderer extends EntityRenderer<Portal, PortalEntityRen
         CameraRenderState cameraRenderState
     ) {
         IPCGlobal.renderer.renderPortalInEntityRenderer(state.portal);
-        
-        // TODO: port overlay and debug rendering to new submit API
+        if (OverlayRendering.shouldRenderOverlay(state.portal)) {
+            OverlayRendering.onRenderPortalEntity(state.portal, matrixStack, submitNodeCollector);
+        }
     }
     
     // REMOVED in MC 26.2: getTextureLocation no longer overrides a supertype method

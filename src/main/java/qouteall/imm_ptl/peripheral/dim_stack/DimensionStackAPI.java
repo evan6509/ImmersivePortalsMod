@@ -10,8 +10,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import org.jetbrains.annotations.Nullable;
-// TODO: re-implement without DimLib
-// import qouteall.dimlib.api.DimensionAPI;
 
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -47,16 +45,12 @@ public class DimensionStackAPI {
         );
     
     /**
-     * This event is fired before new dimension stack configuration gets applied.
-     * This event will be fired in two cases:
-     * 1.
-     * When initializing a server and is initializing dimension stack, this event will fire.
-     * In this case, the `dimStackInfo` parameter will not be null.
-     * It will fire inside {@link DimensionAPI#SERVER_DIMENSIONS_LOAD_EVENT} so you can add dimensions via {@link DimensionAPI#addDimension(MinecraftServer, Identifier, LevelStem)} at this time.
-     *
-     * 2.
-     * After using `/portal dimension_stack` command, this event will also fire,
-     * but this time the `dimStackInfo` parameter will be null.
+     * Called before validating and applying a stack. For a new world this runs before
+     * spawn generation, when only the Overworld ServerLevel exists; other dimension
+     * definitions are available through the level-stem registry. Changes made by a
+     * listener are snapshotted before selecting the spawn bedrock replacement.
+     * For command edits and existing-world presets, all ServerLevels already exist.
+     * Dimension definitions must be supplied through datapacks before world creation.
      */
     public static final Event<DimensionStackPreUpdateCallback> DIMENSION_STACK_PRE_UPDATE_EVENT =
         EventFactory.createArrayBacked(

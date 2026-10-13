@@ -21,6 +21,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import qouteall.imm_ptl.core.ducks.IECamera;
 import qouteall.imm_ptl.core.render.CrossPortalEntityRenderer;
+import qouteall.imm_ptl.core.render.CameraProjection;
+import com.mojang.blaze3d.systems.RenderSystem;
 import qouteall.imm_ptl.core.render.TransformationManager;
 import qouteall.imm_ptl.core.render.context_management.PortalRendering;
 import qouteall.imm_ptl.core.render.context_management.RenderStates;
@@ -59,13 +61,16 @@ public abstract class MixinCamera implements IECamera {
 
     @Unique
     private Matrix4f ip_projectionForView(Matrix4f vanillaProjection) {
-        if (TransformationManager.isIsometricView) {
-            return TransformationManager.getIsometricProjection();
+        Matrix4f result = TransformationManager.isIsometricView ? TransformationManager.getIsometricProjection()
+            : PortalRendering.isRendering() && RenderStates.basicProjectionMatrix != null
+            ? new Matrix4f(RenderStates.basicProjectionMatrix) : new Matrix4f(vanillaProjection);
+        if (PortalRendering.isRendering()) {
+            Camera camera = (Camera) (Object) this;
+            Matrix4f view = TransformationManager.processTransformation(camera, getViewRotationMatrix(new Matrix4f()));
+            result = CameraProjection.clipNearPlane(result, view, camera.position(), PortalRendering.getActiveClippingPlane(),
+                RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
         }
-        if (PortalRendering.isRendering() && RenderStates.basicProjectionMatrix != null) {
-            return new Matrix4f(RenderStates.basicProjectionMatrix);
-        }
-        return vanillaProjection;
+        return result;
     }
 
     @WrapOperation(
@@ -84,7 +89,12 @@ public abstract class MixinCamera implements IECamera {
             : viewRotation;
         // Never change Camera's cached rotation matrix. Extraction must begin
         // with the same unmodified vanilla rotation before applying the transform.
-        original.call(camera, transformedView, ip_projectionForView(cullingProjection), cameraPos);
+        // The raster near plane deliberately excludes the camera. Vanilla's
+        // section traversal expands its frustum to contain the camera cube,
+        // which cannot succeed with that plane and shifts the culling origin.
+        // Keep its ordinary near plane; the GPU projection clips the geometry.
+        Matrix4f projection = TransformationManager.isIsometricView ? TransformationManager.getIsometricProjection() : cullingProjection;
+        original.call(camera, transformedView, projection, cameraPos);
     }
 
     @WrapOperation(

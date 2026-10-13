@@ -25,6 +25,7 @@ import qouteall.imm_ptl.core.chunk_loading.ChunkLoader;
 import qouteall.imm_ptl.core.chunk_loading.DimensionalChunkPos;
 import qouteall.imm_ptl.core.render.GuiPortalRendering;
 import qouteall.imm_ptl.core.render.MyRenderHelper;
+import qouteall.imm_ptl.core.render.PortalGpuRenderer;
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 import qouteall.q_misc_util.api.McRemoteProcedureCall;
 import qouteall.q_misc_util.my_util.DQuaternion;
@@ -185,14 +186,11 @@ public class ExampleGuiPortalRendering {
             GuiPortalRendering.submitNextFrameRendering(worldRenderInfo, frameBuffer);
             
             // Draw the framebuffer
-            int h = minecraft.getWindow().getHeight();
-            int w = minecraft.getWindow().getWidth();
-            MyRenderHelper.drawFramebufferWithBounds(
-                frameBuffer,
-                true, // enable alpha blend
-                false, // don't modify alpha
-                (int) (w * 0.2f), (int) (w * 0.8f),
-                (int) (h * 0.2f), (int) (h * 0.8f)
+            guiGraphics.blit(
+                frameBuffer.getColorTextureView(), PortalGpuRenderer.sampler(),
+                (int) (width * 0.2f), (int) (height * 0.2f),
+                (int) (width * 0.6f), (int) (height * 0.6f),
+                0, 1, 1, 0
             );
             
             guiGraphics.centeredText(

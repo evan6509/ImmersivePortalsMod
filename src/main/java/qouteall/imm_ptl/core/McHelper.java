@@ -13,6 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.ClickEvent;
@@ -304,12 +305,22 @@ public class McHelper {
     
     /**
      * {@link Entity#positionRider(Entity)}
-     * TODO fix for non-default gravity
      */
     public static Vec3 getVehicleOffsetFromPassenger(Entity vehicle, Entity passenger) {
         Vec3 vehicleAttachmentPoint = passenger.getVehicleAttachmentPoint(vehicle);
-        
-        return vehicleAttachmentPoint;
+        Vec3 passengerAttachmentPoint = vehicle.getPassengerRidingPosition(passenger)
+            .subtract(vehicle.position());
+        // The unofficial GravityChanger port rotates both local attachments by
+        // the mount's gravity before positioning its rider.
+        Direction gravity = GravityChangerInterface.invoker.getGravityDirection(vehicle);
+        Vec3 worldVehicleAttachment = GravityChangerInterface.invoker.transformPlayerToWorld(
+            gravity, vehicleAttachmentPoint
+        );
+        Vec3 worldPassengerAttachment = GravityChangerInterface.invoker.transformPlayerToWorld(
+            gravity, passengerAttachmentPoint
+        );
+        // Invert Entity.positionRider: rider = mount + seat - rider attachment.
+        return worldVehicleAttachment.subtract(worldPassengerAttachment);
     }
     
     public static void adjustVehicle(Entity entity) {

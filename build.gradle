@@ -51,20 +51,37 @@ sourceSets {
     }
     if (project.enable_sodium.equals('true')) {
         sodium {
-            compileClasspath += sourceSets.main.compileClasspath
+            compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
             runtimeClasspath += sourceSets.main.runtimeClasspath
         }
     }
     if (project.enable_iris.equals('true')) {
         iris {
-            compileClasspath += sourceSets.main.compileClasspath
+            compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
             runtimeClasspath += sourceSets.main.runtimeClasspath
         }
     }
     if (project.enable_gravity_changer.equals('true')) {
         gravityChanger {
-            compileClasspath += sourceSets.main.compileClasspath
+            compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
             runtimeClasspath += sourceSets.main.runtimeClasspath
+        }
+    }
+}
+
+// Loom's main run classpath must contain each enabled optional output as well
+// as its mod classpath group, otherwise its declared mixin resource is missing.
+if (project.enable_sodium.equals('true')) sourceSets.main.runtimeClasspath += sourceSets.sodium.output
+if (project.enable_iris.equals('true')) sourceSets.main.runtimeClasspath += sourceSets.iris.output
+if (project.enable_gravity_changer.equals('true')) sourceSets.main.runtimeClasspath += sourceSets.gravityChanger.output
+
+loom {
+    mods {
+        immersive_portals {
+            sourceSet sourceSets.main
+            if (project.enable_sodium.equals('true')) sourceSet sourceSets.sodium
+            if (project.enable_iris.equals('true')) sourceSet sourceSets.iris
+            if (project.enable_gravity_changer.equals('true')) sourceSet sourceSets.gravityChanger
         }
     }
 }
@@ -93,12 +110,16 @@ if (project.hasProperty('client_smoke')) {
             }
             clientWorldSmoke {
                 inherit clientSmoke
-                runDirectory.set(project.layout.buildDirectory.dir('client-world-smoke/run'))
+                runDirectory.set(project.layout.buildDirectory.dir(project.hasProperty('client_shader_smoke')
+                    ? 'client-world-smoke/shader-run' : 'client-world-smoke/run'))
                 property 'immptl.clientSmoke.world', 'true'
                 property 'immptl.clientSmoke.reload', project.hasProperty('client_reload_smoke').toString()
                 property 'immptl.clientSmoke.teleport', project.hasProperty('client_teleport_smoke').toString()
                 property 'immptl.clientSmoke.render_scope', project.hasProperty('client_render_scope_smoke').toString()
                 property 'immptl.clientSmoke.pr_repairs', project.hasProperty('pr_repair_smoke').toString()
+                property 'immptl.clientSmoke.audit_repairs', project.hasProperty('audit_repair_smoke').toString()
+                property 'immptl.clientSmoke.audit_render', project.hasProperty('audit_render_smoke').toString()
+                property 'immptl.clientSmoke.audit_travel', project.hasProperty('audit_travel_smoke').toString()
                 property 'immptl.clientSmoke.output', project.layout.buildDirectory.dir('client-world-smoke/output').get().asFile.absolutePath
             }
         }
@@ -125,6 +146,17 @@ dependencies {
 
     compileOnly "maven.modrinth:modmenu:${modmenu_version}"
 
+    if (project.hasProperty('client_sodium_smoke')) {
+        runtimeOnly "${project.sodium_path}"
+    }
+    if (project.hasProperty('client_iris_smoke')) {
+        runtimeOnly "${project.sodium_path}"
+        runtimeOnly "${project.iris_path}"
+    }
+    if (project.hasProperty('client_gravity_smoke')) {
+        runtimeOnly "${project.gravity_changer_path}"
+    }
+
     if (project.enable_sodium.equals('true')) {
         compileOnly "${project.sodium_path}"
         sodiumCompileOnly "${project.sodium_path}"
@@ -133,9 +165,6 @@ dependencies {
     if (project.enable_iris.equals('true')) {
         compileOnly "${project.iris_path}"
         irisCompileOnly "${project.iris_path}"
-        implementation "org.anarres:jcpp:1.4.14"
-        implementation 'io.github.douira:glsl-transformer:2.0.0-pre13'
-        implementation 'org.antlr:antlr4-runtime:4.11.1'
     }
 
     if (project.enable_gravity_changer.equals('true')) {
@@ -279,12 +308,34 @@ tasks.register('checkCommandPermissions', JavaExec) {
     timeout = Duration.ofMinutes(1)
 }
 
+tasks.register('checkConfigMigration', JavaExec) {
+    group = 'verification'
+    description = 'Check legacy config migration preserves current options and retained backups.'
+    dependsOn 'classes', 'mixinAuditClasses'
+    classpath = sourceSets.mixinAudit.runtimeClasspath
+    mainClass = 'org.immersiveportals.verification.ConfigMigrationCheck'
+    timeout = Duration.ofMinutes(1)
+}
+
+tasks.register('checkGravityCollisionMath', JavaExec) {
+    group = 'verification'
+    description = 'Check collision resolution follows transformed gravity axes without launching Minecraft.'
+    dependsOn 'classes', 'mixinAuditClasses'
+    classpath = sourceSets.mixinAudit.runtimeClasspath
+    mainClass = 'org.immersiveportals.verification.GravityCollisionMathCheck'
+}
+
 ['server', 'client'].each { side ->
     def originalRun = tasks.named("run${side.capitalize()}")
+    def auditSourceSets = [sourceSets.main]
+    if (project.enable_sodium.equals('true')) auditSourceSets.add(sourceSets.sodium)
+    if (project.enable_iris.equals('true')) auditSourceSets.add(sourceSets.iris)
+    if (project.enable_gravity_changer.equals('true')) auditSourceSets.add(sourceSets.gravityChanger)
     tasks.register("check${side.capitalize()}Mixins", JavaExec) {
         group = 'verification'
         description = "Apply required ${side} mixins through Knot without starting Minecraft."
         dependsOn 'classes', 'mixinAuditClasses', 'configureLaunch'
+        dependsOn auditSourceSets.collect { it.classesTaskName }
         timeout = Duration.ofMinutes(2)
 
         // Preserve Loom's selected libraries and mod classpath groups. Client
@@ -306,10 +357,15 @@ tasks.register('checkCommandPermissions', JavaExec) {
                 '-Dfabric.dli.main=org.immersiveportals.verification.MixinApplicationPreflight',
                 "-Dimmptl.mixinAudit.side=${side}",
                 "-Dimmptl.mixinAudit.resources=${sourceSets.main.output.resourcesDir.absolutePath}",
-                "-Dimmptl.mixinAudit.classes=${sourceSets.main.output.classesDirs.asPath}",
+                "-Dimmptl.mixinAudit.classes=${files(auditSourceSets.collect { it.output.classesDirs }).asPath}",
+                "-Dimmptl.mixinAudit.includeOptional=${project.hasProperty('compat_preflight')}",
                 "-Dimmptl.mixinAudit.report=${auditDirectory.get().file('report.tsv').asFile.absolutePath}",
                 '-Dmixin.debug.verbose=true',
-                '-Dmixin.debug.countInjections=true',
+                // Optional mods can intentionally declare alternate require=0
+                // selectors (Iris has two addMainPass descriptors). Keep strict
+                // expectations for the core audit; compatibility runs enforce
+                // actual require counts without rejecting the unused variant.
+                "-Dmixin.debug.countInjections=${!project.hasProperty('compat_preflight')}",
                 '-Dmixin.dumpTargetOnFailure=true'
             ]
         } as org.gradle.process.CommandLineArgumentProvider)

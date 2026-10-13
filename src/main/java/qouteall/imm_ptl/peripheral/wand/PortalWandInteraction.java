@@ -832,7 +832,7 @@ public class PortalWandInteraction {
             player.level().dimension(),
             origin,
             orientation,
-            originalThisSide.width(), originalThisSide.height()
+            originalThisSide.width(), originalThisSide.height(), originalThisSide.thickness()
         );
         
         portal.setPortalState(UnilateralPortalState.combine(

@@ -3,7 +3,14 @@ package org.immersiveportals.verification;
 import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
+import net.minecraft.world.phys.Vec3;
 import qouteall.imm_ptl.core.render.CameraProjection;
+import qouteall.imm_ptl.core.render.PortalDrawUniforms;
+import qouteall.q_misc_util.my_util.Plane;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 
 /** Pure projection verification; does not initialize Minecraft or a GPU. */
 public final class CameraProjectionCheck {
@@ -61,8 +68,60 @@ public final class CameraProjectionCheck {
             }
             Matrix4f minimized = CameraProjection.isometric(0, 0, viewLength, zeroToOne);
             expect(minimized.isFinite(), "a minimized window must not produce an infinite projection");
+            verifyDestinationClipping(zeroToOne);
         }
+        verifyDrawUniforms();
         System.out.println("Camera projection verification passed: " + assertions + " assertions");
+    }
+
+    private static void verifyDestinationClipping(boolean zeroToOne) {
+        // The actual vanilla draw projection has an infinite far plane. Its
+        // reversed near clip coordinate is +1 on both supported device ranges.
+        Matrix4f projection = new Matrix4f().zero()
+            .m00(0.8033F).m11(1.428F).m22(zeroToOne ? 0 : 1)
+            .m23(-1).m32(zeroToOne ? 0.05F : 0.1F);
+        Vec3 camera = new Vec3(100, 80, -1000);
+        Matrix4f view = new Matrix4f().rotateY((float) Math.PI / 2);
+        for (Vec3 normal : new Vec3[]{new Vec3(1, 0, 0), new Vec3(1, 0.25, 0.1).normalize()}) {
+            Plane plane = new Plane(camera.add(4, 0, 0), normal);
+            Matrix4f original = new Matrix4f(projection);
+            Matrix4f clipped = CameraProjection.clipNearPlane(projection, view, camera, plane, zeroToOne);
+            Matrix4f mvp = new Matrix4f(clipped).mul(view);
+            near(project(mvp, 4, 0, 0).z, 1, "destination plane is the reversed near boundary");
+            expect(project(mvp, 2, 0, 0).z > 1, "geometry on the camera side is clipped");
+            float remaining = project(mvp, 7, 0, 0).z;
+            expect(remaining < 1 && remaining > (zeroToOne ? 0 : -1), "destination marker remains in the clip depth range");
+            Vector3f basicPoint = project(new Matrix4f(projection).mul(view), 7, 1, 1);
+            Vector3f clippedPoint = project(mvp, 7, 1, 1);
+            near(clippedPoint.x, basicPoint.x, "oblique clipping preserves horizontal screen position");
+            near(clippedPoint.y, basicPoint.y, "oblique clipping preserves vertical screen position");
+            expect(clipped.isFinite() && projection.equals(original), "near clipping is finite and preserves the original projection");
+        }
+        Matrix4f finiteCull = new Matrix4f().perspective(1.22F, 16.0F / 9, 0.05F, 1024, zeroToOne).mul(view);
+        FrustumIntersection frustum = new FrustumIntersection(finiteCull);
+        expect(frustum.testPoint(7, 0, 0), "the finite terrain frustum includes the destination marker");
+        expect(frustum.testPoint(2, 0, 0), "terrain culling retains camera-side geometry for GPU clipping");
+        near(project(new Matrix4f(projection).mul(view), 4, 0, 0).z,
+            zeroToOne ? 0.0125F : -0.975F, "portal plane depth agrees with the captured source draw");
+    }
+
+    private static void verifyDrawUniforms() {
+        ByteBuffer data = ByteBuffer.allocateDirect(PortalDrawUniforms.SIZE).order(ByteOrder.nativeOrder());
+        Matrix4f first = new Matrix4f().scale(2, 3, 4).translate(5, 6, 7);
+        Matrix4f second = new Matrix4f().rotateX(0.37F).translate(8, 9, 10);
+        PortalDrawUniforms.write(data, first, new Vector4f(11, 12, 13, 14), second, true, false);
+        expect(data.position() == 160, "PortalDraw fills the complete160-byte std140 block");
+        float[] values = new float[16];
+        first.get(values);
+        for (int i = 0; i < values.length; i++) near(data.getFloat(i * 4), values[i], "source MVP column-major word" + i);
+        near(data.getFloat(64), 11, "clip vector starts at byte64");
+        near(data.getFloat(76), 14, "clip vector ends at byte76");
+        second.get(values);
+        for (int i = 0; i < values.length; i++) near(data.getFloat(80 + i * 4), values[i], "destination transform word" + i);
+        near(data.getFloat(144), 1, "fuse flag starts at byte144");
+        near(data.getFloat(148), 0, "GL clip-range flag is at byte148");
+        near(data.getFloat(152), 0, "reserved GPU mode is initialized");
+        near(data.getFloat(156), 0, "reserved final GPU mode is initialized");
     }
 
     private static Vector3f project(Matrix4f matrix, float x, float y, float z) {

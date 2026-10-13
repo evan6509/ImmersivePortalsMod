@@ -12,6 +12,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
+import com.mojang.blaze3d.vertex.QuadInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
@@ -50,15 +51,6 @@ public class OverlayRendering {
         PoseStack matrixStack,
         SubmitNodeCollector vertexConsumerProvider
     ) {
-        if (IrisInterface.invoker.isShaders()) {
-            if (!shaderOverlayWarned) {
-                shaderOverlayWarned = true;
-                CHelper.printChat("[Immersive Portals] Portal overlay cannot be rendered with shaders");
-            }
-            
-            return;
-        }
-        
         if (portal instanceof BreakablePortalEntity) {
             renderBreakablePortalOverlay(
                 ((BreakablePortalEntity) portal),
@@ -101,7 +93,37 @@ public class OverlayRendering {
         PoseStack matrixStack,
         SubmitNodeCollector vertexConsumerProvider
     ) {
-        // TODO: MC 26.2 port - needs replacement for removed BlockRenderDispatcher/BakedModel API
-        // The new API uses BlockStateModelSet.get(blockState) and submitBlockModel() on OrderedSubmitNodeCollector
+        var overlay = portal.getActualOverlay();
+        if (overlay == null || portal.blockPortalShape == null) {
+            return;
+        }
+        var model = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(overlay.blockState());
+        List<BakedQuad> quads = List.copyOf(getQuads(model, portal.getNormal()));
+        int alpha = (int) Math.round(Math.max(0, Math.min(1, overlay.opacity())) * 255);
+        Vec3 offset = portal.getNormal().scale(overlay.offset() + 0.001);
+        for (BlockPos block : portal.blockPortalShape.area) {
+            Vec3 relative = Vec3.atLowerCornerOf(block).subtract(portal.getOriginPos()).add(offset);
+            matrixStack.pushPose();
+            try {
+                matrixStack.translate(relative.x, relative.y, relative.z);
+                if (overlay.rotation() != null) {
+                    matrixStack.translate(0.5, 0.5, 0.5);
+                    matrixStack.mulPose(overlay.rotation().toMcQuaternion());
+                    matrixStack.translate(-0.5, -0.5, -0.5);
+                }
+                vertexConsumerProvider.submitCustomGeometry(matrixStack, Sheets.translucentBlockItemSheet(), (pose, vertices) -> {
+                    QuadInstance instance = new QuadInstance();
+                    instance.setColor(alpha << 24 | 0xFFFFFF);
+                    instance.setLightCoords(0xF000F0);
+                    instance.setOverlayCoords(OverlayTexture.NO_OVERLAY);
+                    for (BakedQuad quad : quads) {
+                        vertices.putBakedQuad(pose, quad, instance);
+                    }
+                });
+            }
+            finally {
+                matrixStack.popPose();
+            }
+        }
     }
 }

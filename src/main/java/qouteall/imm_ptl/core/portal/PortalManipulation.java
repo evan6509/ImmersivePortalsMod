@@ -167,6 +167,7 @@ public class PortalManipulation {
         newPortal.setWidth(portal.getWidth());
         newPortal.setHeight(portal.getHeight());
         newPortal.setAxisW(portal.getAxisW());
+        newPortal.setThickness(portal.getThickness());
         newPortal.setAxisH(portal.getAxisH());
         
         newPortal.setPortalShape(portal.getPortalShape().cloneIfNecessary());

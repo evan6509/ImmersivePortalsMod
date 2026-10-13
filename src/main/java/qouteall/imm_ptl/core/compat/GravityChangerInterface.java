@@ -53,6 +53,11 @@ public class GravityChangerInterface {
         public void setWorldVelocity(Entity entity, Vec3 newVelocity) {
             entity.setDeltaMovement(newVelocity);
         }
+
+        /** Preserve movement bookkeeping when portal collision replaces the mod's collision call. */
+        public void recordCollisionMovement(Entity entity, Vec3 attemptedMove, Vec3 collidedMove) {
+            // No additional bookkeeping without GravityChanger.
+        }
         
         public Vec3 transformPlayerToWorld(Direction gravity, Vec3 vec3d) {
             return vec3d;

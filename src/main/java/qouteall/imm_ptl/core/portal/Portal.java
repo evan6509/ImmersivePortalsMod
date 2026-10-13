@@ -11,6 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.util.ProblemReporter;
@@ -278,11 +279,14 @@ public class Portal extends Entity implements
         
         if (!compoundTag.child("portalShape").isPresent()) {
             // upgrade old data
-            Mesh2D mesh2D = null;
-            
-            compoundTag.child("specialShape").ifPresent(specialShapeTag -> {
-                // old data format - skip upgrade path for now
-            });
+            Mesh2D mesh2D = compoundTag.read("specialShape", Codec.DOUBLE.listOf())
+                .map(values -> {
+                    ListTag tag = new ListTag();
+                    values.forEach(value -> tag.add(DoubleTag.valueOf(value)));
+                    return compoundTag.getBooleanOr("shapeNormalized", false)
+                        ? GeometryPortalShape.readOldMeshFromTag(tag)
+                        : GeometryPortalShape.readOldMeshFromTagNonNormalized(tag, width / 2, height / 2);
+                }).orElse(null);
             
             if (mesh2D == null) {
                 portalShape = RectangularPortalShape.INSTANCE;

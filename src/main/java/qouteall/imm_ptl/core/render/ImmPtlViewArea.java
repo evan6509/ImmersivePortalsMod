@@ -130,11 +130,9 @@ public class ImmPtlViewArea extends RotatingSectionStorage<RenderSection> {
             return null;
         }
 
-        RenderSection section = getValue(cx, cy, cz);
-        if (section != null) {
-            ((IERenderSection) section).portal_setMark(timeMark);
-        }
-        return section;
+        // Discovery owns the visited mark; stamping it here makes the first
+        // visit indistinguishable from a section already traversed this frame.
+        return getValue(cx, cy, cz);
     }
 
     @Nullable

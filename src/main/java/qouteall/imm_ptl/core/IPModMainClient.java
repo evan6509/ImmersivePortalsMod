@@ -22,6 +22,8 @@ import qouteall.imm_ptl.core.render.ForceMainThreadRebuild;
 import qouteall.imm_ptl.core.render.GuiPortalRendering;
 import qouteall.imm_ptl.core.render.ImmPtlViewArea;
 import qouteall.imm_ptl.core.render.MyRenderHelper;
+import qouteall.imm_ptl.core.render.MyGameRenderer;
+import qouteall.imm_ptl.core.render.RenderViewResources;
 import qouteall.imm_ptl.core.render.ShaderCodeTransformation;
 import qouteall.imm_ptl.core.render.VisibleSectionDiscovery;
 import qouteall.imm_ptl.core.render.context_management.CloudContext;
@@ -87,6 +89,8 @@ public class IPModMainClient {
         DubiousThings.init();
         
         CrossPortalEntityRenderer.init();
+        MyGameRenderer.init();
+        RenderViewResources.init();
         
         GLResourceCache.init();
         

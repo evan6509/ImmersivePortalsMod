@@ -1,5 +1,8 @@
 # Required mixin application checks
 
+The user is playing Minecraft and has prohibited additional instances. Use the
+standalone checks below; defer all game-launch commands until that constraint is lifted.
+
 Run `./gradlew checkServerMixins checkClientMixins` with Java 25. Add `--offline`
 when the Minecraft, Fabric, Loom, and library dependencies are already cached.
 
@@ -21,6 +24,25 @@ sources JAR. Optional mixin configs are excluded. Config plugins still control
 whether their mixins apply; an `APPLIED` target row means the target class was
 defined successfully through Knot, not that a plugin selected every listed
 mixin. Dependencies can execute `preLaunch` callbacks during Knot setup.
+
+For optional integrations without opening the game, run:
+
+```sh
+./gradlew --no-daemon --offline -Pclient_iris_smoke -Pclient_gravity_smoke \
+  -Penable_sodium=true -Penable_iris=true -Penable_gravity_changer=true \
+  -Pcompat_preflight checkServerMixins checkClientMixins
+```
+
+This compiles enabled outputs, includes their resources and target annotations,
+and adds the pinned integration mods to the runtime classpath. Compatibility mode
+enforces Mixin's actual `require` counts while leaving debug `expect` checking off:
+Iris deliberately supplies two optional `require=0` selectors for alternate
+`addMainPass` signatures, and one is expected to be absent. The default core audit
+retains strict debug expectation checking. Neither mode invokes game main.
+
+`checkGravityCollisionMath` checks sideways/up collision ordering with actual
+voxel shapes in a plain JVM. `checkConfigMigration` checks current-file precedence,
+legacy migration and retained backups in temporary directories. Both avoid game startup.
 
 These checks establish required target transformation, including injection
 validation performed by Mixin. They do not establish mod entrypoint startup,

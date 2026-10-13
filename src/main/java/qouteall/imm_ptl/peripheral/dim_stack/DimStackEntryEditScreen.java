@@ -5,6 +5,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.AlertScreen;
 import net.minecraft.network.chat.Component;
 import qouteall.q_misc_util.Helper;
 import qouteall.q_misc_util.my_util.GuiHelper;
@@ -135,11 +136,21 @@ public class DimStackEntryEditScreen extends Screen {
         finishButton = Button.builder(
             Component.translatable("imm_ptl.finish"),
             button -> {
+                double scale = Helper.parseDouble(scaleField.getValue()).orElse(Double.NaN);
+                double rotation = Helper.parseDouble(horizontalRotationField.getValue()).orElse(Double.NaN);
+                if (!DimStackInfo.isValidScale(scale) || !Double.isFinite(rotation)) {
+                    Minecraft.getInstance().setScreenAndShow(new AlertScreen(
+                        () -> Minecraft.getInstance().setScreenAndShow(this),
+                        Component.literal("Invalid dimension stack settings"),
+                        Component.literal("Scale must be finite and greater than zero. Rotation must be finite.")
+                    ));
+                    return;
+                }
                 editing.entry.horizontalRotation =
-                    Helper.parseDouble(horizontalRotationField.getValue()).orElse(0);
+                    rotation;
                 
                 editing.entry.scale =
-                    Helper.parseDouble(scaleField.getValue()).orElse(1);
+                    scale;
                 
                 OptionalInt topY = Helper.parseInt(topYField.getValue());
                 editing.entry.topY = topY.isPresent() ? topY.getAsInt() : null;

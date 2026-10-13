@@ -477,6 +477,7 @@ public class ClientTeleportationManager {
         DimensionRenderHelper destinationRenderHelper = ClientWorldLoader.getDimensionRenderHelper(toDimension);
 
         Entity vehicle = player.getVehicle();
+        Vec3 vehicleOffset = vehicle == null ? null : McHelper.getVehicleOffsetFromPassenger(vehicle, player);
         player.unRide();
         
         ((IEClientPlayNetworkHandler) client.getConnection()).ip_setWorld(toWorld);
@@ -519,16 +520,15 @@ public class ClientTeleportationManager {
         // client.getBlockEntityRenderDispatcher().setLevel(toWorld); // MC 26.2: API removed
         
         if (vehicle != null) {
-            Vec3 offset = McHelper.getVehicleOffsetFromPassenger(vehicle, player);
-            Vec3 vehiclePos = player.position().add(offset);
+            Vec3 vehiclePos = player.position().add(vehicleOffset);
             moveClientEntityAcrossDimension(
                 vehicle, toWorld,
                 vehiclePos
             );
             McHelper.setPosAndLastTickPos(
                 vehicle,
-                player.position().add(offset),
-                McHelper.lastTickPosOf(player).add(offset)
+                player.position().add(vehicleOffset),
+                McHelper.lastTickPosOf(player).add(vehicleOffset)
             );
             player.startRiding(vehicle, true, false);
         }

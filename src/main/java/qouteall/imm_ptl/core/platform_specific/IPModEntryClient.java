@@ -12,7 +12,9 @@ import qouteall.imm_ptl.core.IPMcHelper;
 import qouteall.imm_ptl.core.IPModMainClient;
 import qouteall.imm_ptl.core.compat.IPModInfoChecking;
 import qouteall.imm_ptl.core.compat.iris_compatibility.IrisInterface;
+import qouteall.imm_ptl.core.compat.iris_compatibility.ReflectiveIrisInvoker;
 import qouteall.imm_ptl.core.compat.sodium_compatibility.SodiumInterface;
+import qouteall.imm_ptl.core.compat.sodium_compatibility.ReflectiveSodiumInvoker;
 import qouteall.imm_ptl.core.portal.BreakableMirror;
 import qouteall.imm_ptl.core.portal.EndPortalEntity;
 import qouteall.imm_ptl.core.portal.LoadingIndicatorEntity;
@@ -78,7 +80,13 @@ public class IPModEntryClient implements ClientModInitializer {
                         .getDeclaredConstructor().newInstance();
             }
             catch (Exception e) {
-                Helper.err("Sodium is present but the compat source set is not compiled: " + e);
+                try {
+                    SodiumInterface.invoker = new ReflectiveSodiumInvoker();
+                    Helper.log("Using Sodium chunk-readiness compatibility without optional optimization mixins");
+                }
+                catch (ReflectiveOperationException failure) {
+                    throw new IllegalStateException("Unsupported Sodium chunk-tracker API", failure);
+                }
             }
             
             // Sodium compat is pretty ok now. No warning needed.
@@ -105,7 +113,13 @@ public class IPModEntryClient implements ClientModInitializer {
                 IrisInterface.invoker.initIris();
             }
             catch (Exception e) {
-                Helper.err("Iris is present but the compat source set is not compiled: " + e);
+                try {
+                    IrisInterface.invoker = new ReflectiveIrisInvoker();
+                    Helper.log("Using Iris pipeline compatibility from the core build");
+                }
+                catch (ReflectiveOperationException failure) {
+                    throw new IllegalStateException("Unsupported Iris pipeline API", failure);
+                }
             }
             
             IPGlobal.CLIENT_TASK_LIST.addTask(MyTaskList.oneShotTask(() -> {

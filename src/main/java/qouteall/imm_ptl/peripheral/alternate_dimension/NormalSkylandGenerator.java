@@ -80,7 +80,7 @@ public class NormalSkylandGenerator extends NoiseBasedChunkGenerator {
     private final HolderGetter<Biome> biomeHolderGetter;
     private final HolderGetter<DensityFunction> densityFunctionHolderGetter;
     private final HolderGetter<NormalNoise.NoiseParameters> noiseParametersHolderGetter;
-    private final long seed;
+    private long seed;
     
     public NormalSkylandGenerator(
         BiomeSource biomeSource,
@@ -239,6 +239,14 @@ public class NormalSkylandGenerator extends NoiseBasedChunkGenerator {
     
     @Override
     public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> structureSetLookup, RandomState randomState, long seed) {
+        // Bundled dimension JSON cannot embed the world's seed. ChunkMap provides it here,
+        // before biome/noise generation begins, including when an existing world is reopened.
+        this.seed = seed;
+        delegatedRandomState = RandomState.create(
+            delegate.generatorSettings().value(),
+            (HolderLookup.RegistryLookup<NormalNoise.NoiseParameters>) noiseParametersHolderGetter,
+            seed
+        );
         // filter the mineshaft out
         // cannot use HolderLookup.filterElements because it does not provide id in predicate
         HolderLookup<StructureSet> structureSetLookupDelegate = new HolderLookup<StructureSet>() {

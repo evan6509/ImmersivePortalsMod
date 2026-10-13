@@ -209,7 +209,7 @@ public abstract class PortalRenderer {
         invokeWorldRendering(
             new WorldRenderInfo.Builder()
                 .setWorld(newWorld)
-                .setCameraPos(PortalRendering.getRenderingCameraPos())
+                .setCameraPos(portal.transformPoint(CHelper.getCurrentCameraPos()))
                 .setCameraTransformation(portal.getAdditionalCameraTransformation())
                 .setOverwriteCameraTransformation(false)
                 .setDescription(portal.getDiscriminator())
@@ -221,12 +221,6 @@ public abstract class PortalRenderer {
         );
         
         PortalRendering.onEndPortalWorldRendering();
-        
-        GlStateManager._enableDepthTest();
-        
-        MyRenderHelper.restoreViewPort();
-        
-        
     }
     
     private static int getPortalRenderDistance(Portal portal) {

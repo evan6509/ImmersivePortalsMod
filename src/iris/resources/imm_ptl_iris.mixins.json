@@ -1,17 +1,8 @@
 {
   "required": false,
   "package": "qouteall.imm_ptl.core.compat.mixin",
+  "plugin": "qouteall.imm_ptl.core.compat.IPCompatMixinPlugin",
   "compatibilityLevel": "JAVA_25",
-  "client": [
-    "iris.MixinIrisSodiumShader",
-    "iris.MixinIrisClearPass",
-    "iris.MixinIrisTransformPatcher",
-    "iris.MixinIrisRenderingPipeline",
-    "iris.MixinIrisIris",
-    "iris.MixinIrisFinalPassRenderer",
-    "iris.MixinIrisShadowRenderTargets"
-  ],
-  "injectors": {
-    "defaultRequire": 1
-  }
+  "client": [],
+  "injectors": {"defaultRequire": 1}
 }

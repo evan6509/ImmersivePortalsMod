@@ -1,6 +1,7 @@
 package qouteall.imm_ptl.core;
 
 import com.mojang.logging.LogUtils;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 // // Util removed in MC 26.2  // removed in MC 26.2
@@ -77,6 +78,9 @@ public class CHelper {
     }
     
     public static void doCheckGlError() {
+        if (!"OpenGL".equals(RenderSystem.getDevice().getDeviceInfo().backendName())) {
+            return;
+        }
         int errorCode = GL11.glGetError();
         if (errorCode != GL_NO_ERROR) {
             Helper.err("OpenGL Error" + errorCode);
@@ -136,13 +140,13 @@ public class CHelper {
     }
     
     public static void disableDepthClamp() {
-        if (IPGlobal.enableClippingMechanism) {
+        if (IPGlobal.enableClippingMechanism && "OpenGL".equals(RenderSystem.getDevice().getDeviceInfo().backendName())) {
             GL11.glDisable(GL32.GL_DEPTH_CLAMP);
         }
     }
     
     public static void enableDepthClamp() {
-        if (IPGlobal.enableClippingMechanism) {
+        if (IPGlobal.enableClippingMechanism && "OpenGL".equals(RenderSystem.getDevice().getDeviceInfo().backendName())) {
             GL11.glEnable(GL32.GL_DEPTH_CLAMP);
         }
     }

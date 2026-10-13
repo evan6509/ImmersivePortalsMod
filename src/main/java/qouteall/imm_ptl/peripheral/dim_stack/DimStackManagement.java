@@ -40,6 +40,7 @@ public class DimStackManagement {
     private static final Logger LOGGER = LogUtils.getLogger();
     
     public static DimStackInfo dimStackToApply = null;
+    private static boolean pendingStackPreUpdated;
     public static Map<ResourceKey<Level>, BlockState> bedrockReplacementMap = new HashMap<>();
     
     public static void init() {
@@ -47,13 +48,10 @@ public class DimStackManagement {
             return;
         }
         
-        // TODO: re-implement without DimLib
-//        DimensionAPI.SERVER_DIMENSIONS_LOAD_EVENT.register(server -> {
-//            if (dimStackToApply != null) {
-//                DimensionStackAPI.DIMENSION_STACK_PRE_UPDATE_EVENT.invoker()
-//                    .run(server, dimStackToApply);
-//            }
-//        });
+        IPGlobal.SERVER_CLEANUP_EVENT.register(server -> {
+            dimStackToApply = null;
+            pendingStackPreUpdated = false;
+        });
     }
     
     private static boolean isDimStackEnabled() {
@@ -69,12 +67,26 @@ public class DimStackManagement {
         }
         
         updateDimStackFromPresetInDedicatedServer(server);
+        pendingStackPreUpdated = false;
+        if (dimStackToApply != null) {
+            DimStackInfo pending = dimStackToApply;
+            DimensionStackAPI.DIMENSION_STACK_PRE_UPDATE_EVENT.invoker().run(server, pending);
+            // Hooks run before spawn bedrock generation. Their retained input cannot mutate this snapshot later.
+            dimStackToApply = pending.copy();
+            pendingStackPreUpdated = true;
+        }
         
         Map<ResourceKey<Level>, BlockState> bedrockReplacementMap = new HashMap<>();
         
-        if (dimStackToApply != null) {
+        if (dimStackToApply != null && dimStackToApply.validateConfiguration(server) == null) {
             for (DimStackEntry entry : dimStackToApply.entries) {
-                bedrockReplacementMap.put(entry.getDimension(), DimStackInfo.parseBlockString(entry.bedrockReplacementStr));
+                if (entry == null || !DimStackInfo.isValidScale(entry.scale)) continue;
+                try {
+                    bedrockReplacementMap.put(entry.getDimension(), DimStackInfo.parseBlockString(entry.bedrockReplacementStr));
+                }
+                catch (RuntimeException e) {
+                    LOGGER.warn("Invalid pending dimension stack entry", e);
+                }
             }
         }
         
@@ -86,9 +98,19 @@ public class DimStackManagement {
             return;
         }
         
+        if (dimStackToApply == null) updateDimStackFromPresetInDedicatedServer(server);
         if (dimStackToApply != null) {
-            dimStackToApply.apply(server);
+            DimStackInfo pending = dimStackToApply;
             dimStackToApply = null;
+            boolean preUpdated = pendingStackPreUpdated;
+            pendingStackPreUpdated = false;
+            if (!preUpdated) DimensionStackAPI.DIMENSION_STACK_PRE_UPDATE_EVENT.invoker().run(server, pending);
+            DimStackInfo.ApplyResult result = pending.apply(server);
+            if (result.successful()) LOGGER.info("{}", result.message().getString());
+            else {
+                LOGGER.error("{}", result.message().getString());
+                updateBedrockReplacementFromStorage(server);
+            }
         }
         else {
             updateBedrockReplacementFromStorage(server);
@@ -237,7 +259,11 @@ public class DimStackManagement {
             
             MinecraftServer server = (MinecraftServer) player.level().getServer();
             
-            updateDimStack(server, dimStackInfo);
+            DimStackInfo.ApplyResult result = updateDimStack(server, dimStackInfo);
+            if (!result.successful()) {
+                player.sendSystemMessage(result.message());
+                return;
+            }
             
             player.sendSystemMessage(
                 Component.translatable("imm_ptl.dim_stack_established"),
@@ -270,19 +296,21 @@ public class DimStackManagement {
         }
     }
     
-    private static void updateDimStack(MinecraftServer server, DimStackInfo dimStackInfo) {
+    private static DimStackInfo.ApplyResult updateDimStack(MinecraftServer server, DimStackInfo dimStackInfo) {
+        if (dimStackInfo == null) {
+            return new DimStackInfo.ApplyResult(false, Component.literal("Missing dimension stack settings"));
+        }
         DimensionStackAPI.DIMENSION_STACK_PRE_UPDATE_EVENT.invoker()
             .run(server, dimStackInfo);
-        
-        clearDimStackPortals(server);
-        
-        dimStackInfo.apply(server);
+        DimStackInfo.ApplyResult result = dimStackInfo.apply(server, true);
+        if (!result.successful()) return result;
         
         // on dedicated server, the preset should be consistent with the current dimension stack
         // because it will try to apply dimension stack preset when initializing the server
         if (O_O.isDedicatedServer()) {
             setDimStackPreset(dimStackInfo);
         }
+        return result;
     }
     
     public static boolean hasDimStackPortal(MinecraftServer server) {
@@ -298,7 +326,7 @@ public class DimStackManagement {
     private static void clearDimStackPortals(MinecraftServer server) {
         for (ServerLevel world : server.getAllLevels()) {
             GlobalPortalStorage gps = GlobalPortalStorage.get(world);
-            gps.data.removeIf(p -> p instanceof VerticalConnectingPortal);
+            gps.removePortals(p -> p instanceof VerticalConnectingPortal);
             gps.bedrockReplacement = null;
             gps.onDataChanged();
         }

@@ -128,10 +128,23 @@ public abstract class MixinClientPacketListener implements IEClientPlayNetworkHa
         if (entity_1 == null) {
             if (!isReProcessingPassengerPacket) {
                 Helper.log("Re-processed riding packet");
+                ClientLevel packetWorld = this.level;
                 IPGlobal.CLIENT_TASK_LIST.addTask(() -> {
-                    isReProcessingPassengerPacket = true;
-                    handleSetEntityPassengersPacket(entityPassengersSetS2CPacket_1);
-                    isReProcessingPassengerPacket = false;
+                    Minecraft client = Minecraft.getInstance();
+                    if (client.player == null || client.getConnection() != (Object) this
+                        || !ClientWorldLoader.getServerDimensions().contains(packetWorld.dimension())
+                        || ClientWorldLoader.getOptionalWorld(packetWorld.dimension()) != packetWorld) {
+                        return true;
+                    }
+                    ClientWorldLoader.withSwitchedWorld(packetWorld, () -> {
+                        isReProcessingPassengerPacket = true;
+                        try {
+                            handleSetEntityPassengersPacket(entityPassengersSetS2CPacket_1);
+                        }
+                        finally {
+                            isReProcessingPassengerPacket = false;
+                        }
+                    });
                     return true;
                 });
                 ci.cancel();

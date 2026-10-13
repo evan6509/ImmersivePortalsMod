@@ -59,6 +59,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
         RendererReloadSmokeCheck.Session reloadSession = null;
         SecondaryRenderScopeSmokeCheck.Session renderScopeSession = null;
         ClientDimensionSwitchSmokeCheck.Session teleportSession = null;
+        AuditRenderSmokeCheck.Session auditRenderSession = null;
 
         // The official builder uses a flat preset, seed 1, no structures or mobs,
         // and disabled time/weather progression. It starts an integrated server.
@@ -76,6 +77,13 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                 var player = server.getPlayerList().getPlayers().getFirst();
                 expect(player.level() == server.getLevel(Level.OVERWORLD), "player did not join the flat overworld");
                 ReviewRepairSmokeCheck.runIfEnabled(server, player);
+                if (Boolean.getBoolean("immptl.clientSmoke.audit_repairs")) {
+                    AuditPeripheralSmokeCheck.run(server, player);
+                }
+                if (Boolean.getBoolean("immptl.clientSmoke.audit_repairs")
+                    || Boolean.getBoolean("immptl.clientSmoke.audit_travel")) {
+                    AuditTravelSmokeCheck.runServer(server, player);
+                }
                 var ids = DimensionIntId.getServerMap(server);
                 expect(ids.toIntegerId(Level.OVERWORLD) == 0
                     && ids.toIntegerId(Level.NETHER) == -1 && ids.toIntegerId(Level.END) == 1,
@@ -103,6 +111,10 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                 }
                 assertWorldOwnership(client, mainLightmap);
                 ReviewRepairSmokeCheck.runClientIfEnabled(client);
+                if (Boolean.getBoolean("immptl.clientSmoke.audit_repairs")
+                    || Boolean.getBoolean("immptl.clientSmoke.audit_travel")) {
+                    AuditTravelSmokeCheck.runClient(client);
+                }
                 client.player.setYRot(0);
                 client.player.setXRot(25);
                 client.player.yRotO = 0;
@@ -129,6 +141,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     "world or received marker changed during GPU capture");
             });
             teleportSession = ClientDimensionSwitchSmokeCheck.runIfEnabled(context, world, TIMEOUT);
+            auditRenderSession = AuditRenderSmokeCheck.runIfEnabled(context, world, TIMEOUT);
         }
 
         // close() waits for the integrated server to stop and returns to TitleScreen.
@@ -136,6 +149,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
         RendererReloadSmokeCheck.assertCleanedUp(context, reloadSession);
         SecondaryRenderScopeSmokeCheck.assertCleanedUp(context, renderScopeSession);
         ClientDimensionSwitchSmokeCheck.assertCleanedUp(context, teleportSession);
+        AuditRenderSmokeCheck.assertCleanedUp(context, auditRenderSession);
         context.runOnClient(client -> {
             expect(client.level == null && client.player == null && client.getSingleplayerServer() == null,
                 "integrated-world disconnect did not finish");
@@ -165,6 +179,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "forcedDimensionSwitch=" + (teleportSession != null) + "\n"
                     + "secondaryRenderScope=" + (renderScopeSession != null) + "\n"
                     + "pullRequestRepairs=" + Boolean.getBoolean("immptl.clientSmoke.pr_repairs") + "\n"
+                    + "auditRepairs=" + Boolean.getBoolean("immptl.clientSmoke.audit_repairs") + "\n"
                     + "scope=world startup/cleanup and selected reload/correction checks; portal views and portal traversal untested\n");
         }
         catch (IOException e) {

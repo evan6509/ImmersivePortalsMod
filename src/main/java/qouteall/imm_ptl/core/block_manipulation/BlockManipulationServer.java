@@ -211,7 +211,7 @@ public class BlockManipulationServer {
     
     }
     
-    private static void withRedirect(
+    public static void withRedirect(
         Context context,
         Runnable runnable
     ) {

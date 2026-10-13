@@ -62,6 +62,9 @@ public class ImmPtlNetworking {
                 buf.readDouble(),
                 buf.readDouble()
             );
+            if (!PositionCorrection.isFinite(pos)) {
+                throw new IllegalArgumentException("Non-finite portal teleport position");
+            }
             UUID portalId = buf.readUUID();
             return new TeleportPacket(dimId, pos, portalId);
         }

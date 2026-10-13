@@ -31,6 +31,7 @@ import qouteall.imm_ptl.core.IPMcHelper;
 import qouteall.imm_ptl.core.api.ImmPtlEntityExtension;
 import qouteall.imm_ptl.core.collision.ActiveCollisionSweep;
 import qouteall.imm_ptl.core.collision.PortalCollisionHandler;
+import qouteall.imm_ptl.core.compat.GravityChangerInterface;
 import qouteall.imm_ptl.core.ducks.IEEntity;
 import qouteall.imm_ptl.core.miscellaneous.IPVanillaCopy;
 import qouteall.imm_ptl.core.portal.EndPortalEntity;
@@ -59,9 +60,6 @@ public abstract class MixinEntity implements IEEntity, ImmPtlEntityExtension {
     
     @Shadow
     private Level level;
-    
-    @Shadow
-    protected abstract Vec3 collide(Vec3 vec3d_1);
     
     @Shadow
     public abstract Component getName();
@@ -96,21 +94,21 @@ public abstract class MixinEntity implements IEEntity, ImmPtlEntityExtension {
     @Unique
     private static final CountDownInt IMM_PTL_LOG_COUNTER = new CountDownInt(20);
     
-    @Redirect(
+    @WrapOperation(
         method = "Lnet/minecraft/world/entity/Entity;move(Lnet/minecraft/world/entity/MoverType;Lnet/minecraft/world/phys/Vec3;)V",
         at = @At(
             value = "INVOKE",
             target = "Lnet/minecraft/world/entity/Entity;collide(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"
         )
     )
-    private Vec3 redirectHandleCollisions(Entity entity, Vec3 attemptedMove) {
+    private Vec3 ip_handleCollisions(Entity entity, Vec3 attemptedMove, Operation<Vec3> original) {
         if (!IPGlobal.enableServerCollision) {
             if (!entity.level().isClientSide()) {
                 if (entity instanceof Player) {
-                    return attemptedMove;
+                    return ip_recordCustomCollision(entity, attemptedMove, attemptedMove);
                 }
                 else {
-                    return Vec3.ZERO;
+                    return ip_recordCustomCollision(entity, attemptedMove, Vec3.ZERO);
                 }
             }
         }
@@ -125,15 +123,14 @@ public abstract class MixinEntity implements IEEntity, ImmPtlEntityExtension {
                 );
             }
             
-            return Vec3.ZERO;
+            return ip_recordCustomCollision(entity, attemptedMove, Vec3.ZERO);
         }
         
         if (!IPGlobal.crossPortalCollision
             || ip_portalCollisionHandler == null
             || !ip_portalCollisionHandler.hasCollisionEntry()
         ) {
-            Vec3 normalCollisionResult = collide(attemptedMove);
-            return normalCollisionResult;
+            return original.call(entity, attemptedMove);
         }
         
         Vec3 result = ip_portalCollisionHandler.handleCollision(
@@ -147,9 +144,15 @@ public abstract class MixinEntity implements IEEntity, ImmPtlEntityExtension {
                     this, attemptedMove, result
                 );
             }
-            return Vec3.ZERO;
+            return ip_recordCustomCollision(entity, attemptedMove, Vec3.ZERO);
         }
         
+        return ip_recordCustomCollision(entity, attemptedMove, result);
+    }
+
+    @Unique
+    private static Vec3 ip_recordCustomCollision(Entity entity, Vec3 attemptedMove, Vec3 result) {
+        GravityChangerInterface.invoker.recordCollisionMovement(entity, attemptedMove, result);
         return result;
     }
     

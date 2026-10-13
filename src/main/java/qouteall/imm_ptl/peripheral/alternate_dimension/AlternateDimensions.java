@@ -15,17 +15,11 @@ import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.dimension.DimensionType;
-import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.FlatLevelSource;
 import net.minecraft.world.level.levelgen.flat.FlatLayerInfo;
 import net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorSettings;
-import org.jetbrains.annotations.Nullable;
-// TODO: re-implement without DimLib
-// import qouteall.dimlib.DimensionTemplate;
-// import qouteall.dimlib.api.DimensionAPI;
 import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.core.ducks.IEWorld;
-import qouteall.imm_ptl.peripheral.dim_stack.DimStackInfo;
 import qouteall.imm_ptl.peripheral.dim_stack.DimensionStackAPI;
 
 import java.util.List;
@@ -68,125 +62,18 @@ public class AlternateDimensions {
         McHelper.newResourceLocation("immersive_portals:bright_void")
     );
     
-    // TODO: re-implement without DimLib
-//    public static final DimensionTemplate SKYLAND_TEMPLATE = new DimensionTemplate(
-//        SURFACE_TYPE,
-//        (server, dimensionTypeHolder) -> new LevelStem(
-//            dimensionTypeHolder,
-//            createSkylandGenerator(
-//                server.registryAccess(), server.getWorldData().worldGenOptions().seed()
-//            )
-//        )
-//    );
-//    
-//    public static final DimensionTemplate BRIGHT_SKYLAND_TEMPLATE = new DimensionTemplate(
-//        SURFACE_TYPE_BRIGHT,
-//        (server, dimensionTypeHolder) -> new LevelStem(
-//            dimensionTypeHolder,
-//            createSkylandGenerator(
-//                server.registryAccess(), server.getWorldData().worldGenOptions().seed()
-//            )
-//        )
-//    );
-//    
-//    public static final DimensionTemplate CHAOS_TEMPLATE = new DimensionTemplate(
-//        SURFACE_TYPE,
-//        (server, dimensionTypeHolder) -> new LevelStem(
-//            dimensionTypeHolder,
-//            createErrorTerrainGenerator(
-//                server.getWorldData().worldGenOptions().seed(),
-//                server.registryAccess()
-//            )
-//        )
-//    );
-//    
-//    public static final DimensionTemplate BRIGHT_VOID_TEMPLATE = new DimensionTemplate(
-//        SURFACE_TYPE_BRIGHT,
-//        (server, dimensionTypeHolder) -> new LevelStem(
-//            dimensionTypeHolder,
-//            createVoidGenerator(server.registryAccess())
-//        )
-//    );
-    
-    
     public static void init() {
         DimensionStackAPI.DIMENSION_STACK_CANDIDATE_COLLECTION_EVENT.register(
             (registryAccess, options) -> {
-                return List.of(BRIGHT_SKYLAND, SKYLAND, CHAOS, VOID);
+                return List.of(BRIGHT_VOID, BRIGHT_SKYLAND, SKYLAND, CHAOS, VOID);
             }
         );
         
-        DimensionStackAPI.DIMENSION_STACK_PRE_UPDATE_EVENT.register(
-            AlternateDimensions::addAltDimsIfUsedInDimStack
-        );
-        
+        // The bundled dimension definitions are loaded by vanilla before creating levels.
+        // Their generators and dimension types are included in normal registry synchronization.
         ServerTickEvents.END_SERVER_TICK.register(AlternateDimensions::tick);
-        
-        // TODO: re-implement without DimLib
-//        DimensionTemplate.registerDimensionTemplate(
-//            "skyland", SKYLAND_TEMPLATE
-//        );
-//        DimensionTemplate.registerDimensionTemplate(
-//            "bright_skyland", BRIGHT_SKYLAND_TEMPLATE
-//        );
-//        DimensionTemplate.registerDimensionTemplate(
-//            "chaos", CHAOS_TEMPLATE
-//        );
-//        DimensionTemplate.registerDimensionTemplate(
-//            "bright_void", BRIGHT_VOID_TEMPLATE
-//        );
     }
-    
-    private static void addAltDimsIfUsedInDimStack(
-        MinecraftServer server, @Nullable DimStackInfo dimStackInfo
-    ) {
-        if (dimStackInfo == null) {
-            return;
-        }
-        
-        // TODO: re-implement without DimLib
-//        if (dimStackInfo.hasDimension(BRIGHT_SKYLAND)) {
-//            DimensionAPI.addDimensionIfNotExists(
-//                server,
-//                BRIGHT_SKYLAND.location(),
-//                () -> BRIGHT_SKYLAND_TEMPLATE.createLevelStem(server)
-//            );
-//        }
-//        
-//        if (dimStackInfo.hasDimension(SKYLAND)) {
-//            DimensionAPI.addDimensionIfNotExists(
-//                server,
-//                SKYLAND.location(),
-//                () -> SKYLAND_TEMPLATE.createLevelStem(server)
-//            );
-//        }
-//        
-//        if (dimStackInfo.hasDimension(CHAOS)) {
-//            DimensionAPI.addDimensionIfNotExists(
-//                server,
-//                CHAOS.location(),
-//                () -> CHAOS_TEMPLATE.createLevelStem(server)
-//            );
-//        }
-//        
-//        if (dimStackInfo.hasDimension(VOID)) {
-//            DimensionAPI.addDimensionIfNotExists(
-//                server,
-//                VOID.location(),
-//                () -> DimensionTemplate.VOID_TEMPLATE.createLevelStem(server)
-//            );
-//        }
-//        
-//        if (dimStackInfo.hasDimension(BRIGHT_VOID)) {
-//            DimensionAPI.addDimensionIfNotExists(
-//                server,
-//                BRIGHT_VOID.location(),
-//                () -> BRIGHT_VOID_TEMPLATE.createLevelStem(server)
-//            );
-//        }
-        
-    }
-    
+
     public static boolean isAlternateDimension(Level world) {
         ResourceKey<DimensionType> dimensionTypeId = world.dimensionTypeRegistration().unwrapKey().orElseThrow();
         return dimensionTypeId == SURFACE_TYPE

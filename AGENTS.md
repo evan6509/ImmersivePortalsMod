@@ -4,9 +4,21 @@ Minecraft Fabric mod being ported to **Minecraft 26.2**. Creates see-through por
 
 Mod ID `immersive_portals` (aliases: `iportal`, `imm_ptl_core`, `immersive_portals_core`).
 
+## Current status (October 12, 2026)
+
+Core portal rendering now uses destination extraction, independent resources per active view/depth, GPU portal geometry, and offscreen texture-mask composition. `RendererUsingStencil`, `RendererUsingFrameBuffer`, and `RendererDebug` share this GPU path; the normal renderer no longer enables legacy main-target stencil. Entity projections, overlays, clipping, fog/lightmaps, GUI views, and resource cleanup have current implementations. Runtime verification is still in progress; source implementation and compilation do not establish every rendering scene or mod combination.
+
+The default build includes reflective Sodium chunk-readiness, Iris view-pipeline, and attribute-based GravityChanger adapters. Optional source sets remain disabled by default; they now compile against corrected 26.2 dependencies. Sodium's optional config contains two optimization hooks, and Iris's optional mixin config is empty. Built-in alternate dimensions load through bundled vanilla dimension definitions.
+
+See [AUDIT_REPAIRS.md](AUDIT_REPAIRS.md) for all 26 audit repairs and their current verification boundaries, and [PORTING_STATUS.md](PORTING_STATUS.md) for implementation/history. In particular, GPU portal scenes, shader packs, recursive/split/mirrored/GUI views, Fabulous/Vulkan, mounted round trips, remote multiplayer, and dedicated-world gameplay require separate evidence.
+
+**Current user constraint:** the user is playing Minecraft and has prohibited launching another Minecraft instance. Do not launch a client, server, or game smoke task while this restriction is active. Continue source/documentation and non-launch checks; defer game launches until the user indicates playing has ended or explicitly permits another instance. The launch commands below are references, not authorization to run them now.
+
+The latest new GPU fixture failed: destination sky appeared without the expected portal/marker composition. Static renderer repairs continue, and the next runtime attempt is deferred under the user constraint. See `AUDIT_REPAIRS.md` for the latest outcomes.
+
 ## Build
 
-Build: `./gradlew build -x test` (no test infra — 2 JUnit stubs exist but unused)
+Build: `./gradlew build -x test` (2 JUnit stubs remain unused; custom Knot, geometry/context, and isolated client GameTest verification tasks are documented in `scripts/mixin-preflight.md`)
 
 Run client: `./gradlew runClient` | Run server: `./gradlew runServer`
 
@@ -41,14 +53,14 @@ Server: `IPModEntryDedicatedServer` | ModMenu: `IPModMenuConfigEntry`.
 
 ## Mixins
 
-| Config | Required | Plugin | Targets (common + client) |
+| Config | Required | Plugin | Declared mixins (common + client) |
 |---|---|---|---|
-| `imm_ptl.mixins.json` | yes | `IPMixinPlugin` | 75 + 28 |
+| `imm_ptl.mixins.json` | yes | `IPMixinPlugin` | 72 + 64 |
 | `imm_ptl_peripheral.mixins.json` | yes | `IPPeripheralMixinPlugin` | 10 + 8 |
 | `imm_ptl_fabric.mixins.json` | yes | none | 2 + 2 |
 | `imm_ptl_compat.mixins.json` | **no** | `IPCompatMixinPlugin` | 0 (legacy, plugin-gated) |
-| `imm_ptl_sodium.mixins.json` | **no** | none | 0 + 9 (loaded only when `enable_sodium=true`) |
-| `imm_ptl_iris.mixins.json` | **no** | none | 0 + 7 (loaded only when `enable_iris=true`) |
+| `imm_ptl_sodium.mixins.json` | **no** | `IPCompatMixinPlugin` | 0 + 2 (FlawlessFrames and occlusion hooks; packaged when `enable_sodium=true`) |
+| `imm_ptl_iris.mixins.json` | **no** | `IPCompatMixinPlugin` | 0 + 0 (core adapter supplies view/pipeline integration; packaged when `enable_iris=true`) |
 | `q_misc_util.mixins.json` | yes | none | 3 + 2 |
 
 Access widener: `src/main/resources/imm_ptl.accesswidener`.
@@ -59,11 +71,11 @@ Enable in `gradle.properties`:
 
 | Flag | Dependency |
 |---|---|
-| `enable_sodium=true` | `maven.modrinth:sodium:mc26.2-0.9.1` |
-| `enable_iris=true` | `maven.modrinth:iris:1.11.1+mc26.2` |
-| `enable_gravity_changer=true` | `maven.modrinth:gravity-changer-unofficial-port:1.5.0-beta.1` |
+| `enable_sodium=true` | `maven.modrinth:sodium:mc26.2-0.9.1-fabric` |
+| `enable_iris=true` | `maven.modrinth:iris:1.11.2+26.2-fabric` |
+| `enable_gravity_changer=true` | `maven.modrinth:gravity-changer-unofficial-port:1.5.0-beta.1-mc26.2` |
 
-`dimlib` and `gravity_changer` (qouteall JitPack) are removed; dimension API is being internalized and GravityChanger compat targets the unofficial 26.2 port.
+`dimlib` and the old qouteall JitPack `gravity_changer` dependency are removed. Vanilla loads the five bundled alternate-dimension definitions; GravityChanger integration targets the unofficial 26.2 port's current attribute API. Iris 1.11.1 rejects Sodium 0.9.1; the corrected Iris 1.11.2 combination passed an ordinary-world run. Optional compilation and ordinary-world startup do not establish shader/portal rendering. See `AUDIT_REPAIRS.md` for the active GravityChanger startup repair and later runtime outcomes.
 
 ## Key conventions
 
@@ -85,9 +97,9 @@ Enable in `gradle.properties`:
 
 After every successful `./gradlew build`: `git status && git diff && git log --oneline -3`, then stage all and commit with a descriptive message.
 
-## Current port status (Jul 2026)
+## Initial compilation port (historical)
 
-The mod is being ported to MC 26.2. Core compilation and functionality are the first priority; Sodium/Iris/GravityChanger compat source sets are disabled by default and will be ported after core features work.
+These phases describe the earlier compilation migration. Current implementation and remaining validation are summarized above.
 
 ### Phase 0 ✅ -- Infrastructure
 - Source-set gating for Sodium/Iris/GravityChanger compat
@@ -107,14 +119,13 @@ The mod is being ported to MC 26.2. Core compilation and functionality are the f
 - Build: compat source sets gated behind `enable_*` flags (Gradle `sourceSets` + `jar`)
 - Mixins: `MixinLevelRenderer`, `MixinLevelRenderer_Clouds`, `MixinSectionBufferBuilderPack` removed from config (obsolete)
 
-### Phase 2 🔜 -- Runtime functionality port
-Many rendering methods are now stubs; the following need proper MC 26.2 implementations:
-- Portal renderers (`RendererUsingStencil`, `RendererUsingFrameBuffer`, `RendererDebug`)
-- Cross-portal entity rendering (stubbed `endBatch` calls)
-- Fog/lighting pipeline (`FogRendererContext`, `DimensionRenderHelper`)
-- Shader code transformation (`ShaderCodeTransformation`)
-- GuiPortalRendering / example GUI rendering
-- MixinLevelRenderer_BeforeIris, shader mixins (pipeline-based shader system)
+### Runtime implementation (October 12)
+- `RenderViewResources` owns per-depth state, extractor, renderer, camera, feature dispatcher, buffers, fog, and lightmap resources.
+- `MyGameRenderer` extracts the destination view before drawing and restores the outer owners through scoped cleanup.
+- `PortalGpuRenderer` and the framebuffer renderer upload portal geometry and compose the destination texture; normal/debug modes use this path without main-target stencil conversion.
+- Cross-portal entity projections/overlays use current submission collectors, with clipping adapters; GUI portal views share secondary extraction/rendering.
+- Current Sodium/Iris/GravityChanger adapters replace the obsolete integration classes. Legacy `ShaderCodeTransformation` is not the mechanism used by the new core renderer.
+- Remaining work is tracked as concrete runtime coverage in `AUDIT_REPAIRS.md`; do not equate the new implementation or successful compilation with complete gameplay/graphics compatibility.
 
 ### MC 26.2 API Change Reference
 

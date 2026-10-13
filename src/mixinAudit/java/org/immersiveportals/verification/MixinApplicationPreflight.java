@@ -57,7 +57,9 @@ public final class MixinApplicationPreflight {
             throw e;
         }
 
-        System.out.printf("Mixin preflight: side=%s, required targets=%d%n", sideName, targets.size());
+        boolean includeOptional = Boolean.getBoolean("immptl.mixinAudit.includeOptional");
+        System.out.printf("Mixin preflight: side=%s, %s targets=%d%n", sideName,
+            includeOptional ? "configured" : "required", targets.size());
         List<Result> results = new ArrayList<>();
         ClassLoader loader;
         try {
@@ -94,8 +96,9 @@ public final class MixinApplicationPreflight {
         long failed = results.stream().filter(result -> !result.status.equals("APPLIED")).count();
         System.out.printf("Mixin preflight %s: %d/%d targets applied; report: %s%n",
             sideName, targets.size() - failed, targets.size(), report);
-        System.out.println("Scope: required mixin application only; optional integrations, mod init, " +
-            "rendering, and gameplay are not checked. Dependencies may run preLaunch callbacks.");
+        System.out.println("Scope: " + (includeOptional ? "configured core/optional" : "required")
+            + " target transformation only; mod init, rendering and gameplay are not checked. "
+            + "Dependencies may run preLaunch callbacks.");
         System.exit(failed == 0 ? 0 : 1);
     }
 
@@ -120,7 +123,8 @@ public final class MixinApplicationPreflight {
                 configName = definition.get("config").getAsString();
             }
             JsonObject config = readJson(resources.resolve(configName));
-            if (!config.has("required") || !config.get("required").getAsBoolean()) {
+            if ((!config.has("required") || !config.get("required").getAsBoolean())
+                && !Boolean.getBoolean("immptl.mixinAudit.includeOptional")) {
                 continue;
             }
             String packageName = config.get("package").getAsString();
@@ -153,6 +157,15 @@ public final class MixinApplicationPreflight {
     }
 
     private static JsonObject readJson(Path path) throws IOException {
+        if (!Files.isRegularFile(path)) {
+            try (var stream = MixinApplicationPreflight.class.getClassLoader()
+                .getResourceAsStream(path.getFileName().toString())) {
+                if (stream == null) throw new IOException("Missing mixin resource: " + path);
+                try (var reader = new java.io.InputStreamReader(stream, StandardCharsets.UTF_8)) {
+                    return JsonParser.parseReader(reader).getAsJsonObject();
+                }
+            }
+        }
         try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
             return JsonParser.parseReader(reader).getAsJsonObject();
         }

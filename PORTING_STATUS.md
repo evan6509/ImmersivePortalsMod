@@ -1,12 +1,83 @@
 # Minecraft 26.2 port checkpoints
 
 Development branch: `codex/development`. Keep `master` for reviewed integration.
-Last updated: October 11, 2026.
+Last updated: October 12, 2026.
 
-This file records resumable implementation checkpoints. Compilation does not
-establish startup, working portals, or compatibility with optional renderers.
+This file records current implementation and earlier resumable checkpoints.
+Compilation, required mixin transformation, ordinary-world startup, portal GPU
+composition, and gameplay/optional compatibility are separate verification gates.
+The current outcome for each of the 26 audit findings is in [AUDIT_REPAIRS.md](AUDIT_REPAIRS.md).
 
-## Checkpoints
+**Game-launch constraint:** the user is playing Minecraft and has prohibited a new
+instance. No further client/server/game-smoke launches are authorized while that
+restriction is active. Source repairs, documentation, and non-launch checks may
+continue. Remaining runtime validation is deferred until the user indicates
+playing has ended or permits another instance.
+
+## Current implementation — October 12 audit repairs
+
+The core render path now extracts and draws each destination view before GPU
+texture-mask composition. `RenderViewResources` owns independent
+`LevelRenderState`, `LevelExtractor`, `LevelRenderer`, camera, feature dispatcher,
+render buffers, fog and lightmap resources at every active depth. `MyGameRenderer`
+binds those owners, extracts destination camera/world/light state, draws, and
+restores outer state with scoped cleanup. This also supports repeated/nested views
+of the same dimension without sharing the outer extracted frame.
+
+`PortalGpuRenderer` uploads portal geometry and samples the destination offscreen
+texture through the current render-pass API. Normal (`RendererUsingStencil`),
+framebuffer, and debug modes share that path; the normal mode no longer changes
+main-target depth to a legacy stencil format. Entity projections and overlays now
+use active submission collectors, split entities have a clipping collector,
+destination clipping uses the view/projection path and composition shader, and
+GUI portals use the secondary-view machinery. Reload/disconnect cleanup covers
+per-view owners, borrowed buffers, pipeline resources and offscreen targets.
+These are implementations awaiting further runtime verification, not a claim
+that every recursive/mirrored/split/GUI/shader scene has been proven correct. The
+latest GPU marker fixture failed: destination sky was visible without the expected
+portal/marker composition. Static repairs continue; the next game run is deferred
+under the user constraint above.
+
+The peripheral fixes target the correct End world, preserve cancelled-world
+settings boundaries and rejected stack edits, reject invalid connection geometry
+before spawn bedrock replacement, migrate legacy shaped portals, register reverse
+generation rules and preserve copied box thickness. Vanilla now loads real bundled
+Skyland, Bright Skyland, Chaos, Void and Bright Void definitions. All five generated
+actual chunks in the disposable runtime fixture; Skyland initializes delegated
+noise from the world's seed. Travel/network changes retain mandatory mounted and
+finite-value validation, the full seat transform, recursive passenger transfer,
+private visibility, receiving-world retries and destination collision transforms.
+See `AUDIT_REPAIRS.md` for passing fixtures and any remaining failures/retries.
+
+### Optional integration implementation
+
+| Integration | Current adapter/config | Correct dependency |
+|---|---|---|
+| Sodium | Core reflective block-readiness/sprite adapter; optional wrapper shares it. Optional mixin config has only FlawlessFrames and occlusion hooks. | `maven.modrinth:sodium:mc26.2-0.9.1-fabric` |
+| Iris | Core reflective per-view pipeline adapter; optional wrapper shares it. Optional Iris mixin config is empty; obsolete shader-transform/pipeline mixins were removed. | `maven.modrinth:iris:1.11.2+26.2-fabric` |
+| GravityChanger | Core reflective adapter for the unofficial port's attribute-based direction API; optional wrapper shares it. | `maven.modrinth:gravity-changer-unofficial-port:1.5.0-beta.1-mc26.2` |
+
+Optional source sets include main output on their compile classpaths and are
+registered with Loom. All three compile together. The default flags remain false,
+but the core adapters supply their current basic callbacks when those mods are
+installed. Iris 1.11.1 rejects Sodium 0.9.1; Iris 1.11.2 with Sodium 0.9.1 passed an
+ordinary-world run. A live GravityChanger startup exposed a collision redirect
+conflict and is being repaired. These facts do not establish optional portal or
+shader-pack rendering; final outcomes belong in `AUDIT_REPAIRS.md`.
+
+### Current verification still required
+
+After game launches are authorized again, rerun the failed portal GPU marker/image
+and resource-disposal fixture, and any failing travel/client-retry gates. Then separately exercise actual
+portal traversal, mounted round trips, remote multiplayer, dedicated-server world
+ticking, destination walls in third person, recursive/split/mirrored/GUI views,
+Fabulous/Vulkan, and optional shader/mod combinations. Keep verification helpers
+out of published artifacts and record the final packaged build and commit.
+
+## Earlier checkpoints — October 10–11
+
+Descriptions of unfinished rendering below refer to these historical checkpoints;
+the current implementation is described above.
 
 - Existing documentation changes saved separately in commit `7e692cf`.
 - Registry/ticket checkpoint: `05968c9`. Client ownership/server hook/preflight
@@ -131,7 +202,7 @@ establish startup, working portals, or compatibility with optional renderers.
   synchronization helper itself. Negotiated attachment support remains filtered
   by Fabric.
 
-## Validation
+## Earlier validation — before the October 12 audit repairs
 
 - PR #1 repairs restore exact gamemaster command-source elevation and capability
   checks at the original debug-command thresholds; wrapping-zone primitives and
@@ -225,7 +296,7 @@ establish startup, working portals, or compatibility with optional renderers.
 - The first real Knot preflight completed on both sides: 49/67 server targets
   and 59/107 client targets defined successfully. Failed targets can share an
   underlying mixin failure; these counts are not counts of distinct bugs.
-- Latest preflight: **66/66 server targets and 117/117 client targets** defined
+- Latest preflight in this earlier phase: **66/66 server targets and 117/117 client targets** defined
   successfully. Both checks pass. Removed legacy targets and added current owners
   changed the target totals. Run
   `./gradlew --no-daemon --offline checkServerMixins checkClientMixins --continue`
@@ -257,45 +328,15 @@ establish startup, working portals, or compatibility with optional renderers.
   in 36 of 149 configured required mixins. It did not check every injection
   instruction or callback signature, so additional runtime failures are expected.
 
-## Next milestones
+## Historical rendering design plan — October 11
 
-1. Validate dedicated-server world loading after the passing required mixin,
-   flat-world, resource-reload and forced dimension-switch checks.
-2. Validate portal traversal and delayed redirected lighting in a world;
-   finish remaining chunk/entity synchronization checks.
-3. Implement coherent per-view extraction/render state and an offscreen portal
-   render with GPU upload, draw and composition; verify one cross-dimension portal.
-4. Finish clipping, reversed-Z depth, fog/lightmaps, visibility, transparency,
-   recursion, mirrors/scaling, split entities and GPU resource disposal.
-5. Replace removed DimLib dimension lifecycle hooks; restore alternate dimensions,
-   stacks, legacy portal-shape migration, overlays, indicators and GUI rendering.
-6. Port and test optional Sodium/Iris/GravityChanger source sets; correct build
-   wiring, runtime gating and support metadata.
+The following ordering guided the per-view implementation described at the top of
+this document. It is retained as design context, not a current list of missing
+implementations. The old render-pass API lacked the stencil operations required
+by the legacy recursion path, so the October 12 repair chose GPU texture masks.
+Runtime scenes and backend compatibility still require their own checks.
 
-## Remaining runtime contracts
-
-The required transformation run now passes. Successful target definition does not
-run static initializers or mod entrypoints. Client/world runtime checks remain.
-
-| Priority | Remaining contract | Next implementation step |
-| --- | --- | --- |
-| 1 | Portal traversal and remote connection ownership | Extend the passing forced switch to actual portal traversal and a remote client. |
-| 1 | Queued redirected light delivery | Verify delayed lighting on an inactive dimension with an active connection. |
-| 1 | Nested renderer state | Implement the per-view ownership sequence below before treating secondary rendering as functional. |
-
-Dimension-aware position correction and queued light receiver capture are now
-implemented and pass data/context checks; forced corrections also pass with the
-integrated connection. Remote multiplayer validation remains.
-Skyland generation, remote container
-reach, projectile ownership and portal tickets also need world-level checks.
-
-The rendering redesign must account for extraction preceding drawing and the
-26.2 reversed-Z convention. The current render-pass API lacks the stencil
-reference/operations required by the old recursive renderer; choose a texture
-mask approach or implement suitable backend support. Optional Vulkan support
-also requires replacing raw OpenGL calls or explicitly limiting initial support.
-
-### Nested view implementation order
+### Original nested-view implementation order
 
 1. Give each active render depth a matching `LevelRenderState`, `LevelExtractor`
    and `LevelRenderer`. Per-dimension renderer/extractor state matching is restored,

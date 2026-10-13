@@ -14,7 +14,17 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import qouteall.imm_ptl.core.ducks.IEWorldRenderer;
+import qouteall.imm_ptl.core.render.CrossPortalEntityRenderer;
+import qouteall.imm_ptl.core.IPCGlobal;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import org.joml.Matrix4f;
 
 import java.util.Objects;
 
@@ -38,6 +48,19 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
     @Final
     @Mutable
     private LevelRenderState levelRenderState;
+
+    @WrapOperation(method = "lambda$addMainPass$0", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;executeSolid()V"))
+    private void ip_portalsBeforeTranslucency(FeatureRenderDispatcher.PreparedFrame frame, Operation<Void> original) {
+        // Each portal depth owns its feature dispatcher, so the parent frame
+        // remains prepared while its destination is extracted and drawn.
+        original.call(frame);
+        IPCGlobal.renderer.onBeforeTranslucentRendering(new Matrix4f(RenderSystem.getModelViewStack()));
+    }
+
+    @Inject(method = "submitEntities", at = @At("RETURN"))
+    private void ip_submitEntityProjections(PoseStack stack, LevelRenderState state, SubmitNodeCollector collector, CallbackInfo ci) {
+        CrossPortalEntityRenderer.submitEntityProjections(stack, collector);
+    }
 
     @Override
     public void ip_myRenderEntity(

@@ -77,8 +77,6 @@ public class CrossPortalViewRendering {
             renderingCameraPos = portal.transformPoint(realCameraPos);
         }
         
-        ((IECamera) RenderStates.originalCamera).portal_setPos(renderingCameraPos);
-        
         WorldRenderInfo worldRenderInfo = new WorldRenderInfo.Builder()
             .setWorld(ClientWorldLoader.getWorld(portal.getDestDim()))
             .setCameraPos(renderingCameraPos)
@@ -122,9 +120,7 @@ public class CrossPortalViewRendering {
         );
         
         if (blockHitResult.getType() == HitResult.Type.BLOCK) {
-            return rtStart.add(rtEnd.subtract(rtStart).normalize().scale(
-                getThirdPersonMaxDistance()
-            ));
+            return blockHitResult.getLocation();
         }
         
         return blockHitResult.getLocation();

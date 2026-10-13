@@ -30,7 +30,7 @@ public final class PositionCorrection {
             && Float.isFinite(state.yRot()) && Float.isFinite(state.xRot());
     }
 
-    private static boolean isFinite(Vec3 vector) {
+    public static boolean isFinite(Vec3 vector) {
         return vector != null && Double.isFinite(vector.x) && Double.isFinite(vector.y)
             && Double.isFinite(vector.z);
     }

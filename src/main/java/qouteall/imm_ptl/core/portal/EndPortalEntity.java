@@ -86,10 +86,10 @@ public class EndPortalEntity extends Portal {
         
         // for toObsidianPlatform mode, if the platform does not get generated before
         // going through portal, the player may fall into void
-        doCreateEndPlatform(world);
+        doCreateEndPlatform(endDim);
         
         // update dragon fight info
-        EnderDragonFight dragonFight = world.getDragonFight();
+        EnderDragonFight dragonFight = endDim.getDragonFight();
         if (dragonFight == null) {
             return;
         }
