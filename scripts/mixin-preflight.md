@@ -154,3 +154,36 @@ and disconnect follow. Require `ImmPtl secondary render scope restoration smoke
 passed`, its cleanup marker and `secondary-render-scope-report.txt`. This proves
 owner restoration only; no nested extraction or portal draw is performed. Reload,
 render-scope and teleport flags can be combined in one isolated world run.
+
+For the bounded default-renderer portal view, add `-Pclient_portal_smoke` to the
+world command. With no desktop display, use:
+
+```sh
+xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew --no-daemon --offline \
+  -Pclient_smoke -Pclient_portal_smoke -Pclient_reload_smoke \
+  -Pclient_render_scope_smoke -Pclient_teleport_smoke runClientWorldSmoke
+```
+
+The fixture runs after the existing first-send attachment check, which needs an
+unvisited Nether chunk. It streams a server-created rectangular portal and a
+Nether-only magenta wall, with a lime decoy before the exit plane and lights in
+front of the marker. It requires destination extraction owners/camera/sky type,
+scoped GPU target and owner restoration on success and failures immediately
+before/after drawing. Frame-separated failure cases respect GPU ring reuse.
+`portal-view.png` must contain at least 10,000 marker pixels inside the fixture's
+opening bounds and at most 100 outside. Removing the portal must leave at most
+100 marker pixels in `portal-removed.png`. Require the positive portal marker,
+`portalView=true` in `world-report.txt`, and `portal-view-report.txt` under
+`build/client-world-smoke/output/`. Inspect both frames; a passing build alone is
+not portal-rendering evidence. All worlds/captures/classes remain in ignored
+build output; verification sources are excluded from published JARs.
+
+This path supports one translation-only, unscaled cross-dimension rectangle in
+normal mode. It consumes destination extraction/drawing before outer extraction,
+uses an independent feature dispatcher/staged buffers and target, and composites
+through portal geometry with reversed-Z depth. This avoids needing recursive
+stencil operations. Same-dimension views, rotations, camera-plane intersections,
+recursion, translucent foreground composition, other skyboxes and optional
+renderers/backends remain separate work. API signatures were checked in generated
+26.2 sources (`genSources`) and the official
+[Fabric 26.2 rendering guide](https://docs.fabricmc.net/develop/rendering/world).

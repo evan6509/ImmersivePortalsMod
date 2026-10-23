@@ -128,6 +128,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     "world or received marker changed during GPU capture");
             });
             teleportSession = ClientDimensionSwitchSmokeCheck.runIfEnabled(context, world, TIMEOUT);
+            PortalViewSmokeCheck.runIfEnabled(context, world, TIMEOUT);
         }
 
         // close() waits for the integrated server to stop and returns to TitleScreen.
@@ -135,6 +136,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
         RendererReloadSmokeCheck.assertCleanedUp(context, reloadSession);
         SecondaryRenderScopeSmokeCheck.assertCleanedUp(context, renderScopeSession);
         ClientDimensionSwitchSmokeCheck.assertCleanedUp(context, teleportSession);
+        PortalViewSmokeCheck.assertCleanedUp(context);
         context.runOnClient(client -> {
             expect(client.level == null && client.player == null && client.getSingleplayerServer() == null,
                 "integrated-world disconnect did not finish");
@@ -161,10 +163,11 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "renderWaitTicks=" + renderWait + "\n"
                     + "resourceReload=" + (reloadSession != null) + "\n"
                     + "reloadWaitTicks=" + (reloadSession == null ? 0 : reloadSession.reloadWaitTicks()) + "\n"
+                    + "portalView=" + Boolean.getBoolean("immptl.clientSmoke.portal") + "\n"
                     + "forcedDimensionSwitch=" + (teleportSession != null) + "\n"
                     + "secondaryRenderScope=" + (renderScopeSession != null) + "\n"
                     + "pullRequestRepairs=" + Boolean.getBoolean("immptl.clientSmoke.pr_repairs") + "\n"
-                    + "scope=world startup/cleanup and selected reload/correction checks; portal views and portal traversal untested\n");
+                    + "scope=world startup/cleanup and selected reload/correction checks; see portal-view-report when portalView=true; traversal untested\n");
         }
         catch (IOException e) {
             throw new AssertionError("Could not write world smoke report", e);

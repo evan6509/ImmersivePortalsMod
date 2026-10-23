@@ -35,6 +35,7 @@ import qouteall.imm_ptl.core.portal.animation.StableClientTimer;
 import qouteall.imm_ptl.core.render.CrossPortalViewRendering;
 import qouteall.imm_ptl.core.render.GuiPortalRendering;
 import qouteall.imm_ptl.core.render.MyRenderHelper;
+import qouteall.imm_ptl.core.render.SinglePortalView;
 import qouteall.imm_ptl.core.render.context_management.RenderStates;
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 import qouteall.imm_ptl.core.render.renderer.PortalRenderer;
@@ -55,6 +56,16 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     @Final
     private Minecraft minecraft;
     
+    @Inject(method = "extract", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LightmapRenderStateExtractor;extract(Lnet/minecraft/client/renderer/state/LightmapRenderState;F)V"))
+    private void ip_extractPortal(DeltaTracker delta, boolean advance, CallbackInfo ci) {
+        SinglePortalView.beforeExtraction();
+    }
+
+    @Inject(method = "close", at = @At("HEAD"))
+    private void ip_closePortalView(CallbackInfo ci) {
+        SinglePortalView.cleanUp();
+    }
+
     @Override
     public void ip_prepareFrame(DeltaTracker deltaTracker, boolean renderWorldIn) {
         Profiler.get().push("ip_pre_total_render");
@@ -164,6 +175,7 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
             fog, fogColor, renderSky
         );
         
+        SinglePortalView.composite();
         IPCGlobal.renderer.onBeforeHandRendering(new Matrix4f(modelView));
     }
     

@@ -207,6 +207,7 @@ public class ClientWorldLoader {
     }
     
     public static void cleanUp() {
+        qouteall.imm_ptl.core.render.SinglePortalView.cleanUp();
         for (ClientLevel clientWorld : CLIENT_WORLD_MAP.values()) {
             detachInactiveExtractor(clientWorld);
             ((IEClientWorld) clientWorld).ip_resetWorldRendererRef();

@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.Projection;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.material.FogType;
@@ -48,6 +49,29 @@ public abstract class MixinCamera implements IECamera {
     public abstract void setLevel(ClientLevel level);
 
     @Shadow @Final private Projection projection;
+    @Shadow private boolean initialized;
+    @Shadow private float depthFar;
+    @Shadow private float fov;
+    @Shadow private float hudFov;
+    @Shadow private Frustum cullFrustum;
+
+    @Override
+    public void ip_copyPortalView(Camera source, Vec3 pos, ClientLevel world) {
+        CameraRenderState snapshot = new CameraRenderState();
+        source.extractRenderState(snapshot, 1.0f);
+        ip_resetState(pos, world);
+        portal_setFocusedEntity(source.entity());
+        ip_setRotation(source.yRot(), source.xRot());
+        initialized = snapshot.initialized;
+        depthFar = snapshot.depthFar;
+        fov = source.getFov();
+        hudFov = snapshot.hudFov;
+        var window = net.minecraft.client.Minecraft.getInstance().getWindow();
+        projection.setupPerspective(0.05f, depthFar, fov, window.getWidth(), window.getHeight());
+        cullFrustum = new Frustum(source.getCullFrustum());
+        cullFrustum.prepare(pos.x, pos.y, pos.z);
+        ((Camera) (Object) this).attributeProbe().tick(world, pos);
+    }
 
     @Shadow
     public abstract Matrix4f getViewRotationMatrix(Matrix4f destination);

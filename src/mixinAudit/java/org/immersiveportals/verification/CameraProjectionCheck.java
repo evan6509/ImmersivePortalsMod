@@ -62,6 +62,25 @@ public final class CameraProjectionCheck {
             Matrix4f minimized = CameraProjection.isometric(0, 0, viewLength, zeroToOne);
             expect(minimized.isFinite(), "a minimized window must not produce an infinite projection");
         }
+        for (boolean zeroToOne : new boolean[]{false, true}) {
+            Matrix4f original = new Matrix4f().setPerspective((float) Math.toRadians(70), 16f / 9f, 512, 0.05f, zeroToOne);
+            Matrix4f copy = new Matrix4f(original);
+            for (float tilt : new float[]{0, 0.2f, -0.3f}) {
+                var plane = new org.joml.Vector4f(tilt, 0, -1, -4);
+                Matrix4f clipped = CameraProjection.withPortalNearPlane(original, plane, zeroToOne);
+                for (float x : new float[]{-1, 0, 1}) {
+                    near(project(clipped, x, 0, tilt * x - 4).z, 1, "exit plane must map to reversed near depth");
+                    expect(project(clipped, x, 0, tilt * x - 2).z > 1, "geometry before exit must be clipped");
+                    float beyond = project(clipped, x, 0, tilt * x - 8).z;
+                    expect(beyond < 1 && beyond > (zeroToOne ? 0 : -1), "destination geometry must survive clipping");
+                    var before = project(original, x, 0.4f, -8);
+                    var after = project(clipped, x, 0.4f, -8);
+                    near(before.x, after.x, "near clipping must preserve image x");
+                    near(before.y, after.y, "near clipping must preserve image y");
+                }
+                expect(original.equals(copy), "clipping must not mutate outer projection");
+            }
+        }
         System.out.println("Camera projection verification passed: " + assertions + " assertions");
     }
 

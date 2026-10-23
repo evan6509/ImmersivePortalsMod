@@ -1,7 +1,7 @@
 # Minecraft 26.2 port checkpoints
 
 Development branch: `codex/development`. Keep `master` for reviewed integration.
-Last updated: October 11, 2026.
+Last updated: October 23, 2026.
 
 This file records resumable implementation checkpoints. Compilation does not
 establish startup, working portals, or compatibility with optional renderers.
@@ -130,6 +130,54 @@ establish startup, working portals, or compatibility with optional renderers.
   bypasses Fabric's vanilla send hook, so it must invoke the current attachment
   synchronization helper itself. Negotiated attachment support remains filtered
   by Fabric.
+
+## Bounded portal view checkpoint — October 23, 2026
+
+- Default normal mode now draws one translation-only, unscaled cross-dimension
+  rectangular portal. The destination world/renderer/extractor and independent
+  level state are installed through the existing restoration scope. Destination
+  camera, terrain, sky/background, fog and lightmap are extracted and drawn to an
+  offscreen GPU target before outer-world extraction. This sequential ordering
+  consumes reusable particle outputs before the outer frame can alias them.
+- A separate feature dispatcher/prepared frame, staged geometry, fog/projection/
+  global uniforms and render target belong to this view. Destination visibility
+  survives between frames. Composition rasterizes the opening with a native
+  `RenderPipeline`/render pass and reversed-Z depth; foreground terrain occludes
+  the image. The opening itself masks the sampled texture without stencil APIs.
+  An oblique reversed-Z near plane removes terrain before the destination exit.
+- The portal regression first failed with `Portal destination marker missing: 0`.
+  A second RED case added a lime wall before the exit plane; the same marker check
+  failed until near clipping was implemented. Latest combined GPU capture has
+  **91,102 magenta marker pixels inside the opening, zero outside, and zero after
+  removing the portal**. Both portal and removed-portal frames were inspected.
+  Success and failures injected immediately before/after destination drawing
+  restore world/renderer/extractor/state, camera/lightmap/buffers, GPU target,
+  projection/fog/global uniforms, target overrides and feature-dispatcher owners.
+- The combined isolated client run passed resource reload, secondary render-scope
+  recovery, forced Nether/Overworld corrections, initial attachment delivery,
+  portal rendering/removal and disconnect cleanup on Xvfb/Mesa llvmpipe OpenGL 4.5.
+  The portal fixture runs after the first-send attachment fixture to keep that
+  fixture's unvisited-chunk precondition. Reproduce with the portal command in
+  `scripts/mixin-preflight.md`; reports/frames are in `build/client-world-smoke/output/`.
+- Projection data checks now pass **338 assertions**, including tilted exit
+  planes, both device clip ranges, rejection before the exit and unchanged image
+  coordinates/input matrices. The initial offline baseline lacked Cloth Config
+  26.2.155 and client assets; online resolution filled the cache. The clean online
+  baseline and both required mixin preflights passed before implementation. The
+  first client launch lacked DISPLAY; the disposable harness passed under Xvfb.
+- Final offline build and all nine requested/relevant verification tasks passed:
+  required mixins remain 66/66 server and 117/117 client; projection 338, chunk
+  tracking 32, collision 33,849, networking 4,146 and permissions 146 assertions,
+  plus mirror-pipeline and gizmo checks. Both mod and sources JARs contain zero
+  verification-harness entries. `git diff --check` passed. The isolated disconnect
+  also verified portal color/depth GPU views/textures closed while the main target
+  stayed live. Generated evidence is excluded from Git and published artifacts.
+- Remaining: this establishes one cross-dimension view, not recursive per-depth
+  extraction. Same-dimension portals, rotation, scaling/mirrors, global/custom
+  portal shapes, camera-plane intersections, translucent foreground composition,
+  other destination skyboxes, entity projection, optional renderers and Vulkan
+  are unvalidated/unimplemented in this path. It does not establish traversal or
+  completion of the full port. No existing world or dedicated server was used.
 
 ## Validation
 
