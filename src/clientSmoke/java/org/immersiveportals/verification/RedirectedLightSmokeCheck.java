@@ -29,17 +29,35 @@ public final class RedirectedLightSmokeCheck {
     public static void runIfEnabled(ClientGameTestContext context, TestSingleplayerContext world, int timeout) {
         if (!Boolean.getBoolean("immptl.clientSmoke.light")) return;
         assertions = 0;
-        world.getServer().runOnServer(server -> {
-            var end = server.getLevel(Level.END);
-            end.getChunk(0, 0);
-            end.setBlockAndUpdate(MARKER, Blocks.SEA_LANTERN.defaultBlockState());
-        });
+        try {
+            world.getServer().runOnServer(server -> {
+                var end = server.getLevel(Level.END);
+                end.setChunkForced(0, 0, true);
+                end.getChunk(0, 0);
+                end.setBlockAndUpdate(MARKER, Blocks.SEA_LANTERN.defaultBlockState());
+            });
         boolean ready = false;
         for (int i = 0; i < timeout; i++) {
             ready = world.getServer().computeOnServer(server -> server.getLevel(Level.END)
                 .getBrightness(LightLayer.BLOCK, MARKER) == 15);
             if (ready) break;
             context.waitTick();
+        }
+        if (!ready) {
+            String details = world.getServer().computeOnServer(server -> {
+                var end = server.getLevel(Level.END);
+                if (end == null) return "End server level missing";
+                var engine = end.getChunkSource().getLightEngine();
+                var chunk = end.getChunkSource().getChunk(0, 0, false);
+                var layer = engine.getLayerListener(LightLayer.BLOCK).getDataLayerData(
+                    net.minecraft.core.SectionPos.of(new ChunkPos(0, 0), MARKER.getY() >> 4));
+                int layerValue = layer == null ? -1
+                    : layer.get(MARKER.getX() & 15, MARKER.getY() & 15, MARKER.getZ() & 15);
+                return "gameTime=" + end.getGameTime() + "; block=" + end.getBlockState(MARKER)
+                    + "; chunkLoaded=" + (chunk != null) + "; brightness=" + end.getBrightness(LightLayer.BLOCK, MARKER)
+                    + "; layerValue=" + layerValue + "; lightWorkPending=" + engine.hasLightWork();
+            });
+            throw new AssertionError("server light engine did not light the fixture; " + details);
         }
         expect(ready, "server light engine did not light the fixture");
         var active = context.computeOnClient(client -> client.level);
@@ -56,6 +74,15 @@ public final class RedirectedLightSmokeCheck {
                     var end = server.getLevel(Level.END);
                     var p = server.getPlayerList().getPlayers().getFirst();
                     var engine = end.getChunkSource().getLightEngine();
+                    var fixtureChunk = end.getChunkSource().getChunk(0, 0, false);
+                    int fixtureBrightness = end.getBrightness(LightLayer.BLOCK, MARKER);
+                    expect(fixtureChunk != null
+                            && fixtureChunk.getBlockState(MARKER).is(Blocks.SEA_LANTERN)
+                            && fixtureBrightness == 15,
+                        "server light fixture missing before packet phase " + step
+                            + "; chunkLoaded=" + (fixtureChunk != null)
+                            + "; block=" + (fixtureChunk == null ? "<unloaded>" : fixtureChunk.getBlockState(MARKER))
+                            + "; brightness=" + fixtureBrightness);
                     switch (step) {
                         case 0 -> PacketRedirection.sendRedirectedPacket(p.connection,
                             new ClientboundLevelChunkWithLightPacket(end.getChunk(0, 0), engine, null, null), Level.END);
@@ -93,13 +120,25 @@ public final class RedirectedLightSmokeCheck {
                     expect(active.getBrightness(LightLayer.BLOCK, MARKER) == activeBefore,
                         "redirected light changed the active dimension");
                     int expected = step == 2 ? 0 : 15;
-                    expect(destination.getBrightness(LightLayer.BLOCK, MARKER) == expected,
-                        "delayed light phase " + step + " expected " + expected + " in inactive End, got "
-                            + destination.getBrightness(LightLayer.BLOCK, MARKER));
+                    int actual = destination.getBrightness(LightLayer.BLOCK, MARKER);
+                    if (actual != expected) {
+                        var receivedChunk = destination.getChunkSource().getChunk(0, 0, false);
+                        throw new AssertionError("delayed light phase " + step + " expected " + expected
+                            + " in inactive End, got " + actual + "; block=" + destination.getBlockState(MARKER)
+                            + "; chunkLoaded=" + (receivedChunk != null) + "; active=" + active.dimension()
+                            + "; listener=" + client.getConnection().getLevel().dimension());
+                    }
+                    expect(true, "delayed light phase " + step + " expected " + expected);
                 });
             }
         } finally {
             context.runOnClient(client -> { heldWorld = null; heldTasks.clear(); });
+        }
+        } finally {
+            world.getServer().runOnServer(server -> {
+                var end = server.getLevel(Level.END);
+                if (end != null) end.setChunkForced(0, 0, false);
+            });
         }
         try {
             Files.writeString(Path.of(System.getProperty("immptl.clientSmoke.output"), "redirected-light-report.txt"),

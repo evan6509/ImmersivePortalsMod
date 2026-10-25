@@ -191,15 +191,23 @@ establish startup, working portals, or compatibility with optional renderers.
   must reach the server and execute each portal's tag callback. Both legs retain
   the exact connected client player/listener and server player, correct entity
   membership, and renderer/extractor/state, camera/particle/lightmap ownership.
-  Focused GREEN: **2 crossings, 12 fixture assertions plus 10 shared owner checks**.
+  The first leg is translation-only; the return leg applies +90° around Y. The
+  fixture independently derives the mapped feet position and checks both client
+  and server arrivals plus client yaw/pitch. Focused GREEN: **2 crossings, 20
+  fixture assertions plus 10 shared owner checks**.
 - Real redirected chunk-with-light, standalone light-update and chunk-forget
   packets now run over the integrated connection with their original vanilla
-  runnables held for at least two ticks after redirection scope exit. Draining
+  runnables held for at least two ticks after redirect scope exit. Draining
   the real queue while Overworld remains active must change inactive End block
   light **0 → 15, 0 → 15, 15 → 0**, preserving active-world light and restoring
   the listener. The standalone update resets only the test receiver section to
-  distinguish it from initial chunk lighting. Focused GREEN: **3 packet paths,
-  24 assertions**. This uses explicit packet sends, not natural watch streaming.
+  distinguish it from initial chunk lighting. The harness pins the disposable
+  End source chunk, verifies its sea lantern and block light before each packet,
+  and removes the force ticket in `finally`. A prior combined run reached the
+  standalone packet with no server light-layer data and an empty block mask; this
+  was a fixture-lifetime issue, not a production defect. Focused GREEN: **3 packet
+  paths, 27 assertions**. These are explicit packet sends, not normal watch-stream
+  evidence.
 - RED sensitivity controls temporarily bypassed queued receiver capture and
   suppressed client `TeleportPacket` sending, separately. The real runs exited 1
   with `delayed light phase 0 expected 15 in inactive End, got 0` and

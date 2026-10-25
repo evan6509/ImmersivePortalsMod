@@ -23,27 +23,38 @@ xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew --no-daemon --offline --max-wor
 `PortalTraversalSmokeCheck` creates server portals for an Overworld → Nether →
 Overworld round trip. Two controlled eye-position samples cross each opening
 through `manageTeleportation`; it never calls a force-teleport or dimension-switch
-API. A server-side portal command tags the player only after the actual
-`TeleportPacket` is accepted. Both legs require the original server player,
-client player and listener, correct entity membership in both worlds, a live
-connection across subsequent ticks, and the shared renderer/extractor/state,
-camera/particle/listener/lightmap ownership assertions. This is a controlled
-crossing test, not keyboard-driven gameplay, collision/vehicle coverage, or a
-remote multiplayer connection.
+API. The first leg is translation-only; the return leg has a +90° Y rotation.
+For both legs, the fixture computes the expected mapped feet position independently
+from the portal transform and asserts it on the client and server. It also checks
+the expected client yaw/pitch through the rotation case. A server-side portal
+command tags the player only after the actual `TeleportPacket` is accepted. Both
+legs retain the original server player, client player/listener, correct entity
+membership, and shared renderer/extractor/state, camera/particle/listener/lightmap
+ownership. Focused GREEN: two crossings, **20 local assertions plus 10 shared
+owner assertions**. This is controlled movement, not keyboard-driven gameplay,
+collision/vehicle coverage, or remote multiplayer.
 
 `RedirectedLightSmokeCheck` places a real sea lantern in an otherwise unvisited
-End chunk and waits for server block light 15. It sends actual redirected
-`ClientboundLevelChunkWithLightPacket`, `ClientboundLightUpdatePacket`, and
-`ClientboundForgetLevelChunkPacket` messages, one at a time, over the integrated
-connection. The verification-only mixin holds each original vanilla runnable
-at queue insertion for at least two ticks after redirect scope exit. It then
-returns it to the real queue and polls it while the Overworld remains active.
-The End light must change 0 → 15, 0 → 15, and 15 → 0; Overworld light and listener
-ownership must remain unchanged. Before the standalone update, the test clears
-only the receiver's test section, so the preceding chunk packet cannot satisfy
-that assertion. The removal must leave the light present until queue release.
-These are explicit test packet sends, not proof of normal server watch-distance
-streaming, sky light, or all light-engine failure paths.
+End chunk and waits for server block light 15. It temporarily forces this
+**disposable test chunk** to keep the server light source alive, verifies the
+lantern and block light before each send, and releases the force ticket in
+`finally`. It sends actual redirected `ClientboundLevelChunkWithLightPacket`,
+`ClientboundLightUpdatePacket`, and `ClientboundForgetLevelChunkPacket` messages,
+one at a time, over the integrated connection. The verification-only mixin holds
+each original vanilla runnable at queue insertion for at least two ticks after
+redirect scope exit. It then returns it to the real queue and polls it while the
+Overworld remains active. The End light must change 0 → 15, 0 → 15, and 15 → 0;
+Overworld light and listener ownership must remain unchanged. Before the standalone
+update, the test clears only the receiver's test section, so the preceding chunk
+packet cannot satisfy that assertion. The removal must leave the light present
+until queue release. This now covers three delayed packet paths with **27
+assertions**. These are explicit test packet sends, not proof of normal server
+watch-distance streaming, sky light, or all light-engine failure paths.
+
+A prior combined run reached the standalone update with no server light-layer
+data (empty block-light mask and no payload), while the focused light-only run
+passed. Holding the disposable source chunk and checking it before each send
+fixed this test-fixture lifecycle issue; no production code change was needed.
 
 The hook and all verification classes/configuration belong exclusively to
 `clientSmoke`. Normal runs and published mod/sources JARs must exclude them.
@@ -56,9 +67,11 @@ Require both new positive run-log markers, the integrated-world cleanup marker,
 `portalTraversal=true` and `queuedRedirectedLight=true` in `world-report.txt`, and
 these current-run reports under `build/client-world-smoke/output/`:
 
-- `portal-traversal-report.txt`: two crossings; 12 local assertions plus shared
-  active-owner assertions (five per leg).
-- `redirected-light-report.txt`: three delayed packet paths; 24 assertions.
+- `portal-traversal-report.txt`: two crossings, 20 local assertions plus shared
+  active-owner assertions (five per leg); verifies mapped position and a rotated
+  return leg's yaw/pitch.
+- `redirected-light-report.txt`: three delayed packet paths; 27 assertions,
+  including server-fixture retention checks.
 
 ## RED sensitivity controls
 
@@ -116,7 +129,9 @@ The server command must positively report initialized settings and leave
 Inspect current-run frames and both `immersive-portals-6.0.7.jar` and
 `immersive-portals-6.0.7-sources.jar`, including absence of verification classes
 and `immptl_client_smoke.mixins.json`. Follow the mandatory status/diff/history
-inspection and commit policy after the successful build. Do not push.
+inspection and commit policy after the successful build. Do not push this
+intermediate checkpoint; publish only to `codex/development` after all remaining
+milestones, review and final verification are complete.
 
 Remaining: dedicated-server world initialization, a deterministic disposable
 remote client, ordinary movement/vehicles and entity/chunk synchronization,
@@ -137,7 +152,7 @@ test`. The two intentional RED commands exited 1 with the exact assertions above
 | Projection / chunk tracking | 338 / 32 assertions |
 | Collision / networking / permissions | 33,849 / 4,146 / 146 assertions |
 | Mirror / gizmos | 8 / 5 cases |
-| New traversal / light | 2 crossings, 12 + 10 owner assertions / 3 paths, 24 assertions |
+| New traversal / light | 2 crossings, 20 + 10 owner assertions / 3 paths, 27 assertions |
 | Combined runtime | PR repairs (22 portal state assertions), reload (15 harness ticks), scope recovery, forced corrections, initial attachments, portal GPU view/removal, new slice and cleanup passed |
 | GPU portal marker | 90,662 inside; 0 outside; 0 after removal |
 | Dedicated settings | Positive initialized-settings message, `eula=false`; no world |

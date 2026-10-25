@@ -8,6 +8,7 @@ import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.teleportation.ClientTeleportationManager;
+import qouteall.q_misc_util.my_util.DQuaternion;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,19 +31,30 @@ public final class PortalTraversalSmokeCheck {
                 var p = server.getPlayerList().getPlayers().getFirst();
                 expect(p == serverPlayer && p.level().dimension() == from, "server player ownership changed before crossing");
                 Vec3 origin = p.position().add(0, p.getEyeHeight(), 2);
+                Vec3 destination = legDestination(to);
+                // The second leg deliberately exercises a non-identity rotation.
+                DQuaternion rotation = from == Level.OVERWORLD ? null
+                    : DQuaternion.rotationByDegrees(new Vec3(0, 1, 0), 90);
                 Portal portal = new Portal(Portal.ENTITY_TYPE, p.level());
                 portal.setPos(origin);
                 portal.setOrientationAndSize(new Vec3(-1, 0, 0), new Vec3(0, 1, 0), 4, 4);
                 portal.setDestinationDimension(to);
-                portal.setDestination(legDestination(to));
+                portal.setDestination(destination);
+                portal.setRotationTransformationD(rotation);
+                // The controlled crossing ends at origin + (0, 0, 0.25). Compute the expected
+                // destination feet position independently of Portal.transformPoint.
+                Vec3 crossingEyeOffset = new Vec3(0, 0, 0.25);
+                Vec3 mappedOffset = rotation == null ? crossingEyeOffset
+                    : new Vec3(crossingEyeOffset.z, crossingEyeOffset.y, -crossingEyeOffset.x);
+                Vec3 expectedFeet = destination.add(mappedOffset).subtract(0, p.getEyeHeight(), 0);
                 // Stable footing prevents falling while awaiting the connected server.
                 var dest = server.getLevel(to);
-                var floor = net.minecraft.core.BlockPos.containing(legDestination(to).subtract(0, p.getEyeHeight() + 1, 0));
+                var floor = net.minecraft.core.BlockPos.containing(destination.subtract(0, p.getEyeHeight() + 1, 0));
                 for (int x = -2; x <= 2; x++) for (int z = -2; z <= 4; z++)
                     dest.setBlockAndUpdate(floor.offset(x, 0, z), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
                 portal.setCommandsOnTeleported(List.of("tag @s add " + tag));
                 p.level().addFreshEntity(portal);
-                return new Fixture(portal.getUUID(), origin, p.getUUID());
+                return new Fixture(portal.getUUID(), origin, p.getUUID(), expectedFeet, rotation);
             });
             context.waitFor(client -> java.util.stream.StreamSupport.stream(client.level.entitiesForRendering().spliterator(), false)
                 .anyMatch(e -> e instanceof Portal && e.getUUID().equals(fixture.portal())), timeout);
@@ -51,6 +63,16 @@ public final class PortalTraversalSmokeCheck {
             context.waitTicks(5);
             context.runOnClient(client -> {
                 Vec3 feet = fixture.origin().subtract(0, client.player.getEyeHeight(), 0);
+                float partialTick = qouteall.imm_ptl.core.render.context_management.RenderStates.getPartialTick();
+                float expectedPitch = client.player.getViewXRot(partialTick);
+                float expectedYaw = client.player.getViewYRot(partialTick);
+                if (fixture.rotation() != null) {
+                    DQuaternion expectedCameraRotation = DQuaternion.getCameraRotation(expectedPitch, expectedYaw)
+                        .hamiltonProduct(fixture.rotation().getConjugated());
+                    var expectedAngles = DQuaternion.getPitchYawFromRotation(expectedCameraRotation);
+                    expectedPitch = expectedAngles.getLeft().floatValue();
+                    expectedYaw = expectedAngles.getRight().floatValue();
+                }
                 // Two real eye-position samples, on opposite sides of the opening.
                 // Movement is controlled to exclude keyboard timing and frame-rate variance.
                 McHelper.setPosAndLastTickPos(client.player, feet.add(0, 0, -0.25), feet.add(0, 0, -0.25));
@@ -61,6 +83,13 @@ public final class PortalTraversalSmokeCheck {
                 expect(client.getConnection() == connection && client.player == player
                     && connection.getLevel() == client.level && player.level() == client.level,
                     "portal crossing lost connection/player ownership");
+                expect(client.player.position().distanceToSqr(fixture.expectedFeet()) < 0.25,
+                    "client arrived at the wrong portal-mapped position: expected "
+                        + fixture.expectedFeet() + " got " + client.player.position());
+                expect(angleDifference(client.player.getYRot(), expectedYaw) < 0.5,
+                    "portal crossing produced the wrong yaw: expected " + expectedYaw + " got " + client.player.getYRot());
+                expect(Math.abs(client.player.getXRot() - expectedPitch) < 0.5,
+                    "portal crossing produced the wrong pitch: expected " + expectedPitch + " got " + client.player.getXRot());
             });
             boolean arrived = false;
             for (int tick = 0; tick < Math.min(timeout, 200); tick++) {
@@ -75,6 +104,11 @@ public final class PortalTraversalSmokeCheck {
                 context.waitTick();
             }
             expect(arrived, "server did not accept the portal TeleportPacket and execute the portal callback");
+            Vec3 serverPosition = world.getServer().computeOnServer(server ->
+                server.getPlayerList().getPlayer(fixture.player()).position());
+            expect(serverPosition.distanceToSqr(fixture.expectedFeet()) < 0.25,
+                "server arrived at the wrong portal-mapped position: expected "
+                    + fixture.expectedFeet() + " got " + serverPosition);
             context.waitTicks(5);
             context.runOnClient(client -> {
                 ClientDimensionSwitchSmokeCheck.assertActiveOwners(client, ClientDimensionSwitchSmokeCheck.owners(client));
@@ -89,18 +123,25 @@ public final class PortalTraversalSmokeCheck {
         }
         try {
             Files.writeString(Path.of(System.getProperty("immptl.clientSmoke.output"), "portal-traversal-report.txt"),
-                "PASS: 2 sampled crossings, real TeleportPacket, server portal callback, dimension entity membership, same connected client player/listener\n"
+                "PASS: 2 sampled crossings, real TeleportPacket, server portal callback, server/client mapped position, yaw/pitch transformation, dimension entity membership, same connected client player/listener\n"
                     + "assertions=" + assertions + " (plus shared active-owner assertions)\n"
-                    + "scope=integrated connection; translation-only rectangle; controlled movement samples; remote multiplayer untested\n");
+                    + "scope=integrated connection; translation-only first leg, +90-degree Y-rotation second leg; controlled movement samples; remote multiplayer untested\n");
         } catch (java.io.IOException e) { throw new AssertionError(e); }
         System.out.println("ImmPtl portal traversal smoke passed: 2 crossings, " + assertions + " assertions plus shared active-owner checks");
     }
     private static Vec3 legDestination(net.minecraft.resources.ResourceKey<Level> dimension) {
         return dimension == Level.NETHER ? new Vec3(0.5, 220, 0.5) : new Vec3(0.5, -58, 0.5);
     }
+    private static float angleDifference(float actual, float expected) {
+        float difference = (actual - expected) % 360;
+        if (difference > 180) difference -= 360;
+        if (difference < -180) difference += 360;
+        return Math.abs(difference);
+    }
     private static void expect(boolean condition, String message) {
         assertions++;
         if (!condition) throw new AssertionError(message);
     }
-    private record Fixture(java.util.UUID portal, Vec3 origin, java.util.UUID player) {}
+    private record Fixture(java.util.UUID portal, Vec3 origin, java.util.UUID player,
+                           Vec3 expectedFeet, DQuaternion rotation) {}
 }
