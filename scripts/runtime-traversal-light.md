@@ -26,12 +26,21 @@ through `manageTeleportation`; it never calls a force-teleport or dimension-swit
 API. The first leg is translation-only; the return leg has a +90° Y rotation.
 For both legs, the fixture computes the expected mapped feet position independently
 from the portal transform and asserts it on the client and server. It also checks
-the expected client yaw/pitch through the rotation case. A server-side portal
-command tags the player only after the actual `TeleportPacket` is accepted. Both
-legs retain the original server player, client player/listener, correct entity
-membership, and shared renderer/extractor/state, camera/particle/listener/lightmap
-ownership. Focused GREEN: two crossings, **20 local assertions plus 10 shared
-owner assertions**. This is controlled movement, not keyboard-driven gameplay,
+the rotated client yaw/pitch, actual `TeleportPacket` acceptance, portal callback,
+entity membership, and shared renderer/extractor/state/lightmap ownership.
+
+For light coverage, it reads the server's loaded `PlayerWatchRecord` set and picks
+an `isBoundary` chunk in each destination dimension, excluding every chunk in the
+client-cache snapshot taken before the portal view. It asserts that the selected
+chunk was absent and confirms the player is a loaded boundary watcher at mutation
+time. After a two-tick quiet baseline, the server applies the deterministic block
+change and timestamps it. The observer accepts only a matching-dimension/chunk
+`ClientboundLightUpdatePacket` received after that timestamp whose Y-section mask
+and copied `DataLayer` payload contain the exact fixture position/value. Nether
+block light is 15 at the sea lantern; Overworld skylight changes 15 → 14 beneath
+the roof while the player remains in the Nether. The fixture sends no packets
+directly. Focused GREEN: **2 crossings, 42 local assertions plus 10 shared owner
+assertions**. This still uses controlled movement, not keyboard-driven gameplay,
 collision/vehicle coverage, or remote multiplayer.
 
 `RedirectedLightSmokeCheck` places a real sea lantern in an otherwise unvisited
@@ -47,9 +56,17 @@ Overworld remains active. The End light must change 0 → 15, 0 → 15, and 15 �
 Overworld light and listener ownership must remain unchanged. Before the standalone
 update, the test clears only the receiver's test section, so the preceding chunk
 packet cannot satisfy that assertion. The removal must leave the light present
-until queue release. This now covers three delayed packet paths with **27
-assertions**. These are explicit test packet sends, not proof of normal server
-watch-distance streaming, sky light, or all light-engine failure paths.
+until queue release. The three delayed packet paths have **66 assertions**. A
+failure-cleanup regression injects a queue-insertion exception and verifies the
+captured tasks remain in the harness list until successfully queued. Further probes
+cover failure on the second enqueue, a throwing runnable with a later follow-up, a
+throwing pre-existing vanilla queue task ahead of a transferred task, the actual
+packet-phase finalizer path, and a self-replenishing queue stopped at the 4096-round
+cap while preserving the pending-transfer count, then verifies recovery executes
+the remaining task with replenishment disabled in `finally`. A dual-failure probe
+verifies the exact packet-body exception object remains primary while cleanup failure is suppressed. The report
+names these cleanup probes. This is test-harness
+protection; these explicit packet sends are not proof of normal watch-distance streaming.
 
 A prior combined run reached the standalone update with no server light-layer
 data (empty block-light mask and no payload), while the focused light-only run
@@ -60,26 +77,29 @@ The hook and all verification classes/configuration belong exclusively to
 `clientSmoke`. Normal runs and published mod/sources JARs must exclude them.
 The official Fabric harness creates a disposable flat integrated world under
 `build/client-world-smoke/run/saves`, closes it, and returns to the title screen.
-No external server, installed instance, user world, or live mod folder is used.
-No EULA is accepted; dedicated initialization below generates `eula=false`.
+No external server, installed instance, user world, or live mod folder is used by
+the integrated-client smoke. The separate settings-only dedicated smoke keeps
+`eula=false` and creates no world. A separate loopback-only dedicated-world smoke
+was performed only after the user's explicit EULA agreement; no player connected,
+no region files were saved, and the process shut down cleanly.
 
 Require both new positive run-log markers, the integrated-world cleanup marker,
 `portalTraversal=true` and `queuedRedirectedLight=true` in `world-report.txt`, and
 these current-run reports under `build/client-world-smoke/output/`:
 
-- `portal-traversal-report.txt`: two crossings, 20 local assertions plus shared
-  active-owner assertions (five per leg); verifies mapped position and a rotated
-  return leg's yaw/pitch.
-- `redirected-light-report.txt`: three delayed packet paths; 27 assertions,
-  including server-fixture retention checks.
+- `portal-traversal-report.txt`: two crossings; 42 fixture assertions plus 10 shared
+  owner assertions; reports fresh boundary chunks, post-mutation packet receipt,
+  exact block-light/skylight section indices and payload values.
+- `redirected-light-report.txt`: three explicit delayed packet paths; 66 assertions,
+  with named partial-transfer, pre-existing-throw, bounded-drain, actual-finalizer,
+  and dual-failure probes.
 
 ## RED sensitivity controls
 
-After writing the tests and observing the existing implementation pass, two
-controlled production mutations were tested separately and immediately restored
-byte-for-byte in `finally` blocks. Neither mutation is part of the committed diff.
-This establishes test sensitivity without inventing a production change for a
-contract that already passed.
+The portal and delayed-light contracts passed on existing production code. Two
+production-path mutations were then tested separately and restored byte-for-byte.
+A third RED cycle exercised the test-only failure-cleanup path; it does not claim a
+production defect.
 
 1. In `MixinClientPacketListener.ip_captureLightUpdateWorld`, temporarily replace
    `original.call(world, CapturedContextTask.wrap(world, () -> level, this::ip_setWorld, task));`
@@ -94,8 +114,20 @@ contract that already passed.
    `-Pclient_smoke -Pclient_traversal_smoke`. It exits 1 with
    `server did not accept the portal TeleportPacket and execute the portal callback`.
    Client-only switching cannot satisfy the server assertion.
-3. Restore both production files, confirm `git diff -- src/main` is empty, and
-   run the unmodified focused command: GREEN.
+3. For the queue-failure sensitivity control, temporarily replace the transfer loop
+   in `restoreHeldTasks` with a snapshot-copy followed by `heldTasks.clear()` before
+   enqueueing the copies. Run `-Pclient_smoke -Pclient_light_smoke`; it exits 1 with
+   `failed queue insertion discarded untransferred vanilla tasks`.
+4. Restore the remove-after-success transfer loop. The same focused light command
+   passes both injected failure probes: failed requeue retains both untransferred
+   tasks for retry, and a throwing runnable is rethrown only after the next queued
+   task has been drained. No production source change is involved.
+5. For the bounded-drain control, temporarily remove the incomplete-queue `else`
+   failure in `RedirectedLightSmokeCheck.restoreHeldTasks`. Run
+   `-Pclient_smoke -Pclient_light_smoke`; it exits 1 with
+   `replenishing vanilla queue did not fail explicitly at its drain cap`. Restore
+   the failure report. The probe disables replenishment and retries cleanup in
+   `finally`, so this negative control cannot leave its self-enqueuing task queued.
 
 Initial harness bring-up also caught two 26.2 test API mismatches, an overly broad
 Mixin package, and the old cleanup fixture's assumption that a one-way traversal
@@ -133,18 +165,20 @@ inspection and commit policy after the successful build. Do not push this
 intermediate checkpoint; publish only to `codex/development` after all remaining
 milestones, review and final verification are complete.
 
-Remaining: dedicated-server world initialization, a deterministic disposable
-remote client, ordinary movement/vehicles and entity/chunk synchronization,
-normal watch-driven and sky-light delivery, nested/same-dimension/rotated/scaled
-views, transparency/split entities/mirrors, lifecycle/GUI work, optional renderers
-and Vulkan. The integrated evidence does not establish full-port completion.
+Remaining: a separate client connection to an isolated dedicated server (the prior
+EULA-authorized loopback world smoke had no player), ordinary
+movement/vehicles and block-entity/entity data synchronization during portal
+traversal, nested/same-dimension/rotated/scaled views, transparency/split
+entities/mirrors, lifecycle/GUI work, optional renderers and Vulkan. The integrated
+evidence does not establish full-port completion.
 
 
-## October 25, 2026 results
+## October 25, 2026 prior full-checkpoint results
 
-All five verification command groups above passed: focused GREEN, clean/package
-plus nine checks, settings initialization, combined runtime, and final `build -x
-test`. The two intentional RED commands exited 1 with the exact assertions above.
+The five command groups below passed on the prior test-only snapshot, before the
+boundary light-packet observer was added. They remain historical evidence; the
+new observer and boundary fixtures still need the clean full-build/mixin/JAR gate
+before this revision can be considered verified.
 
 | Check | Result |
 | --- | --- |
@@ -159,7 +193,48 @@ test`. The two intentional RED commands exited 1 with the exact assertions above
 | Mod / sources JAR | 824 / 649 entries; 0 verification entries each |
 | Whitespace | `git diff --check` passed |
 
-The six current-run frames inspected were `portal-view.png`,
+## Current boundary-packet test-only revision
+
+The focused traversal smoke and a combined teleport + traversal + explicit
+redirected-light smoke passed with the test-only
+`ObservePortalLightPacketMixin` and `PortalWatchLightPacketObserver`:
+
+```sh
+xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew --no-daemon --offline --max-workers=1 -Pclient_smoke -Pclient_traversal_smoke runClientWorldSmoke
+
+xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew --no-daemon --offline --max-workers=1 -Pclient_smoke -Pclient_teleport_smoke -Pclient_traversal_smoke -Pclient_light_smoke runClientWorldSmoke
+```
+
+Both produced `BUILD SUCCESSFUL`; the prior combined run completed in 36s. After
+adding partial-transfer and dual-failure checks, focused light smoke passed in 27s
+and the expanded combined integrated run passed in 50s. The additional regression
+for a throwing pre-existing vanilla queue task went RED against the earlier drain
+budget, then the accessor-based drain fix passed focused light smoke in 28s with 57
+assertions. A self-replenishing queue test now confirms the 4096-round cap reports
+remaining work without clearing the transfer sentinel. Its `finally` disables further
+replenishment, recovery executes the remaining queued task, and the test asserts the
+execution counter advances. The focused smoke now passes with 66 assertions; the
+latest full combined run passed in 48s and logged the queued-light,
+portal-traversal, forced-dimension, renderer-scope, and world-cleanup markers before
+closing the integrated world. `portal-traversal-report.txt` records **42 fixture
+assertions plus shared owner checks**, fresh boundary chunks in both dimensions,
+post-mutation packet receipts, Nether block-light section **12 / payload 15**, and
+Overworld skylight section **13 / payload 14**, matching server change 15 → 14.
+`redirected-light-report.txt` records **3 explicit paths / 66 assertions** and names
+the partial-transfer, pre-existing-throw, bounded-drain, actual-finalizer, and
+dual-failure probes.
+Non-fatal profile/Realms 401s and an integrated-server tick-behind warning remain in
+the log. No production source was changed. The accessor-based revision then passed
+the fresh clean verifier: mixins 66/66 server and 117/117 client; projection 338,
+chunk tracking 32, collision 33,849, networking 4,146, permissions 146, mirror 8
+and gizmo 5. Dedicated settings initialization kept `eula=false` and created no world.
+Final build and `git diff --check` passed. The mod/sources JARs (824/649 entries,
+SHA-256 `790ee4dd311a0456fbcac861061092dd35e4aa71baa819311f4f3e519e1043d6` /
+`1894676cce8a1480c777f6840fe5105c7187873b7ebdd0b9ded99b09920e9725`) contained no
+verification harness. The fresh independent source review passed with no findings.
+The full port remains unfinished; see `PORTING_STATUS.md` for remaining milestones.
+
+The prior full-checkpoint screenshot review inspected `portal-view.png`,
 `portal-removed.png`, `client-forced-nether.png`,
 `client-forced-overworld-return.png`, `client-world.png` and
 `client-world-return-title.png`. The permission-denial text visible in some

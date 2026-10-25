@@ -177,7 +177,8 @@ establish startup, working portals, or compatibility with optional renderers.
   portal shapes, camera-plane intersections, translucent foreground composition,
   other destination skyboxes, entity projection, optional renderers and Vulkan
   are unvalidated/unimplemented in this path. It does not establish traversal or
-  completion of the full port. No existing world or dedicated server was used.
+  completion of the full port. This portal-view check used no existing world or
+  dedicated server.
 
 ## Integrated traversal and queued light checkpoint — October 25, 2026
 
@@ -192,35 +193,55 @@ establish startup, working portals, or compatibility with optional renderers.
   the exact connected client player/listener and server player, correct entity
   membership, and renderer/extractor/state, camera/particle/lightmap ownership.
   The first leg is translation-only; the return leg applies +90° around Y. The
-  fixture independently derives the mapped feet position and checks both client
-  and server arrivals plus client yaw/pitch. Focused GREEN: **2 crossings, 20
-  fixture assertions plus 10 shared owner checks**.
+  fixture independently derives mapped feet position and checks both client and
+  server arrivals plus client yaw/pitch. It also selects a fresh, loaded
+  `PlayerWatchRecord.isBoundary` in each destination dimension, confirms it was
+  not present in the client chunk cache before the portal view, and observes a
+  real `ClientboundLightUpdatePacket` for that exact dimension/chunk. The Nether
+  sea-lantern mutation carries block-light data; an Overworld stone roof changes
+  skylight from 15 to 14. Focused GREEN: **2 crossings, 42 fixture assertions
+  plus 10 shared owner checks**. The packet report records fresh boundary chunks
+  in both dimensions, post-mutation receipts, exact section indices and fixture
+  values decoded from the actual light-update payloads.
 - Real redirected chunk-with-light, standalone light-update and chunk-forget
   packets now run over the integrated connection with their original vanilla
   runnables held for at least two ticks after redirect scope exit. Draining
   the real queue while Overworld remains active must change inactive End block
   light **0 → 15, 0 → 15, 15 → 0**, preserving active-world light and restoring
   the listener. The standalone update resets only the test receiver section to
-  distinguish it from initial chunk lighting. The harness pins the disposable
-  End source chunk, verifies its sea lantern and block light before each packet,
-  and removes the force ticket in `finally`. A prior combined run reached the
-  standalone packet with no server light-layer data and an empty block mask; this
-  was a fixture-lifetime issue, not a production defect. Focused GREEN: **3 packet
-  paths, 27 assertions**. These are explicit packet sends, not normal watch-stream
-  evidence.
+  distinguish it from initial chunk lighting. The harness pins the disposable End
+  source chunk, verifies its sea lantern and block light before each packet, and
+  removes the force ticket in `finally`. A failure-cleanup probe injects both
+  queue-insertion failure and a runnable failure during drain; captured tasks remain
+  recoverable until each queue insertion succeeds, and later tasks still drain
+  after a partial transfer and a throwing runnable. The actual packet-phase finally
+  path is exercised, including simultaneous body/cleanup failures; cleanup is
+  attached as suppressed so the original body failure remains primary. Focused
+  GREEN: **3 packet paths, 66 assertions**. The named cleanup probes cover the actual
+  finalizer, dual failure, a throwing pre-existing vanilla queue task, partial
+  second-insertion failure, and a replenishing queue stopped at the bounded-drain cap;
+  the cap probe also proves cleanup executes the final queued task after disabling
+  replenishment in `finally`.
+  These are explicit packet sends, not the normal watch-stream
+  evidence above.
 - RED sensitivity controls temporarily bypassed queued receiver capture and
-  suppressed client `TeleportPacket` sending, separately. The real runs exited 1
-  with `delayed light phase 0 expected 15 in inactive End, got 0` and
-  `server did not accept the portal TeleportPacket and execute the portal callback`.
-  Both production files were restored byte-for-byte before GREEN. These are
-  deliberate negative controls, not newly discovered production defects; no
-  production fix was warranted. Harness API/package/one-way cleanup failures
-  during bring-up are not counted as production RED evidence.
+  suppressed client `TeleportPacket` sending; each real run exited 1 with its
+  intended assertion. The new queue-insertion regression also went RED against
+  clear-before-requeue cleanup, which discarded the holding-list copies when the
+  injected queue operation threw. Removing each task only after successful queue
+  insertion fixed it; partial-transfer and drain-failure probes confirm later tasks
+  still execute before the injected runnable exception is rethrown. A dual-failure
+  control went RED when cleanup masked the packet-body exception, then GREEN after
+  preserving the body failure and suppressing cleanup failure. These checks found
+  no production defect; they harden the disposable smoke harness.
 - Reproduction commands, harness boundaries and exact negative mutations are in
   `scripts/runtime-traversal-light.md`. New reports are
   `portal-traversal-report.txt` and `redirected-light-report.txt` under the ignored
-  `build/client-world-smoke/output/` directory. No real server, user world or live
-  installation was accessed. Dedicated-server world loading was not required.
+  `build/client-world-smoke/output/` directory. No live server, user world or
+  installed mod folder was accessed. Separately, after the user's specific EULA
+  agreement, an isolated loopback-only dedicated-world smoke reached `Done`, saved
+  `level.dat`, and shut down cleanly; no player connected or region data was saved.
+  The unrelated settings-smoke EULA remains false.
 - Clean verification passed: required mixins **66/66 server, 117/117 client**;
   projection **338**, chunk tracking **32**, collision **33,849**, networking
   **4,146**, permissions **146** assertions; mirror **8** and gizmo **5** cases.
@@ -237,10 +258,37 @@ establish startup, working portals, or compatibility with optional renderers.
   `git diff --check` passed. Exact commands/results are recorded in
   `scripts/runtime-traversal-light.md`; ignored logs are copied under
   `build/runtime-slice-evidence/`.
-- Remaining: remote multiplayer, ordinary movement and collision/vehicle
-  traversal, normal watch-driven light delivery, sky light and remaining
-  chunk/entity synchronization. These checks establish only a bounded integrated
-  traversal/light slice; the full runtime port remains unfinished.
+- The current boundary-packet revision passed the focused traversal smoke
+  (`BUILD SUCCESSFUL in 31s`), then the expanded focused light smoke passed with
+  **3 paths / 66 assertions** (`BUILD SUCCESSFUL in 27s`). After the final cap-test
+  recovery assertion was added, the full combined teleport, portal, reload,
+  renderer-scope, PR-repair, traversal and light integrated smoke passed
+  (`BUILD SUCCESSFUL in 48s`), logged all expected markers, and saved and closed the
+  isolated integrated world. The cap probe's `finally` recovery disables replenishment,
+  retries the remaining task, and asserts that the execution counter advances.
+  The latest full-run traversal report shows 42 assertions plus shared owner checks;
+  it records fresh Nether block-light and Overworld skylight boundary packets with
+  post-mutation exact section values. The focused light report records 3 explicit
+  redirected-light paths / 66 assertions including queue-insertion, partial-transfer,
+  pre-existing-queue-failure, bounded-drain, drain-failure and dual-failure cleanup.
+  The report names the cleanup probes. A RED sensitivity control temporarily omitted
+  the bounded-drain error and failed at the intended assertion; the cap implementation
+  was restored before final verification. Headless account/Realms 401 messages and one
+  integrated-server tick-behind warning were non-fatal. The fresh clean verifier passed
+  in 26s: 66/66 server and 117/117 client mixins; projection 338, chunk tracking 32,
+  collision 33,849, networking 4,146, permissions 146; mirror 8 and gizmo 5. The
+  dedicated `--initSettings` smoke initialized with `eula=false` and wrote no world;
+  it emitted a recoverable missing `server.properties` diagnostic before creating the
+  settings file. Final `build -x test` passed in 5s, `git diff --check` passed, and the
+  main-source diff is empty. Latest JARs were audited: mod 824 entries (SHA-256
+  `790ee4dd311a0456fbcac861061092dd35e4aa71baa819311f4f3e519e1043d6`), sources
+  649 entries (SHA-256
+  `1894676cce8a1480c777f6840fe5105c7187873b7ebdd0b9ded99b09920e9725`); both
+  contain zero verification-harness files. The independent source review of the
+  final recovery-in-`finally` assertion passed with no findings. Remote movement/
+  vehicle traversal, remote-client delivery, and attachment updates during real portal
+  crossing remain unverified; renderer/lifecycle/compatibility milestones are also
+  pending. The full runtime port remains unfinished.
 
 ## Validation
 
@@ -282,8 +330,10 @@ establish startup, working portals, or compatibility with optional renderers.
   ticking and disconnect cleanup back to the title screen. The captured GPU frame
   shows grass terrain and the received gold block. The borrowed main lightmap
   remains live after cleanup. Reports/images are under `build/client-world-smoke/`.
-  This establishes an integrated-server connection; dedicated-server world loading,
-  portal views remain unvalidated; forced dimension switches are checked below.
+  This establishes an integrated-server connection. A separate, EULA-authorized
+  loopback dedicated-world smoke later reached `Done` and shut down cleanly, but no
+  client connected; separate-process client delivery remains unvalidated. Portal
+  views and forced dimension switches are checked below.
 - The real resource-reload variant passed with an independent secondary Nether
   world. It checked renderer/extractor/state pairing, distinct cloud uniform-buffer
   owners, initial and newly prepared shared CPU cloud data, restoration after an
@@ -352,8 +402,9 @@ establish startup, working portals, or compatibility with optional renderers.
 
 ## Next milestones
 
-1. Validate dedicated-server world loading after the passing required mixin,
-   flat-world, resource-reload and forced dimension-switch checks.
+1. Connect a separate client process to an isolated loopback dedicated server. The
+   EULA-authorized dedicated-world smoke already reached `Done` and shut down cleanly,
+   but it had no player; it is not remote-client connection evidence.
 2. Extend the passing controlled integrated portal traversal and delayed block
    lighting checks to ordinary movement/vehicles, remote multiplayer, sky light
    and normal watch-driven streaming; finish chunk/entity synchronization checks.
