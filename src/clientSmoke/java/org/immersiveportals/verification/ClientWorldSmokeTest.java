@@ -129,6 +129,8 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
             });
             teleportSession = ClientDimensionSwitchSmokeCheck.runIfEnabled(context, world, TIMEOUT);
             PortalViewSmokeCheck.runIfEnabled(context, world, TIMEOUT);
+            RedirectedLightSmokeCheck.runIfEnabled(context, world, TIMEOUT);
+            PortalTraversalSmokeCheck.runIfEnabled(context, world, TIMEOUT);
         }
 
         // close() waits for the integrated server to stop and returns to TitleScreen.
@@ -164,10 +166,12 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "resourceReload=" + (reloadSession != null) + "\n"
                     + "reloadWaitTicks=" + (reloadSession == null ? 0 : reloadSession.reloadWaitTicks()) + "\n"
                     + "portalView=" + Boolean.getBoolean("immptl.clientSmoke.portal") + "\n"
+                    + "portalTraversal=" + Boolean.getBoolean("immptl.clientSmoke.traversal") + "\n"
+                    + "queuedRedirectedLight=" + Boolean.getBoolean("immptl.clientSmoke.light") + "\n"
                     + "forcedDimensionSwitch=" + (teleportSession != null) + "\n"
                     + "secondaryRenderScope=" + (renderScopeSession != null) + "\n"
                     + "pullRequestRepairs=" + Boolean.getBoolean("immptl.clientSmoke.pr_repairs") + "\n"
-                    + "scope=world startup/cleanup and selected reload/correction checks; see portal-view-report when portalView=true; traversal untested\n");
+                    + "scope=world startup/cleanup and selected reload/correction checks; see individual reports for enabled portal view/traversal/lighting checks; remote multiplayer untested\n");
         }
         catch (IOException e) {
             throw new AssertionError("Could not write world smoke report", e);

@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "org.immersiveportals.verification.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["HoldLightQueueMixin"],
+  "injectors": {"defaultRequire": 1}
+}

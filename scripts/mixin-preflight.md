@@ -187,3 +187,11 @@ recursion, translucent foreground composition, other skyboxes and optional
 renderers/backends remain separate work. API signatures were checked in generated
 26.2 sources (`genSources`) and the official
 [Fabric 26.2 rendering guide](https://docs.fabricmc.net/develop/rendering/world).
+
+
+For controlled integrated portal traversal and delayed redirected block lighting,
+add `-Pclient_traversal_smoke -Pclient_light_smoke` to the world command. See
+[runtime-traversal-light.md](runtime-traversal-light.md) for exact commands,
+negative-control RED/GREEN evidence, reports, counts and coverage boundaries.
+Both flags can be combined with all variants above. They do not establish remote
+multiplayer, dedicated-server world loading, or full-port completion.

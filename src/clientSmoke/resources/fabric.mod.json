@@ -17,5 +17,8 @@
     "java": ">=25",
     "immersive_portals": "*",
     "fabric-client-gametest-api-v1": "*"
-  }
+  },
+  "mixins": [
+    "immptl_client_smoke.mixins.json"
+  ]
 }

@@ -1,7 +1,7 @@
 # Minecraft 26.2 port checkpoints
 
 Development branch: `codex/development`. Keep `master` for reviewed integration.
-Last updated: October 23, 2026.
+Last updated: October 25, 2026.
 
 This file records resumable implementation checkpoints. Compilation does not
 establish startup, working portals, or compatibility with optional renderers.
@@ -179,6 +179,61 @@ establish startup, working portals, or compatibility with optional renderers.
   are unvalidated/unimplemented in this path. It does not establish traversal or
   completion of the full port. No existing world or dedicated server was used.
 
+## Integrated traversal and queued light checkpoint — October 25, 2026
+
+- Validation-only slice: the new end-to-end checks pass against the existing
+  production code. No runtime behavior, dependency tuple, or optional source set
+  changed. Starting branch/HEAD and remote HEAD were verified clean and equal at
+  `d222ecc7b7e8bb0d3c611be60d7df5f990b8452f` before edits.
+- Controlled Overworld → Nether → Overworld crossings now exercise actual
+  server-created rectangular portals through `manageTeleportation`, with no
+  forced-teleport/dimension-switch API in the fixture. The real `TeleportPacket`
+  must reach the server and execute each portal's tag callback. Both legs retain
+  the exact connected client player/listener and server player, correct entity
+  membership, and renderer/extractor/state, camera/particle/lightmap ownership.
+  Focused GREEN: **2 crossings, 12 fixture assertions plus 10 shared owner checks**.
+- Real redirected chunk-with-light, standalone light-update and chunk-forget
+  packets now run over the integrated connection with their original vanilla
+  runnables held for at least two ticks after redirection scope exit. Draining
+  the real queue while Overworld remains active must change inactive End block
+  light **0 → 15, 0 → 15, 15 → 0**, preserving active-world light and restoring
+  the listener. The standalone update resets only the test receiver section to
+  distinguish it from initial chunk lighting. Focused GREEN: **3 packet paths,
+  24 assertions**. This uses explicit packet sends, not natural watch streaming.
+- RED sensitivity controls temporarily bypassed queued receiver capture and
+  suppressed client `TeleportPacket` sending, separately. The real runs exited 1
+  with `delayed light phase 0 expected 15 in inactive End, got 0` and
+  `server did not accept the portal TeleportPacket and execute the portal callback`.
+  Both production files were restored byte-for-byte before GREEN. These are
+  deliberate negative controls, not newly discovered production defects; no
+  production fix was warranted. Harness API/package/one-way cleanup failures
+  during bring-up are not counted as production RED evidence.
+- Reproduction commands, harness boundaries and exact negative mutations are in
+  `scripts/runtime-traversal-light.md`. New reports are
+  `portal-traversal-report.txt` and `redirected-light-report.txt` under the ignored
+  `build/client-world-smoke/output/` directory. No real server, user world or live
+  installation was accessed. Dedicated-server world loading was not required.
+- Clean verification passed: required mixins **66/66 server, 117/117 client**;
+  projection **338**, chunk tracking **32**, collision **33,849**, networking
+  **4,146**, permissions **146** assertions; mirror **8** and gizmo **5** cases.
+  The combined Xvfb/Mesa OpenGL run passed the new checks with PR repairs,
+  reload, render-scope failure recovery, forced corrections, initial attachments,
+  portal GPU rendering/removal and disconnect cleanup. Current portal capture:
+  **90,662 magenta pixels inside, zero outside, zero after removal**. Both portal
+  frames, forced-dimension frames, ordinary world and return-title frames were
+  inspected. Dedicated `--initSettings` positively initialized settings and left
+  **eula=false**; no dedicated world was loaded.
+- Cleanly generated `immersive-portals-6.0.7.jar` (**824 entries**) and
+  `immersive-portals-6.0.7-sources.jar` (**649 entries**) were inspected; both have
+  **zero verification-harness entries**, including the test-only mixin config.
+  `git diff --check` passed. Exact commands/results are recorded in
+  `scripts/runtime-traversal-light.md`; ignored logs are copied under
+  `build/runtime-slice-evidence/`.
+- Remaining: remote multiplayer, ordinary movement and collision/vehicle
+  traversal, normal watch-driven light delivery, sky light and remaining
+  chunk/entity synchronization. These checks establish only a bounded integrated
+  traversal/light slice; the full runtime port remains unfinished.
+
 ## Validation
 
 - PR #1 repairs restore exact gamemaster command-source elevation and capability
@@ -291,10 +346,11 @@ establish startup, working portals, or compatibility with optional renderers.
 
 1. Validate dedicated-server world loading after the passing required mixin,
    flat-world, resource-reload and forced dimension-switch checks.
-2. Validate portal traversal and delayed redirected lighting in a world;
-   finish remaining chunk/entity synchronization checks.
-3. Implement coherent per-view extraction/render state and an offscreen portal
-   render with GPU upload, draw and composition; verify one cross-dimension portal.
+2. Extend the passing controlled integrated portal traversal and delayed block
+   lighting checks to ordinary movement/vehicles, remote multiplayer, sky light
+   and normal watch-driven streaming; finish chunk/entity synchronization checks.
+3. Extend the verified bounded cross-dimension GPU view to coherent independent
+   per-depth extraction/render state, including same-dimension and nested views.
 4. Finish clipping, reversed-Z depth, fog/lightmaps, visibility, transparency,
    recursion, mirrors/scaling, split entities and GPU resource disposal.
 5. Replace removed DimLib dimension lifecycle hooks; restore alternate dimensions,
@@ -309,13 +365,14 @@ run static initializers or mod entrypoints. Client/world runtime checks remain.
 
 | Priority | Remaining contract | Next implementation step |
 | --- | --- | --- |
-| 1 | Portal traversal and remote connection ownership | Extend the passing forced switch to actual portal traversal and a remote client. |
-| 1 | Queued redirected light delivery | Verify delayed lighting on an inactive dimension with an active connection. |
+| 1 | Remote connection ownership and broader traversal | Controlled integrated round trip passes; next verify ordinary movement/vehicles and a disposable remote client. |
+| 1 | Broader redirected light delivery | Three delayed block-light packet paths pass on an inactive dimension over the integrated connection; next verify watch-driven streaming, sky light and remote delivery. |
 | 1 | Nested renderer state | Implement the per-view ownership sequence below before treating secondary rendering as functional. |
 
 Dimension-aware position correction and queued light receiver capture are now
-implemented and pass data/context checks; forced corrections also pass with the
-integrated connection. Remote multiplayer validation remains.
+implemented and pass data/context checks; forced corrections, controlled portal
+traversal and three delayed block-light packet paths also pass with the integrated
+connection. Remote multiplayer validation remains.
 Skyland generation, remote container
 reach, projectile ownership and portal tickets also need world-level checks.
 
