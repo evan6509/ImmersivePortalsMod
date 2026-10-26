@@ -225,3 +225,12 @@ recursion, optional compatibility or full-port completion.
 The bounded third-aperture follow-on adds `-Pclient_deeper_smoke`, requiring the
 cross-world flag, `thirdAperture=true` and `deeper-portal-report.txt`. The runtime
 guide documents its actual composition RED/GREEN and narrower three-aperture scope.
+
+
+For two disjoint children in one actual parent view, add
+`-Pclient_sibling_smoke` with the portal flag and validated guard/config arguments.
+Require `siblingComposition=true`, `sibling-composition-report.txt`, the sibling
+composition marker, and fresh cap/removal/replacement `siblings-*.png` frames.
+See [runtime-traversal-light.md](runtime-traversal-light.md) for the exact bounded
+contract and actual-run-directory config assertions. Keep every prior runtime
+variant in the final combined gate; full-port completion remains open.

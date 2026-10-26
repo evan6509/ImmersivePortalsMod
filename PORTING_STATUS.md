@@ -14,7 +14,8 @@ remains separately scoped. The full port is incomplete. Two same-world depths no
 outputs and compose a real child aperture after the parent draw. Broader recursion,
 broader cross-world nesting, clipping/lifecycle and optional compatibility remain open.
 The phase-5 checkpoint below verifies one Overworld -> Nether -> Overworld
-child composition and target reuse; deeper/sibling recursion remains open.
+child composition and target reuse. The phase-6 checkpoint adds two disjoint
+siblings in one parent; broader deeper/sibling recursion remains open.
 
 The authorized local session resolves the previous socket restriction. Latest focused
 same-dimension renderer checks pass server-driven terrain replacement, full
@@ -903,3 +904,34 @@ it does not complete the broad nested renderer/lifecycle milestone.
   a model-context checkpoint after two bounded validation slices; no provider
   capacity error, fallback model or reasoning-level change occurred. Larger sibling
   and remaining tracker work is deliberately left open for the next run.
+
+
+## Bounded sibling apertures — October 26, 2026
+
+- The automatic rectangular path now consumes each eligible child and composites
+  its opening into the restored parent before reusing the next-depth target.
+  Candidate order stays nearest first, ancestor exclusion and depth caps remain,
+  and the total render budget is checked before each child. Root selection is
+  still limited to one supported root. No additional pending extraction is added.
+- The guarded integrated sibling RED reached the actual screenshot assertion:
+  5,304 blue / 0 red, one observed child composition. Only afterward was the
+  first-successful-child stop removed. Focused GREEN shows 5,304 blue / 5,226 red,
+  with both distinct server-created children drawn inside one parent invocation.
+  Normal loaded portal watches supply both entities and destination terrain;
+  the physical player/listener stay in the Overworld. Caps, each removal,
+  cyan/blue replacement and target reuse clear the expected stale pixels.
+- Run `-Pclient_sibling_smoke -Pclient_portal_smoke -Pclient_smoke` with the
+  validated network guard and exact isolated runDirectory config assertion.
+  Require `siblingComposition=true`, `sibling-composition-report.txt` and fresh
+  `siblings-*.png` frames. The final full gate must retain every earlier variant.
+  See the attempt-4 report under `build/runtime-slice-evidence/continuation-20261026/`
+  for final gate disposition and evidence; focused GREEN alone is not a full gate.
+- Both metadata flags must be false in the actual configured run directory.
+  The final JVM argument provider checks path/working-directory agreement and
+  records the config hash after preparation. The invalid earlier retry's blocked
+  metadata DNS lookup and all failed parser traces remain preserved.
+- Scope: two disjoint translation-only rectangular children and sequential depth
+  reuse on OpenGL. This does not establish arbitrary overlapping siblings,
+  recursion, repeated pending extraction, third-depth failure/disposal contracts,
+  other shapes/transforms/entities, optional renderers or Vulkan. The broad
+  renderer and full port remain incomplete; the remaining milestones above apply.

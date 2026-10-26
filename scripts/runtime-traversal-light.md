@@ -588,3 +588,39 @@ production bytes before GREEN. Focused expected counts are 1,136/0/0/1,136/0.
 This is three actual translation-only apertures, not arbitrary recursion, sibling
 composition or third-depth exception/disposal-failure proof. Keep all existing
 flags and the validated guard in the final integrated gate.
+
+
+## Bounded sibling composition
+
+Add `-Pclient_sibling_smoke` with `-Pclient_portal_smoke` and all validated
+network/offline arguments. Require `siblingComposition=true`, the simultaneous
+sibling composition marker, `sibling-composition-report.txt` and fresh
+`siblings-*.png` images. The server creates two disjoint Nether children with
+blue/red Overworld destinations, delivered by ordinary portal watches. Actual
+child `drawOpening()` calls must occur within the same parent invocation, and the
+real game frame must contain both colors. Facing +Z reverses world X on screen.
+Depth cap 1 and budget 1 clear both children; budget 2 retains only the nearer
+child. Individual removal, cyan/blue replacements and complete removal check
+survivors and stale pixels. Thresholds remain 1,000 visible pixels, at most 100
+stale blue/cyan and at most 20 stale red; the cyan classifier excludes the greener
+lantern/crosshair. No screenshot painting or manual client-world assignment occurs.
+
+The precise guarded RED was 5,304 blue / 0 red. Removing the first-child stop and
+checking the render budget before each candidate gives focused GREEN at 5,304
+blue / 5,226 red. The depth target is consumed before sequential sibling reuse.
+Retain all twelve prior variants plus siblings in the final full gate. Consult
+`phase6-sibling-attempt4-report-20261026.md` for that gate's actual disposition.
+This bounded fixture does not complete the broad renderer/full port.
+
+The config writer resolves Loom's actual `runDirectory`. The final provider in
+`smoke-network.gradle` requires matching canonical working/run directories and
+`config/immersive_portals.json` with both `checkModInfoFromInternet=false` and
+`enableUpdateNotification=false`. It records path, flags, SHA-256 and timestamp
+immediately before launch, after task preparation. Supply an exact
+`-Psmoke_expected_run_directory=<absolute path>` and fresh
+`-Psmoke_config_attestation=<absolute evidence path>`. Offline developer/auth mode
+alone does not disable metadata. Actively monitor the game denial log and stop
+on an unexpected denial; retain every raw trace and fail closed on ambiguous
+attribution. The attempt-4 evidence parser matches resumed calls by TID/syscall,
+retains terminal records and requires their exact TID exit; regression coverage
+includes the preserved attempt-3 wait4 failure and both policy probes.

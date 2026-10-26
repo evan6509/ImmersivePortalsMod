@@ -12,6 +12,34 @@ gradle.projectsEvaluated {
         environment 'IMMPTL_LOOPBACK_DENIALS', denials.absolutePath
         environment 'IMMPTL_LOOPBACK_PORT', project.findProperty('smoke_network_port') ?: '0'
         jvmArgs '-Djava.net.preferIPv4Stack=true', '-Dio.netty.transport.noNative=true'
+        // JavaExec resolves these inside its launch action, after every doFirst
+        // writer. Check the file the configured game working directory will read.
+        jvmArgumentProviders.add({
+            def runName = name.substring(3, 4).toLowerCase() + name.substring(4)
+            def runDirectory = project.extensions.getByName('loom').runs.getByName(runName).runDirectory.get().asFile.canonicalFile
+            assert workingDir.canonicalFile == runDirectory: "Game working directory differs from configured runDirectory"
+            if (project.hasProperty('smoke_expected_run_directory')) {
+                assert runDirectory == project.file(project.property('smoke_expected_run_directory')).canonicalFile
+            }
+            def configFile = new File(runDirectory, 'config/immersive_portals.json').canonicalFile
+            assert configFile.parentFile.parentFile == runDirectory
+            assert configFile.isFile(): "Missing game config: ${configFile}"
+            def config = new groovy.json.JsonSlurper().parse(configFile)
+            assert config.checkModInfoFromInternet == false && config.enableUpdateNotification == false:
+                "Internet metadata flags must both be false in ${configFile}"
+            assert !denials.exists(): "Unexpected network denial before launch; see ${denials}"
+            def hash = java.security.MessageDigest.getInstance('SHA-256').digest(configFile.bytes).encodeHex().toString()
+            def attestation = project.hasProperty('smoke_config_attestation') ? project.file(project.property('smoke_config_attestation')) : new File(runDirectory, 'smoke-config-prelaunch.json')
+            attestation.parentFile.mkdirs()
+            attestation.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([
+                task: name, runDirectory: runDirectory.absolutePath, workingDirectory: workingDir.canonicalPath,
+                configPath: configFile.absolutePath, checkModInfoFromInternet: config.checkModInfoFromInternet,
+                enableUpdateNotification: config.enableUpdateNotification, sha256: hash,
+                verifiedAt: java.time.Instant.now().toString()
+            ]))
+            logger.lifecycle("Verified offline smoke config ${configFile} SHA-256 ${hash}")
+            ["-Dimmptl.smoke.configSha256=${hash}".toString()]
+        } as org.gradle.process.CommandLineArgumentProvider)
         doFirst {
             // Settings-only bootstrap loads mod initializers too. Its isolated
             // config must not start the optional metadata fetch.

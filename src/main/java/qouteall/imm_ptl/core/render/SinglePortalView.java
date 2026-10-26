@@ -109,7 +109,7 @@ public final class SinglePortalView implements AutoCloseable {
         renderDestination(root, draw -> drawWithChildren(root, draw));
     }
 
-    /** One rectangular child per view, drawn only after consuming its parent. */
+    /** Rectangular children consumed in order after drawing their parent. */
     private static void drawWithChildren(Portal portal, Runnable draw) {
         automaticPath.add(portal.getUUID());
         automaticViewCount++;
@@ -125,12 +125,12 @@ public final class SinglePortalView implements AutoCloseable {
             }
             candidates.sort(java.util.Comparator.comparingDouble(child -> child.getDistanceToNearestPointInPortal(client.gameRenderer.mainCamera().position())));
             for (Portal child : candidates) {
+                if (automaticViewCount >= IPGlobal.portalRenderLimit) break;
                 renderDestination(child, childDraw -> drawWithChildren(child, childDraw));
                 if (parent.nextDepth != null && parent.nextDepth.ready) {
                     // Child scopes restored the parent target, uniforms and owners.
                     // Sample the child at the same screen pixel through its aperture.
                     parent.nextDepth.drawOpening();
-                    break;
                 }
             }
         }
