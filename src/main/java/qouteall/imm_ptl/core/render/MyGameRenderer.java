@@ -204,7 +204,7 @@ public class MyGameRenderer {
             client.level = newWorld;
             ieClient.ip_setLevelExtractor(newLevelExtractor);
             ((IEGameRenderState) gameRenderState).ip_setLevelRenderState(newLevelRenderState);
-            ieGameRenderer.ip_setLightmapTextureManager(helper.lightmapTexture);
+            ieGameRenderer.ip_setLightmapTextureManager(view == null ? helper.lightmapTexture : view.lightmap);
             player.noPhysics = true;
             ieParticleManager.ip_setWorld(newWorld);
             ieGameRenderer.ip_setCamera(newCamera);

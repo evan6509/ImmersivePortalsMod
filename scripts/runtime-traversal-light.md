@@ -247,7 +247,7 @@ Run sequentially, with the environment above. Check `git status` before building
 
 xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew --no-daemon --offline --max-workers=1 \
   -Pclient_smoke -Pclient_portal_smoke -Pclient_reload_smoke \
-  -Pclient_same_dimension_smoke \
+  -Pclient_same_dimension_smoke -Pclient_nested_owner_smoke \
   -Pclient_render_scope_smoke -Pclient_teleport_smoke -Ppr_repair_smoke \
   -Pclient_traversal_smoke -Pclient_light_smoke -Pclient_watch_data_smoke runClientWorldSmoke
 
@@ -449,3 +449,34 @@ files and evidence. It refuses clean during a recorded live smoke launcher.
 
 The verified network slice does not complete the renderer port. Next is active-depth
 ownership and actual nested drawing in `PORTING_STATUS.md`'s documented order.
+
+## Two active view depths after parent drawing
+
+Add `-Pclient_nested_owner_smoke` with `-Pclient_same_dimension_smoke` to the current
+combined command and keep the network guard. Require `nestedPostDrawOwners=true`
+in `world-report.txt`, `ImmPtl nested post-draw owner smoke passed`,
+`ImmPtl nested post-draw cleanup passed` and `nested-post-draw-report.txt`.
+
+The server creates a second same-world portal at the parent's virtual destination
+and a blue wall at a different destination. Twenty warm-up nested draws precede
+success/before-child-draw-failure/after-child-draw-failure cases. The parent is drawn
+first; pending parent extraction must reject child entry before allocation. Each
+entry snapshot checks 25 owner values. Actual child drawing occurs while a parent
+feature prepared frame stays open on its separate dispatcher. That held frame is
+empty; the actual parent submissions were already consumed. Three current-run
+native GPU callbacks write `nested-parent-before.png`, `nested-child.png` and
+`nested-parent-after.png`; the two parent PNGs must be byte-identical, and the child
+must contain at least 10,000 blue diagnostic-wall pixels. The test restores its
+manual-draw predicate before ordinary aperture/reload/removal checks.
+
+A preserved RED checks shared per-view lightmaps; another checks reuse of parent
+renderer/extractor/state/target. A temporary removal of the pending-parent guard
+fails at `pending parent extraction accepted a child view`; restore it byte-for-byte
+before GREEN. Captures and source hashes are in the phase-3 nested report. Cleanup
+requires detached extractors/terrain and destroyed target, color/depth/lightmap
+texture views plus textures at both depths, while retaining the main target/lightmap.
+
+This verifies actual nested **offscreen post-draw** work at two same-world depths.
+It does not show a child portal composited into a parent aperture, independent
+pending extracted output, arbitrary depth, or cross-world nested rendering. Those
+remain next in `PORTING_STATUS.md`; the full port remains incomplete.

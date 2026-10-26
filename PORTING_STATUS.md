@@ -10,12 +10,13 @@ The separate-process loopback slice now verifies offline TCP login/PLAY, an inac
 portal-watch block update, one input-driven on-foot crossing with server packet
 acceptance, and orderly disconnect: 20 client assertions plus 14 independent
 process/network/evidence checks. Integrated boat/rotated-return/sign/entity evidence
-remains separately scoped. The full port is incomplete; nested per-depth views are next.
+remains separately scoped. The full port is incomplete. A bounded two-depth post-draw slice now passes;
+independent pending outputs and recursive aperture composition are next.
 
 The authorized local session resolves the previous socket restriction. Latest focused
 same-dimension renderer checks now pass server-driven terrain replacement, full
 invalidation/reload, success/failure restoration and disconnect cleanup. This is one
-sequential translation-only view; nested rendering and full-port milestones remain open.
+sequential translation-only view; recursive composition and full-port milestones remain open.
 Latest focused traversal passes 65 fixture assertions plus shared active-owner
 checks, including exact independently mapped feet at the live teleport call. Portal-watch sign/entity
 updates also pass 22 assertions across a real input-driven boat crossing. Full-port milestones
@@ -589,8 +590,9 @@ remain open; bounded checks below do not establish a complete port.
 
 ## Next milestones
 
-1. Extend the retained same-/cross-dimension view to per-active-depth owners,
-   independent pending outputs and actual recursive drawing, in the order below.
+1. Extend the new bounded two-depth post-draw ownership/drawing checkpoint to
+   independent pending outputs and actual recursive aperture composition, in the
+   order below. Parent extraction must currently be consumed before child entry.
    Separate-process loopback networking is now bounded-GREEN (see checkpoint below).
 2. Broaden the verified sign/armor-stand integrated portal-watch data contract to
    containers/menus and other entities. The separate JVM verifies an inactive
@@ -613,7 +615,7 @@ run static initializers or mod entrypoints. Client/world runtime checks remain.
 | Priority | Remaining contract | Next implementation step |
 | --- | --- | --- |
 | Verified bounded | Separate loopback client | Offline TCP login/PLAY, inactive block update, on-foot portal packet and orderly disconnect; no external or simultaneous two-player claim. |
-| 1 | Broader portal-watch data cases | Bounded sign/armor-stand updates now pass; container/menu semantics and separate-client delivery remain. |
+| 1 | Broader portal-watch data cases | Bounded sign/armor-stand updates now pass; container/menu semantics and separate-client sign/entity coverage remain. |
 | 1 | Nested renderer state | Extend the verified independent sequential same-/cross-dimension view to per-depth pending outputs and recursive drawing in the order below. |
 
 Dimension-aware position correction and queued light receiver capture are now
@@ -635,17 +637,20 @@ also requires replacing raw OpenGL calls or explicitly limiting initial support.
 1. Give each active render depth a matching `LevelRenderState`, `LevelExtractor`
    and `LevelRenderer`. Per-dimension renderer/extractor state matching is restored,
    and the one-view same-dimension path now uses an independent triple, feature
-   dispatcher, staged buffers and chunk tracking. Nested views still need independent
-   outputs and all constructor-captured state owners rebound together.
+   dispatcher, staged buffers and chunk tracking. The post-draw checkpoint below
+   adds active-depth triples and owned lightmaps. Independent pending outputs and
+   broader constructor-owner validation remain open.
    Swapping only `GameRenderer.gameRenderState`
    is insufficient, especially for recursive views of the same dimension.
-2. Give each active render depth its own feature dispatcher/prepared frame and
-   staged buffers. `FeatureRenderDispatcher.begin` rejects nesting while the outer
-   prepared frame is open. Reusing `RenderBuffers` alone cannot solve this.
+2. Each active depth now retains its own feature dispatcher/prepared frame and
+   staged buffers for the bounded post-draw path. A parent prepared frame held open
+   during real child drawing passes. Extraction-before-parent-draw is explicitly
+   rejected until pending outputs are independent.
 3. Extract destination camera, entities, blocks, terrain visibility, sky/weather,
    fog and lightmap into that view before drawing. Prepare destination lightmap
    render state with the destination world's extractor, then update its GPU texture.
-   Calling `renderLevel` after swapping a camera currently redraws outer data.
+   The bounded path calls the destination extractor explicitly. The legacy
+   `renderLevel` call after only swapping a camera still redraws outer data.
 4. Avoid mutable extracted-state aliases. `QuadParticleGroup` reuses one
    `QuadParticleRenderState`; subsequent extraction can overwrite an outer view's
    particles before that view is drawn. Keep independent extracted outputs.
@@ -653,8 +658,8 @@ also requires replacing raw OpenGL calls or explicitly limiting initial support.
    multiple nested views need a shared published snapshot or independent copies.
 5. Restore world, camera, all render-state owners, targets, buffers, lightmaps,
    particle ownership and view contexts with `try/finally`, including failed
-   extraction/draw. Entry-owner restoration now passes nested failure checks;
-   extend it to the additional per-view GPU targets and extracted/submitted state.
+   extraction/draw. Two-depth same-world post-draw restoration now checks owned
+   GPU targets/lightmaps too; pending-output and nested cross-world cases remain.
    Validate actual same-dimension and cross-dimension views before composition.
 6. Implement the portal GPU geometry and composition path, then stencil/masking,
    clipping, reversed-Z depth, split entities, mirrors and resource disposal.
@@ -702,3 +707,53 @@ also requires replacing raw OpenGL calls or explicitly limiting initial support.
   rotated return, sign/armor-stand and diagnostic magenta/cyan view evidence remain
   distinct. Nested extraction/drawing, broader lifecycle/GUI/migration, gameplay,
   optional renderers and Vulkan remain incomplete.
+
+## Bounded per-depth post-draw checkpoint — October 26, 2026
+
+- `SinglePortalView` now retains a separate frame at each active call depth, with
+  independent world-keyed renderer/extractor/state, features, staged/submission
+  buffers, GPU target, projection, fog and global resources. Every view owns its
+  lightmap. The outer active lightmap remains borrowed by dimension helpers.
+- Two same-world depths now perform actual offscreen terrain draws, after the
+  parent extraction has been consumed. A parent feature prepared frame stays open
+  while the child's distinct dispatcher prepares/draws. The held parent frame is
+  empty because its real submissions were already consumed. Root/parent owners restore
+  on success and exact injected exceptions before/after child drawing (25 values
+  per entry snapshot). Parent GPU PNG bytes remain identical across child drawing;
+  the child target shows more than 77,000 controlled blue-wall pixels.
+- Test-first REDs include borrowed lightmap ownership and reuse of the parent
+  renderer/extractor/state/target. Bring-up also exposed a shared lightmap GPU-ring
+  fence failure and an allocation-time fog uniform leak: `FogRenderer` installs a
+  global empty uniform in its constructor, so new-depth allocation must preserve it.
+  Final checks retain exact constructor fog identity.
+- **Pending parent extraction is still unsupported.** Child entry before the
+  parent draw now throws explicitly. Removing only that guard makes the retained
+  regression fail at `pending parent extraction accepted a child view`; the guard
+  was restored byte-for-byte. This protects the still-mutable particle output; it
+  does not implement independent pending outputs or recursive aperture composition.
+- The probe suppresses automatic portal drawing only while performing its manual
+  GPU calls, preventing extra same-submit uploads from obscuring the assertions.
+  Its predicate is restored before the ordinary same-dimension view checks. Three
+  native GPU readbacks must complete in the current run; old PNG presence cannot
+  satisfy the test. Cleanup checks both depths' detached extractors, absent terrain,
+  destroyed targets and closed color/depth/lightmap textures and views, with the
+  main target/lightmap retained. Reload/restoration checks also pass in the focused run.
+- Reproduce using `-Pclient_smoke -Pclient_same_dimension_smoke
+  -Pclient_nested_owner_smoke -Pclient_reload_smoke -Pclient_render_scope_smoke
+  runClientWorldSmoke`, with the documented loopback network guard. Flag selection
+  without `client_same_dimension_smoke` fails explicitly.
+- Evidence/report: ignored
+  `build/runtime-slice-evidence/continuation-20261026/phase3-nested-report-20261026.md`.
+  Child and parent images are offscreen diagnostic terrain captures, not a nested
+  portal seen inside another aperture. Cross-dimension nested drawing, arbitrary
+  depth, pending particles/entities/chunk snapshots and automatic recursive
+  composition remain unverified/unimplemented; all later full-port milestones
+  above remain open. No milestone is marked fully complete by this bounded slice.
+
+- Final per-depth combined gates pass: clean required mixins/static checks,
+  settings-only startup, all ten Xvfb runtime variants, repeated separate-client
+  TCP smoke, `build -x test`, whitespace and extended JAR audits. Assertion totals
+  above remain unchanged; final nested blue pixels are **77,006** and both parent
+  captures are byte-identical. All game JVMs/Xvfb and test listeners are absent.
+  No further milestone is marked complete. This run stops at the verified bounded
+  checkpoint within model capacity; no fallback model or publishing is used.

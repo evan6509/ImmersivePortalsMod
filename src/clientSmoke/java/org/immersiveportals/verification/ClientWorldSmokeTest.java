@@ -40,6 +40,9 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         if (!Boolean.getBoolean("immptl.clientSmoke.world")) return;
+        if (Boolean.getBoolean("immptl.clientSmoke.nestedOwners") && !Boolean.getBoolean("immptl.clientSmoke.sameDimension")) {
+            throw new AssertionError("nested owner smoke requires client_same_dimension_smoke");
+        }
         if (Boolean.getBoolean("immptl.clientSmoke.watchData")
             && !Boolean.getBoolean("immptl.clientSmoke.traversal")) {
             throw new AssertionError("portal-watch data smoke requires client_traversal_smoke");
@@ -143,6 +146,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
         SecondaryRenderScopeSmokeCheck.assertCleanedUp(context, renderScopeSession);
         ClientDimensionSwitchSmokeCheck.assertCleanedUp(context, teleportSession);
         PortalViewSmokeCheck.assertCleanedUp(context);
+        NestedPostDrawSmokeCheck.assertCleanedUp(context);
         context.runOnClient(client -> {
             expect(client.level == null && client.player == null && client.getSingleplayerServer() == null,
                 "integrated-world disconnect did not finish");
@@ -171,6 +175,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "reloadWaitTicks=" + (reloadSession == null ? 0 : reloadSession.reloadWaitTicks()) + "\n"
                     + "portalView=" + Boolean.getBoolean("immptl.clientSmoke.portal") + "\n"
                     + "sameDimensionView=" + Boolean.getBoolean("immptl.clientSmoke.sameDimension") + "\n"
+                    + "nestedPostDrawOwners=" + Boolean.getBoolean("immptl.clientSmoke.nestedOwners") + "\n"
                     + "portalTraversal=" + Boolean.getBoolean("immptl.clientSmoke.traversal") + "\n"
                     + "portalWatchData=" + Boolean.getBoolean("immptl.clientSmoke.watchData") + "\n"
                     + "queuedRedirectedLight=" + Boolean.getBoolean("immptl.clientSmoke.light") + "\n"

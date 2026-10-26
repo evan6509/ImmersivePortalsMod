@@ -3,6 +3,7 @@ package qouteall.imm_ptl.core.render;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.Lightmap;
 import net.minecraft.client.renderer.RenderBuffers;
 import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
@@ -19,6 +20,7 @@ public final class PortalViewState implements AutoCloseable {
     public final ClientLevel world;
     public final LevelRenderState state = new LevelRenderState();
     public final RenderBuffers buffers = new RenderBuffers(0);
+    public final Lightmap lightmap = new Lightmap();
     public final LevelRenderer renderer;
     public final LevelExtractor extractor;
     private final FeatureRenderDispatcher features;
@@ -72,6 +74,7 @@ public final class PortalViewState implements AutoCloseable {
         dispatcher.prepare(camera, target);
         renderer.close();
         features.close();
+        lightmap.close();
         buffers.fixedBufferPack().close();
         buffers.close();
     }

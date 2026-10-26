@@ -42,19 +42,23 @@ import java.util.Map;
 import net.minecraft.client.multiplayer.ClientLevel;
 
 /**
- * One translation-only view. Destination extraction and drawing
+ * Translation-only view owners retained per active depth. Destination extraction and drawing
  * finish before outer extraction starts, so reusable particle extraction records
- * cannot overwrite a pending outer frame. No recursive feature frame is opened.
+ * cannot overwrite a pending outer frame. A child may start only after its parent
+ * draw consumes extraction; independent pending particle outputs remain unfinished.
  */
 public final class SinglePortalView implements AutoCloseable {
     private static SinglePortalView instance;
+    private static SinglePortalView activeFrame;
+    private SinglePortalView nextDepth;
+    private boolean extractionConsumed;
     private final Minecraft client = Minecraft.getInstance();
     private final SecondaryFrameBuffer target = new SecondaryFrameBuffer();
     private final Map<ClientLevel, PortalViewState> views = new IdentityHashMap<>();
     private final CrossFrameResourcePool resources = new CrossFrameResourcePool(3);
     private final ProjectionMatrixBuffer projection = new ProjectionMatrixBuffer("portal view");
     private final GlobalSettingsUniform globals = new GlobalSettingsUniform();
-    private final FogRenderer fog = new FogRenderer();
+    private final FogRenderer fog = createFogRenderer();
     private final LightmapRenderState lightState = new LightmapRenderState();
     private final LightmapRenderStateExtractor lightExtractor = new LightmapRenderStateExtractor(client.gameRenderer, client);
     private final StagedVertexBuffer geometry = new StagedVertexBuffer(() -> "Portal opening", 4096);
@@ -71,6 +75,18 @@ public final class SinglePortalView implements AutoCloseable {
         .withDepthStencilState(DepthStencilState.DEFAULT)
         .withColorTargetState(ColorTargetState.DEFAULT).build());
 
+    private static FogRenderer createFogRenderer() {
+        // FogRenderer's constructor installs its empty uniform globally. A new
+        // depth can be allocated inside a live parent scope, before its snapshot.
+        var entryFog = RenderSystem.getShaderFog();
+        try {
+            return new FogRenderer();
+        }
+        finally {
+            RenderSystem.setShaderFog(entryFog);
+        }
+    }
+
     public static void beforeExtraction() {
         Minecraft client = Minecraft.getInstance();
         if (instance != null) instance.ready = false;
@@ -83,7 +99,7 @@ public final class SinglePortalView implements AutoCloseable {
         }
         if (portal == null) return;
         if (instance == null) instance = new SinglePortalView();
-        instance.extractAndDraw(portal, Runnable::run);
+        renderDestination(portal, Runnable::run);
     }
 
     private static boolean eligible(Portal p, Minecraft client) {
@@ -98,9 +114,25 @@ public final class SinglePortalView implements AutoCloseable {
 
     /** Scoped destination draw; the caller may decorate submission with profiling or failure handling. */
     public static void renderDestination(Portal portal, Consumer<Runnable> submission) {
+        SinglePortalView parent = activeFrame;
+        if (parent != null && !parent.extractionConsumed) {
+            throw new IllegalStateException("Nested portal extraction requires drawing the parent first");
+        }
         if (!eligible(portal, Minecraft.getInstance())) throw new IllegalArgumentException("Unsupported portal view");
         if (instance == null) instance = new SinglePortalView();
-        instance.extractAndDraw(portal, submission);
+        SinglePortalView frame = instance;
+        if (parent != null) {
+            if (parent.nextDepth == null) parent.nextDepth = new SinglePortalView();
+            frame = parent.nextDepth;
+        }
+        frame.extractionConsumed = false;
+        activeFrame = frame;
+        try {
+            frame.extractAndDraw(portal, submission);
+        }
+        finally {
+            activeFrame = parent;
+        }
     }
 
     private void extractAndDraw(Portal portal, Consumer<Runnable> submission) {
@@ -165,9 +197,12 @@ public final class SinglePortalView implements AutoCloseable {
                     globals.update(target.fb.width, target.fb.height, 0, world.getGameTime(), client.getDeltaTracker(), 0, pos, false);
                     RenderSystem.setProjectionMatrix(projection.getBuffer(new Matrix4f(state.cameraRenderState.projectionMatrix)), ProjectionType.PERSPECTIVE);
                     fog.updateBuffer(state.cameraRenderState.fogData);
-                    submission.accept(() -> renderer.render(resources, client.getDeltaTracker(), false, state.cameraRenderState,
-                        state.cameraRenderState.viewRotationMatrix, fog.getBuffer(FogRenderer.FogMode.WORLD),
-                        state.cameraRenderState.fogData.color, true));
+                    submission.accept(() -> {
+                        renderer.render(resources, client.getDeltaTracker(), false, state.cameraRenderState,
+                            state.cameraRenderState.viewRotationMatrix, fog.getBuffer(FogRenderer.FogMode.WORLD),
+                            state.cameraRenderState.fogData.color, true);
+                        extractionConsumed = true;
+                    });
                     ready = true;
                 } finally {
                     ((IEMinecraftClient) client).ip_setFrameBuffer(oldTarget);
@@ -227,12 +262,21 @@ public final class SinglePortalView implements AutoCloseable {
 
     public static void disposeWorld(ClientLevel world) {
         if (instance == null) return;
-        instance.ready = false;
-        var view = instance.views.remove(world);
+        instance.disposeViewWorld(world);
+    }
+
+    private void disposeViewWorld(ClientLevel world) {
+        ready = false;
+        var view = views.remove(world);
         if (view != null) view.close();
+        if (nextDepth != null) nextDepth.disposeViewWorld(world);
     }
 
     @Override public void close() {
+        if (nextDepth != null) {
+            nextDepth.close();
+            nextDepth = null;
+        }
         for (PortalViewState view : views.values()) view.close();
         views.clear();
         resources.close();

@@ -71,6 +71,9 @@ public final class PortalViewSmokeCheck {
             .getBlockState(new BlockPos(0, 202, 9)).is(Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.MAGENTA)), timeout);
         // Remote terrain needs several upload/discovery frames after chunk arrival.
         context.waitTicks(100);
+        if (dimension == Level.OVERWORLD && Boolean.getBoolean("immptl.clientSmoke.nestedOwners")) {
+            NestedPostDrawSmokeCheck.run(context, world, fixture, timeout);
+        }
         for (int mode = 0; mode < 3; mode++) {
             final int failureMode = mode;
             context.runOnClient(client -> {
@@ -241,7 +244,7 @@ public final class PortalViewSmokeCheck {
         System.out.println("ImmPtl portal GPU target cleanup passed");
     }
 
-    private static Object[] owners(Minecraft client) {
+    static Object[] owners(Minecraft client) {
         return new Object[]{client.level, client.levelRenderer, client.levelExtractor,
             client.gameRenderer.gameRenderState().levelRenderState, client.gameRenderer.mainCamera(),
             client.gameRenderer.mainRenderTarget(), client.gameRenderer.renderBuffers(),
@@ -257,7 +260,7 @@ public final class PortalViewSmokeCheck {
             qouteall.imm_ptl.core.render.context_management.WorldRenderInfo.getRenderingLayer()};
     }
 
-    private static Object readField(Object owner, String name) {
+    static Object readField(Object owner, String name) {
         try {
             var field = owner.getClass().getDeclaredField(name);
             field.setAccessible(true);
