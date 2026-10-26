@@ -1,5 +1,28 @@
 # Integrated traversal and delayed-light verification
 
+The phase11 particle variant adds `-Pclient_cross_world_particle_smoke` with
+`-Pclient_portal_smoke -Pclient_smoke` and the same mandatory guard/config arguments.
+Require `crossWorldParticles=true`, `cross-world-particles-report.txt`, the nonempty
+particle isolation marker and the particle owner/GPU disconnect-cleanup marker.
+Retain every earlier flag in the serial full gate. Server level event 2008 travels
+through ordinary loaded portal watches and creates exactly one fixed-position
+explosion quad per event, one in the Nether parent and two in the Overworld child.
+Provider objects must first enter actual engine groups through normal ticking;
+creation alone is not extraction readiness. Test observers then check the actual
+two-depth extraction, attached group contents, submission, parent retention and
+automatic drawing/composition. Two generations require fresh particle objects,
+reused view/target identities, natural expiration and no stale pixels. Native
+`particles-{1,2}-*.png` captures require identical parent bytes around child drawing
+and exact child-texture pixels in both the composed parent and game aperture.
+Baseline/expired game screenshots distinguish those pixels from diagnostic terrain.
+Counts and positions are fixed; vanilla brightness and 6..9-tick lifetimes vary.
+This is validation-only on unchanged production. The first queue-readiness failure
+is preserved and is not claimed as a renderer RED. The phase11 report records full
+gate results and limits. Direct `ServerLevel.sendParticles` does not address remote
+portal watches; this check covers the supported world-event path, ordinary opaque
+quads and two translation-only views, not all particle networking, special groups,
+entity projection, general transparency or full-port completion.
+
 The original traversal/light continuation below was validation-only. The current
 phase-4 renderer checkpoint is described at the end of this guide. All historical
 game invocations below require the current network guard arguments; do not run

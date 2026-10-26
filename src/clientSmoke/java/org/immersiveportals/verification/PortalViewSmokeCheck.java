@@ -75,6 +75,7 @@ public final class PortalViewSmokeCheck {
             NestedPostDrawSmokeCheck.run(context, world, fixture, timeout);
         }
         if (dimension == Level.NETHER) CrossWorldNestedSmokeCheck.runIfEnabled(context, world, fixture, timeout);
+        if (dimension == Level.NETHER) CrossWorldParticleSmokeCheck.runIfEnabled(context, world, fixture, timeout);
         if (dimension == Level.NETHER) SiblingPortalSmokeCheck.runIfEnabled(context, world, fixture, timeout);
         if (dimension == Level.NETHER) OverlapPortalSmokeCheck.runIfEnabled(context, world, fixture, timeout);
         for (int mode = 0; mode < 3; mode++) {

@@ -3,6 +3,20 @@
 Development branch: `codex/development`. Keep `master` for reviewed integration.
 Last updated: October 26, 2026.
 
+Phase 11 focused and full guarded integrated validation pass nonempty quad particles in the actual
+Overworld -> Nether -> Overworld automatic view chain on unchanged production.
+The integrated server emits ordinary level event 2008 through loaded portal
+watches: one fixed-position parent particle and two child particles. After normal
+engine queue handoff, observers require their actual world/depth, separate retained
+quad contents, submission and native child particle pixels in the composed aperture.
+Two natural-lifetime generations reuse the same owners/targets; expired objects leave
+engine groups and pixels. The first fixture attempt asserted before queue handoff
+and is retained as an inconclusive test failure, not a renderer RED/fix. Full-gate
+disposition is recorded in the separate phase11 evidence report. This bounded event
+path does not establish cross-world `ServerLevel.sendParticles` delivery (that API
+addresses physical dimension players), special particle groups or entity projection.
+The broad renderer and full port remain incomplete.
+
 This file records resumable implementation checkpoints. Compilation does not
 establish startup, working portals, or compatibility with optional renderers.
 

@@ -1,5 +1,15 @@
 # Required mixin application checks
 
+The phase11 nonempty cross-world particle regression is a clientSmoke-only runtime
+variant: `-Pclient_cross_world_particle_smoke` requires the portal flag and validated
+guard/config preflight. Require `crossWorldParticles=true`, its separate report,
+fresh particle/native game captures and isolation/disconnect-cleanup markers.
+The observers follow ordinary watched level events into real particle creation,
+normal engine group handoff, actual depth-specific extraction/submission and
+automatic composition. They are excluded from shipped artifacts and these required
+mixin checks. See the runtime guide and phase11 evidence report for exact scope;
+no general `sendParticles` delivery, special particle/entity or full-port claim.
+
 Current network boundary: all Minecraft JVM commands in this guide, including
 settings-only init, require the validated guard from `smoke-network.gradle`,
 disposable Internet-metadata disables and offline test providers. See the phase-4

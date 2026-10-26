@@ -40,6 +40,9 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         if (!Boolean.getBoolean("immptl.clientSmoke.world")) return;
+        if (Boolean.getBoolean("immptl.clientSmoke.crossWorldParticles") && !Boolean.getBoolean("immptl.clientSmoke.portal")) {
+            throw new AssertionError("cross-world particle smoke requires client_portal_smoke");
+        }
         if (Boolean.getBoolean("immptl.clientSmoke.thirdDepthFailure") && !Boolean.getBoolean("immptl.clientSmoke.deeper")) {
             throw new AssertionError("third-depth failure smoke requires client_deeper_smoke");
         }
@@ -163,6 +166,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
         PortalViewSmokeCheck.assertCleanedUp(context);
         NestedPostDrawSmokeCheck.assertCleanedUp(context);
         CrossWorldNestedSmokeCheck.assertCleanedUp(context);
+        CrossWorldParticleSmokeCheck.assertCleanedUp(context);
         ThirdDepthFailureSmokeCheck.assertCleanedUp(context);
         ThirdDepthExtractSmokeCheck.assertCleanedUp(context);
         context.runOnClient(client -> {
@@ -199,6 +203,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "siblingComposition=" + Boolean.getBoolean("immptl.clientSmoke.siblings") + "\n"
                     + "overlapComposition=" + Boolean.getBoolean("immptl.clientSmoke.overlap") + "\n"
                     + "crossWorldNested=" + Boolean.getBoolean("immptl.clientSmoke.crossWorldNested") + "\n"
+                    + "crossWorldParticles=" + Boolean.getBoolean("immptl.clientSmoke.crossWorldParticles") + "\n"
                     + "nestedPostDrawOwners=" + Boolean.getBoolean("immptl.clientSmoke.nestedOwners") + "\n"
                     + "portalTraversal=" + Boolean.getBoolean("immptl.clientSmoke.traversal") + "\n"
                     + "portalWatchData=" + Boolean.getBoolean("immptl.clientSmoke.watchData") + "\n"
