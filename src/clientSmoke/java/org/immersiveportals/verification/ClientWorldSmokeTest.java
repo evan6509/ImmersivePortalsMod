@@ -40,6 +40,9 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         if (!Boolean.getBoolean("immptl.clientSmoke.world")) return;
+        if (Boolean.getBoolean("immptl.clientSmoke.deeper") && !Boolean.getBoolean("immptl.clientSmoke.crossWorldNested")) {
+            throw new AssertionError("third aperture smoke requires client_cross_world_nested_smoke");
+        }
         if (Boolean.getBoolean("immptl.clientSmoke.crossWorldNested") && !Boolean.getBoolean("immptl.clientSmoke.portal")) {
             throw new AssertionError("cross-world nested smoke requires client_portal_smoke");
         }
@@ -179,6 +182,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "reloadWaitTicks=" + (reloadSession == null ? 0 : reloadSession.reloadWaitTicks()) + "\n"
                     + "portalView=" + Boolean.getBoolean("immptl.clientSmoke.portal") + "\n"
                     + "sameDimensionView=" + Boolean.getBoolean("immptl.clientSmoke.sameDimension") + "\n"
+                    + "thirdAperture=" + Boolean.getBoolean("immptl.clientSmoke.deeper") + "\n"
                     + "crossWorldNested=" + Boolean.getBoolean("immptl.clientSmoke.crossWorldNested") + "\n"
                     + "nestedPostDrawOwners=" + Boolean.getBoolean("immptl.clientSmoke.nestedOwners") + "\n"
                     + "portalTraversal=" + Boolean.getBoolean("immptl.clientSmoke.traversal") + "\n"

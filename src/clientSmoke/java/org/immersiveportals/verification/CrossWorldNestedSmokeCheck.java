@@ -72,6 +72,8 @@ final class CrossWorldNestedSmokeCheck {
             context.runOnClient(client -> IPGlobal.portalRenderLimit = budget);
             context.waitTicks(4);
 
+            DeeperPortalSmokeCheck.runIfEnabled(context, world, output, timeout);
+
             // Independent destination targets and exact root/parent restoration,
             // including child work while the parent's extraction is still pending.
             context.runOnClient(client -> {

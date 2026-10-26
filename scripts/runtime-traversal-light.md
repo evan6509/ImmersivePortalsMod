@@ -576,3 +576,15 @@ invented. New harness code remains solely in `clientSmoke`, excluded from both J
 The phase-5 report records precise commands/exits, hashes, images and limits. All
 network safeguards above apply unchanged; separate-client/dedicated-world/EULA
 runs are not authorized for this phase. Full-port milestones remain open.
+
+
+The follow-on `-Pclient_deeper_smoke` requires the cross-world flag and adds one
+third same-world aperture inside that child. Require `thirdAperture=true`,
+`deeper-portal-report.txt`, the third-aperture marker and fresh
+`deeper-{aperture,depth-capped,budget-capped,restored,removed}.png`. Its temporary
+omission control (`if (automaticPath.size() < 2) parent.nextDepth.drawOpening()`)
+must fail with `third aperture missing from actual child image: red=0`; restore
+production bytes before GREEN. Focused expected counts are 1,136/0/0/1,136/0.
+This is three actual translation-only apertures, not arbitrary recursion, sibling
+composition or third-depth exception/disposal-failure proof. Keep all existing
+flags and the validated guard in the final integrated gate.

@@ -874,3 +874,32 @@ it does not complete the broad nested renderer/lifecycle milestone.
   entries. All 29 fresh images were inspected on contact sheets; the cross-world
   aperture was also opened at native size. Zero game IP calls/denials, no remaining
   Java/Xvfb/test listener, no new EULA and all historical EULA bytes/mtimes unchanged.
+
+
+## Bounded third aperture — October 26, 2026 (phase-5 continuation)
+
+- After the verified cross-world slice/local commit, continued with
+  `-Pclient_deeper_smoke` (requires the cross-world flag). Server-created geometry
+  and ordinary received terrain yield Overworld -> Nether -> Overworld -> Overworld:
+  a red third aperture inside blue inside magenta. No client world replacement,
+  direct target composition shortcut or separate client/server is used.
+- Temporary omission of composition at the third depth gives the precise RED
+  `third aperture missing from actual child image: red=0`. Restoring production
+  bytes gives focused GREEN: 1,136 red pixels; max depth=2 / budget=2 each leave 0;
+  re-enable restores 1,136; actual grandchild removal leaves 0. Blue/magenta surrounds
+  are required. This extends validation of existing code, not a runtime defect fix.
+- This only verifies one third translation-only rectangular composition plus its
+  depth/budget/removal/reuse. The two-depth cross-world owner/failure-output checks
+  remain separately scoped; third-depth failure ownership/GPU allocation/disposal,
+  arbitrary recursion, siblings and other arrangements remain open. The exact
+  phase-5 report includes focused/full gates and native images. No broad milestone
+  or optional compatibility is complete. Next are siblings/additional nesting,
+  clipping/depth/fog/lightmap and the rest of the unchanged open tracker.
+
+- Final follow-on clean/static, guarded settings and all twelve integrated variants
+  pass. The third-aperture counts repeat 1,136/0/0/1,136/0, and old same-world,
+  cross-world, traversal/light/watch, reload and cleanup contracts remain GREEN.
+  The final build/audits and local-only commit are in the phase-5 report. This is
+  a model-context checkpoint after two bounded validation slices; no provider
+  capacity error, fallback model or reasoning-level change occurred. Larger sibling
+  and remaining tracker work is deliberately left open for the next run.

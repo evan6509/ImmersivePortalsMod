@@ -221,3 +221,7 @@ composition/cleanup markers. See [runtime-traversal-light.md](runtime-traversal-
 for the sensitivity-control RED and exact scope. The old same-world nested flag
 remains enabled independently in the full gate. This does not establish arbitrary
 recursion, optional compatibility or full-port completion.
+
+The bounded third-aperture follow-on adds `-Pclient_deeper_smoke`, requiring the
+cross-world flag, `thirdAperture=true` and `deeper-portal-report.txt`. The runtime
+guide documents its actual composition RED/GREEN and narrower three-aperture scope.
