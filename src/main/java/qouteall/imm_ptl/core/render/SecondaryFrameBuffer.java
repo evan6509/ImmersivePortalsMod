@@ -23,7 +23,25 @@ public class SecondaryFrameBuffer {
                 "secondary", width, height,
                 true,//has depth attachment
                 GpuFormat.RGBA8_UNORM
-            );
+            ) {
+                @Override
+                public void createBuffers(int width, int height) {
+                    try {
+                        super.createBuffers(width, height);
+                    }
+                    catch (RuntimeException | Error failure) {
+                        // Construction has not yet transferred this target to fb.
+                        // Release attachments already acquired by the partial target.
+                        try {
+                            destroyBuffers();
+                        }
+                        catch (RuntimeException | Error cleanupFailure) {
+                            failure.addSuppressed(cleanupFailure);
+                        }
+                        throw failure;
+                    }
+                }
+            };
             Helper.log("Secondary Framebuffer init");
         }
         if (width != fb.width ||

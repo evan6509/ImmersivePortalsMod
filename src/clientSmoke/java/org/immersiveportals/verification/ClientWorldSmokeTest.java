@@ -40,6 +40,9 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         if (!Boolean.getBoolean("immptl.clientSmoke.world")) return;
+        if (Boolean.getBoolean("immptl.clientSmoke.partialTargetAllocation") && !Boolean.getBoolean("immptl.clientSmoke.crossWorldNested")) {
+            throw new AssertionError("partial target allocation requires ordinary cross-world fixture");
+        }
         if (Boolean.getBoolean("immptl.clientSmoke.addedEmptyReplay") && !Boolean.getBoolean("immptl.clientSmoke.crossWorldNested")) {
             throw new AssertionError("added-empty replay requires ordinary cross-world fixture");
         }
@@ -187,6 +190,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
         ChunkArrivalReplaySmokeCheck.assertCleanedUp(context);
         ChunkRemovalReplaySmokeCheck.assertCleanedUp(context);
         AddedEmptyReplaySmokeCheck.assertCleanedUp(context);
+        PartialTargetAllocationSmokeCheck.assertCleanedUp(context);
         ThirdDepthFailureSmokeCheck.assertCleanedUp(context);
         ThirdDepthExtractSmokeCheck.assertCleanedUp(context);
         context.runOnClient(client -> {
@@ -224,6 +228,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "overlapComposition=" + Boolean.getBoolean("immptl.clientSmoke.overlap") + "\n"
                     + "crossWorldNested=" + Boolean.getBoolean("immptl.clientSmoke.crossWorldNested") + "\n"
                     + "crossWorldParticles=" + Boolean.getBoolean("immptl.clientSmoke.crossWorldParticles") + "\n"
+                    + "partialTargetAllocation=" + Boolean.getBoolean("immptl.clientSmoke.partialTargetAllocation") + "\n"
                     + "addedEmptyReplay=" + Boolean.getBoolean("immptl.clientSmoke.addedEmptyReplay") + "\n"
                     + "chunkRemovalReplay=" + Boolean.getBoolean("immptl.clientSmoke.chunkRemovalReplay") + "\n"
                     + "chunkArrivalReplay=" + Boolean.getBoolean("immptl.clientSmoke.chunkArrivalReplay") + "\n"

@@ -3,6 +3,25 @@
 Development branch: `codex/development`. Keep `master` for reviewed integration.
 Last updated: October 26, 2026.
 
+Phase 17 reproduces a native depth texture/view leak inside initial secondary
+TextureTarget construction, after the real depth pair is staged in the provisional
+receiver and before color allocation or SecondaryFrameBuffer.fb adoption. The
+unchanged-production RED and corrected-observer repeat retain the exact sentinel,
+restored parent/main owners, native resource identities and zero close/delete
+counts. Only SecondaryFrameBuffer now catches allocation failure, destroys the
+partial target's acquired attachments and rethrows the original exception.
+Focused GREEN disposes texture/view exactly once, confirms native deletion and
+clean GL/debug state, then reuses the same view through ordinary automatic
+allocation/drawing (6,332 blue aperture pixels) and disconnect disposal. Native
+FBO membership/deletion and a normal leak-free baseline are observed separately.
+The test flag is -Pclient_partial_target_allocation_smoke, with cross-world nested,
+portal/client-smoke prerequisites and the mandatory validated network/config gate.
+See the separate phase17 report for full serial gates, all prior independent
+replay cases, original screenshots, counters and exact limits. This covers the
+staged initial depth pair, not failures inside an unreturned device allocation,
+unadopted device-return values, arbitrary resize/disposal faults or full GPU
+ownership. The broad renderer and full Minecraft 26.2 port remain incomplete.
+
 Phase 16 reproduces and fixes lost added-empty notifications after failed extraction.
 A real one-block cyan marker in watched destination section (2,12,0) is visible
 and graph-nonempty before one ordinary server last-block removal makes it all air.

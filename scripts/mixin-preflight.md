@@ -1,5 +1,23 @@
 # Required mixin application checks
 
+The phase17 `-Pclient_partial_target_allocation_smoke` variant requires the
+cross-world nested, portal/client-smoke flags and validated guard/config preflight.
+Require `partialTargetAllocation=true`, `partial-target-allocation-report.txt`,
+original `partial-allocation-{baseline,failed-frame,recovered}.png` captures and
+both partial-allocation/disconnect markers. The real initial child TextureTarget
+construction throws once after its actual depth texture/view are staged in the
+provisional receiver, before color allocation and long-lived fb adoption. Require
+unchanged sentinel and entry owners, exactly-once acquired-resource close/native
+deletion, empty actual FBO membership, zero GL/debug errors, main target alive,
+normal baseline disposal and same-view automatic recovery with >=1,000 blue pixels
+inside the existing x[400,560),y[190,350) aperture; failed frames allow <=100.
+Keep every earlier variant, including phases12–16 as separate checks. The scoped
+five-minute full-task budget is retained. The phase17 report records actual
+RED/GREEN and gates. These observers stay clientSmoke-only and excluded from
+artifacts. Unreturned device-internal/unadopted-return resources, arbitrary resize
+and disposal faults, broader renderer ownership and full-port milestones remain
+open.
+
 The phase16 `-Pclient_added_empty_smoke` variant requires the cross-world nested,
 portal/client-smoke flags and validated guard/config preflight. Require
 `addedEmptyReplay=true`, `added-empty-replay-report.txt`, original native
