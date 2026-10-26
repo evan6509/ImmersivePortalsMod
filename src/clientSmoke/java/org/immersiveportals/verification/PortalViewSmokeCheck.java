@@ -74,6 +74,7 @@ public final class PortalViewSmokeCheck {
         if (dimension == Level.OVERWORLD && Boolean.getBoolean("immptl.clientSmoke.nestedOwners")) {
             NestedPostDrawSmokeCheck.run(context, world, fixture, timeout);
         }
+        if (dimension == Level.NETHER) CrossWorldNestedSmokeCheck.runIfEnabled(context, world, fixture, timeout);
         for (int mode = 0; mode < 3; mode++) {
             final int failureMode = mode;
             context.runOnClient(client -> {

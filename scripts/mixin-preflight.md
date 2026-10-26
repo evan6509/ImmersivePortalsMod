@@ -211,3 +211,13 @@ add `-Pclient_traversal_smoke -Pclient_light_smoke` to the world command. See
 negative-control RED/GREEN evidence, reports, counts and coverage boundaries.
 Both flags can be combined with all variants above. They do not establish remote
 multiplayer, dedicated-server world loading, or full-port completion.
+
+
+For phase-5 cross-world nesting, add `-Pclient_cross_world_nested_smoke` with
+`-Pclient_portal_smoke` and the validated guard/offline arguments. Require actual
+Overworld -> Nether -> Overworld child composition, cap/removal/reuse images,
+`crossWorldNested=true`, `cross-world-nested-report.txt` and both cross-world
+composition/cleanup markers. See [runtime-traversal-light.md](runtime-traversal-light.md)
+for the sensitivity-control RED and exact scope. The old same-world nested flag
+remains enabled independently in the full gate. This does not establish arbitrary
+recursion, optional compatibility or full-port completion.

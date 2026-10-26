@@ -12,7 +12,9 @@ acceptance, and orderly disconnect: 20 client assertions plus 14 independent
 process/network/evidence checks. Integrated boat/rotated-return/sign/entity evidence
 remains separately scoped. The full port is incomplete. Two same-world depths now preserve pending particle/chunk
 outputs and compose a real child aperture after the parent draw. Broader recursion,
-cross-world nested views, clipping/lifecycle and optional compatibility remain open.
+broader cross-world nesting, clipping/lifecycle and optional compatibility remain open.
+The phase-5 checkpoint below verifies one Overworld -> Nether -> Overworld
+child composition and target reuse; deeper/sibling recursion remains open.
 
 The authorized local session resolves the previous socket restriction. Latest focused
 same-dimension renderer checks pass server-driven terrain replacement, full
@@ -824,3 +826,51 @@ it does not complete the broad nested renderer/lifecycle milestone.
   agent alone edited, ran tests, inspected visuals and wrote reports. One local
   phase-4 commit follows the mandatory successful-build review; no push occurs.
   The remaining tracker requirements retain their open status.
+
+
+## Bounded cross-world child composition — October 26, 2026 (phase 5)
+
+- New verification-only flag `-Pclient_cross_world_nested_smoke` requires
+  `-Pclient_portal_smoke`. The integrated server creates an actual child in the
+  Nether whose destination is the Overworld. Ordinary portal-watch synchronization
+  delivers the child and terrain; the physical player/listener stay in the Overworld.
+  No client world assignment, unattached-target shortcut or label-only proof is used.
+- Existing production drawing already supports this bounded path. A temporary
+  cross-world-only omission of child `drawOpening()` goes RED at the actual game
+  screenshot assertion (`blue=12`). Restoring production bytes exactly gives focused
+  GREEN: 6,332 blue child pixels, 12 for depth cap/budget cap/removal, 6,332 after
+  depth re-enable. Reusing that depth for a different destination world produces
+  6,324 cyan pixels, no stale blue; replacement removal leaves 4 cyan crosshair pixels.
+  This is sensitivity-control RED -> restored GREEN, not a newly fixed runtime defect.
+- Parent Nether and child Overworld have independent renderer/extractor/state,
+  buffers/lightmaps/targets. Pending and post-draw success/before-/after-child-draw
+  exceptions preserve 25 entry identities at root/parent boundaries and retained
+  parent particle/chunk contents. Current-run native readbacks require parent PNG
+  byte equality and actual blue destination terrain in the child. Disconnect asserts
+  detached terrain/extractors and closed owned color/depth/lightmap resources.
+  Nonempty pending particles remain evidenced by the separate same-world test;
+  special particles/entities and extraction-failure replay are still open.
+- Fresh focused and final integrated evidence, exact gates, network/process/JAR
+  audits, visuals and local commit are recorded in
+  `build/runtime-slice-evidence/continuation-20261026/phase5-cross-world-report-20261026.md`.
+  Production source and dependency/support metadata are unchanged. The full port
+  remains incomplete; this is two translation-only rectangular depths on OpenGL.
+- Next renderer priority: deeper/sibling and additional cross-world arrangements,
+  clipping/reversed-Z/depth/fog/lightmap, visibility/transparency, scaling/rotation/
+  mirrors/split entities, GPU allocation/disposal failures and more same-world views.
+  Dimension lifecycle/alternate stacks/migration/GUI/overlays and remaining world
+  gameplay contracts follow; optional Sodium/Iris/GravityChanger and Vulkan/backend
+  requirements stay open. Separate client/server and new EULA tests are excluded
+  from this run. Historical phase-3 metadata HTTP 404 remains acknowledged; current
+  game runs require the verified guard/offline config with zero public-IP calls and
+  zero game denials. No publication or full nested-rendering claim.
+
+- Final phase-5 sequential gates pass: smoke-preserving clean/static/mixins,
+  guarded settings-only init, all eleven integrated variants, offline `build -x
+  test`, whitespace and extended JAR/source/network/process audits. Full-run
+  counts repeat 6,332 blue / 12 cap-budget-removal / 6,324 replacement cyan; final
+  replacement removal is 0 cyan. Mod/source JAR hashes equal phase 4, and both
+  artifacts including nested JARs exclude all verification/evidence/disabled optional
+  entries. All 29 fresh images were inspected on contact sheets; the cross-world
+  aperture was also opened at native size. Zero game IP calls/denials, no remaining
+  Java/Xvfb/test listener, no new EULA and all historical EULA bytes/mtimes unchanged.

@@ -549,3 +549,30 @@ settings EULA remains unchanged/false, and final Java/Xvfb/listener checks are e
 The full port and broad nested/lifecycle milestone remain incomplete at this local,
 unpushed capacity checkpoint. Exact commands, exits, artifact/report hashes and
 remaining milestones are in `phase4-nested-report-20261026.md` under the evidence folder.
+
+
+## Phase 5: bounded cross-world child composition
+
+Add `-Pclient_cross_world_nested_smoke -Pclient_portal_smoke` to the guarded
+integrated command. Retain every old variant in the full gate. Require
+`crossWorldNested=true`, `cross-world-nested-report.txt`, the positive cross-world
+composition and GPU-cleanup markers, and fresh `cross-world-*.png` captures.
+
+The root is Overworld -> Nether and its real, watch-delivered child is Nether ->
+Overworld. The player/listener remain in the physical Overworld. Tests use actual
+composited game frames, with a magenta surround and Nether gold occluder. Depth/
+budget/removal controls clear blue; depth re-enable restores it; replacing the
+child with a Nether destination reuses the same depth for cyan with no stale blue.
+Independent offscreen parent/child captures additionally check GPU output isolation;
+those captures alone are not the composition proof. Six pending/post-draw cases
+check exact 25-value restoration and retained parent outputs. Special/nonempty
+cross-world particles and broader fog/entity behavior are not established.
+
+Existing production code passes this path. The RED is an explicitly temporary
+control that omits child `drawOpening()` only when destination dimension differs
+from source, yielding `cross-world child aperture missing from actual parent image:
+blue=12`. Production is restored byte for byte before GREEN; no defect/fix is
+invented. New harness code remains solely in `clientSmoke`, excluded from both JARs.
+The phase-5 report records precise commands/exits, hashes, images and limits. All
+network safeguards above apply unchanged; separate-client/dedicated-world/EULA
+runs are not authorized for this phase. Full-port milestones remain open.
