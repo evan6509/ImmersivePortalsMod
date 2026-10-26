@@ -285,10 +285,10 @@ public class MyGameRenderer {
     }
 
     /** Restores in reverse order and retains all recovery failures as suppressed exceptions. */
-    private static final class RestorationScope implements AutoCloseable {
+    static final class RestorationScope implements AutoCloseable {
         private final Stack<Runnable> restorations = new Stack<>();
 
-        private void restoreWith(Runnable action) {
+        void restoreWith(Runnable action) {
             restorations.push(action);
         }
 

@@ -10,13 +10,14 @@ The separate-process loopback slice now verifies offline TCP login/PLAY, an inac
 portal-watch block update, one input-driven on-foot crossing with server packet
 acceptance, and orderly disconnect: 20 client assertions plus 14 independent
 process/network/evidence checks. Integrated boat/rotated-return/sign/entity evidence
-remains separately scoped. The full port is incomplete. A bounded two-depth post-draw slice now passes;
-independent pending outputs and recursive aperture composition are next.
+remains separately scoped. The full port is incomplete. Two same-world depths now preserve pending particle/chunk
+outputs and compose a real child aperture after the parent draw. Broader recursion,
+cross-world nested views, clipping/lifecycle and optional compatibility remain open.
 
 The authorized local session resolves the previous socket restriction. Latest focused
-same-dimension renderer checks now pass server-driven terrain replacement, full
-invalidation/reload, success/failure restoration and disconnect cleanup. This is one
-sequential translation-only view; recursive composition and full-port milestones remain open.
+same-dimension renderer checks pass server-driven terrain replacement, full
+invalidation/reload, success/failure restoration and disconnect cleanup. The current
+two-depth translation-only composition scope is recorded below; full-port milestones remain open.
 Latest focused traversal passes 65 fixture assertions plus shared active-owner
 checks, including exact independently mapped feet at the live teleport call. Portal-watch sign/entity
 updates also pass 22 assertions across a real input-driven boat crossing. Full-port milestones
@@ -590,9 +591,10 @@ remain open; bounded checks below do not establish a complete port.
 
 ## Next milestones
 
-1. Extend the new bounded two-depth post-draw ownership/drawing checkpoint to
-   independent pending outputs and actual recursive aperture composition, in the
-   order below. Parent extraction must currently be consumed before child entry.
+1. Extend the bounded two-depth pending-output/aperture checkpoint to deeper and
+   cross-world nesting, additional same-world views and broader output/lifetime
+   contracts. One pending extraction per owner is supported; repeated pending
+   extractions of that same owner are not established.
    Separate-process loopback networking is now bounded-GREEN (see checkpoint below).
 2. Broaden the verified sign/armor-stand integrated portal-watch data contract to
    containers/menus and other entities. The separate JVM verifies an inactive
@@ -616,7 +618,7 @@ run static initializers or mod entrypoints. Client/world runtime checks remain.
 | --- | --- | --- |
 | Verified bounded | Separate loopback client | Offline TCP login/PLAY, inactive block update, on-foot portal packet and orderly disconnect; no external or simultaneous two-player claim. |
 | 1 | Broader portal-watch data cases | Bounded sign/armor-stand updates now pass; container/menu semantics and separate-client sign/entity coverage remain. |
-| 1 | Nested renderer state | Extend the verified independent sequential same-/cross-dimension view to per-depth pending outputs and recursive drawing in the order below. |
+| 1 | Nested renderer state | Extend verified same-world two-depth pending outputs and aperture composition to deeper/cross-world nesting and remaining lifetime contracts. |
 
 Dimension-aware position correction and queued light receiver capture are now
 implemented and pass data/context checks. The integrated smoke also verifies held-key
@@ -638,14 +640,14 @@ also requires replacing raw OpenGL calls or explicitly limiting initial support.
    and `LevelRenderer`. Per-dimension renderer/extractor state matching is restored,
    and the one-view same-dimension path now uses an independent triple, feature
    dispatcher, staged buffers and chunk tracking. The post-draw checkpoint below
-   adds active-depth triples and owned lightmaps. Independent pending outputs and
-   broader constructor-owner validation remain open.
+   adds active-depth triples and owned lightmaps. The phase-4 checkpoint below adds
+   bounded pending outputs; broader constructor-owner validation remains open.
    Swapping only `GameRenderer.gameRenderState`
    is insufficient, especially for recursive views of the same dimension.
 2. Each active depth now retains its own feature dispatcher/prepared frame and
    staged buffers for the bounded post-draw path. A parent prepared frame held open
-   during real child drawing passes. Extraction-before-parent-draw is explicitly
-   rejected until pending outputs are independent.
+   during real child drawing passes. Phase 4 also verifies child extraction/drawing
+   while a parent extraction is pending; each owner still has one pending frame.
 3. Extract destination camera, entities, blocks, terrain visibility, sky/weather,
    fog and lightmap into that view before drawing. Prepare destination lightmap
    render state with the destination world's extractor, then update its GPU texture.
@@ -653,13 +655,15 @@ also requires replacing raw OpenGL calls or explicitly limiting initial support.
    `renderLevel` call after only swapping a camera still redraws outer data.
 4. Avoid mutable extracted-state aliases. `QuadParticleGroup` reuses one
    `QuadParticleRenderState`; subsequent extraction can overwrite an outer view's
-   particles before that view is drawn. Keep independent extracted outputs.
-   Chunk-update buffers also assume one extraction per world per rendered frame;
-   multiple nested views need a shared published snapshot or independent copies.
+   particles before that view is drawn. Phase 4 allocates fresh quad outputs per
+   extraction and tests parent data across child extraction/draw/reset. Chunk
+   subscriptions are independent per extractor. Their double buffers still assume
+   one pending extraction per owner; same-owner overlapping extraction is unverified.
 5. Restore world, camera, all render-state owners, targets, buffers, lightmaps,
    particle ownership and view contexts with `try/finally`, including failed
    extraction/draw. Two-depth same-world post-draw restoration now checks owned
-   GPU targets/lightmaps too; pending-output and nested cross-world cases remain.
+   GPU targets/lightmaps too; phase 4 adds pending-output and actual extraction
+   failure cases. Nested cross-world cases remain.
    Validate actual same-dimension and cross-dimension views before composition.
 6. Implement the portal GPU geometry and composition path, then stencil/masking,
    clipping, reversed-Z depth, split entities, mirrors and resource disposal.
@@ -757,3 +761,66 @@ also requires replacing raw OpenGL calls or explicitly limiting initial support.
   captures are byte-identical. All game JVMs/Xvfb and test listeners are absent.
   No further milestone is marked complete. This run stops at the verified bounded
   checkpoint within model capacity; no fallback model or publishing is used.
+
+
+## Bounded pending outputs and child aperture — October 26, 2026 (phase 4)
+
+This supersedes the phase-3 pending-parent rejection and offscreen-only boundary;
+it does not complete the broad nested renderer/lifecycle milestone.
+
+- Fresh REDs reached `pending child particle output aliases parent`, then the
+  existing pending-parent guard. `MixinQuadParticleGroup` now returns a fresh
+  mutable output for every extraction. Later extraction/reset cannot clear an
+  earlier view's data. This chooses correctness over the old single-object reuse;
+  allocation/performance tuning has not been measured.
+- Actual engine particles and a nonempty chunk-section update are retained in a
+  pending parent while a same-world child extracts/draws/resets. Particle data and
+  all five chunk-set identities/contents survive; existing per-extractor chunk
+  subscriptions need no production change. Twenty warmups precede success and
+  exact injected failures before/after child drawing, both pending and post-draw.
+  Actual particle extraction throws at parent and child depths also restore all
+  25 entry values, propagate the sentinel through vanilla's ReportedException,
+  and recover for subsequent normal drawing.
+- Automatic normal-mode drawing consumes the parent, discovers one supported
+  child, draws its independent texture, then composites the child's aperture into
+  the restored parent target. Discovery skips ancestors, continues past offscreen
+  candidates, and respects depth/render limits. Readiness requires an actual draw.
+  Child geometry uses the parent's clipped projection for compatible reversed-Z
+  depth. Cleanup uses the shared restoration collector so all actions are attempted
+  and cleanup errors are suppressed under the primary failure.
+- Composition RED had 52 incidental crosshair blue pixels. Focused GREEN has
+  **6,372** blue pixels bounded inside the child opening, magenta parent surround
+  and a gold foreground occluder in the parent's virtual world. Depth cap, budget
+  cap and removal each leave **52**, below the unchanged 100-pixel tolerance.
+  Fresh images were opened: the blue child is now visibly inside the magenta
+  aperture. This is diagnostic terrain; general recursive landscape rendering remains open.
+- Focused and full integrated reload/scope/GPU-disposal checks pass. All sequential
+  gates pass: clean/static, guarded settings-only initialization, combined Xvfb
+  runtime, `build -x test`, whitespace and JAR/source/process audits. Required
+  mixins remain 66/66 server and 117/117 client; prior assertion totals are unchanged.
+  Full runtime repeats 6,372 child blue / 52 each negative-control pixels. The
+  offscreen child has 77,006 blue pixels; parent captures remain byte-identical.
+  JAR entries are 825 mod / 650 sources with zero verification/evidence/disabled
+  optional-source-set leaks, including nested JARs. No Java/Xvfb or tested listener
+  remains; the settings EULA is byte-identical and false, with no world. Details:
+  `build/runtime-slice-evidence/continuation-20261026/phase4-nested-report-20261026.md`.
+- Final game runs use the proven libc guard in zero-IP-connect mode (native Netty
+  disabled), disabled optional Internet metadata and offline developer providers.
+  Settings-only initialization uses the same guard/config. No new dedicated-world
+  or EULA-acceptance run is authorized/performed. Syscall evidence distinguishes
+  Gradle IPC wildcard binds from the game process; no external connect is accepted.
+- Scope remains two same-world translation-only, unscaled rectangular levels,
+  one root and one selected child per view. Arbitrary-depth and nested cross-world
+  rendering, simultaneous sibling textures, repeated pending frames of the same
+  owner, comprehensive entity/special-particle projection and failed-extraction
+  chunk-event replay remain open. Camera-plane clipping, full fog/lightmap policy,
+  transparency/visibility, scaling/mirrors/split entities, broader GPU disposal,
+  lifecycle/alternate dimensions/migration/GUI, world contracts and optional
+  Sodium/Iris/GravityChanger/Vulkan requirements remain open. No compatibility
+  metadata-only or full-port completion claim is made.
+
+- This run stops at a verified capacity checkpoint without a model fallback.
+  Only gpt-6.1-sol ultra was requested/used; Bob inspected read-only, and the primary
+  agent alone edited, ran tests, inspected visuals and wrote reports. One local
+  phase-4 commit follows the mandatory successful-build review; no push occurs.
+  The remaining tracker requirements retain their open status.

@@ -5,10 +5,26 @@ gradle.projectsEvaluated {
     def guard = project.file(project.property('smoke_network_guard'))
     def denials = project.file(project.property('smoke_network_denials'))
     assert guard.isFile()
-    project.tasks.withType(JavaExec).matching { it.name.startsWith('runClient') }.configureEach {
+    project.tasks.withType(JavaExec).matching {
+        it.name.startsWith('runClient') || it.name == 'runServer'
+    }.configureEach {
         environment 'LD_PRELOAD', guard.absolutePath
         environment 'IMMPTL_LOOPBACK_DENIALS', denials.absolutePath
+        environment 'IMMPTL_LOOPBACK_PORT', project.findProperty('smoke_network_port') ?: '0'
         jvmArgs '-Djava.net.preferIPv4Stack=true', '-Dio.netty.transport.noNative=true'
+        doFirst {
+            // Settings-only bootstrap loads mod initializers too. Its isolated
+            // config must not start the optional metadata fetch.
+            if (name == 'runServer') {
+                def run = project.extensions.getByName('loom').runs.getByName('server')
+                def configFile = new File(run.runDirectory.get().asFile, 'config/immersive_portals.json')
+                configFile.parentFile.mkdirs()
+                def config = configFile.exists() ? new groovy.json.JsonSlurper().parse(configFile) : [:]
+                config.checkModInfoFromInternet = false
+                config.enableUpdateNotification = false
+                configFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(config))
+            }
+        }
         doLast {
             assert !denials.exists(): "Unexpected external network operation blocked; see ${denials}"
         }

@@ -1,6 +1,11 @@
 # Integrated traversal and delayed-light verification
 
-This is a validation-only continuation of the 26.2 port. Inspection and new
+The original traversal/light continuation below was validation-only. The current
+phase-4 renderer checkpoint is described at the end of this guide. All historical
+game invocations below require the current network guard arguments; do not run
+an unguarded Minecraft JVM, including settings-only initialization.
+
+This was a validation-only continuation of the 26.2 port. Inspection and new
 end-to-end checks found the existing production implementation already satisfies
 these bounded integrated-connection contracts. No production behavior, version,
 dependency, or optional renderer was changed. The RED runs below are deliberate
@@ -243,7 +248,9 @@ Run sequentially, with the environment above. Check `git status` before building
   checkPortalCollisionGeometry checkNetworkingContexts checkCommandPermissions \
   checkMirrorPipelines checkPortalWandGizmos jar sourcesJar
 
-./gradlew --no-daemon --offline --max-workers=1 -I scripts/server-init-smoke.gradle runServer
+./gradlew --no-daemon --offline --max-workers=1 -I scripts/server-init-smoke.gradle \
+  -I scripts/smoke-network.gradle -Psmoke_network_guard="$IMMPTL_SMOKE_GUARD" \
+  -Psmoke_network_denials="$PWD/build/runtime-slice-evidence/continuation-20261026/settings-denials.log" runServer
 
 xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew --no-daemon --offline --max-workers=1 \
   -Pclient_smoke -Pclient_portal_smoke -Pclient_reload_smoke \
@@ -480,3 +487,65 @@ This verifies actual nested **offscreen post-draw** work at two same-world depth
 It does not show a child portal composited into a parent aperture, independent
 pending extracted output, arbitrary depth, or cross-world nested rendering. Those
 remain next in `PORTING_STATUS.md`; the full port remains incomplete.
+
+
+## Phase 4: pending outputs and actual child-aperture composition
+
+The same `-Pclient_same_dimension_smoke -Pclient_nested_owner_smoke` flags now
+require both `nested-post-draw-report.txt` and `nested-composition-report.txt`.
+The phase-3 rejection assertion was replaced only after the real particle-alias
+RED and pending-parent-rejection RED. The new fixture retains nonempty actual
+engine quad data plus five chunk sets while a child extracts/draws/resets. All
+parent contents and owners must survive, including named before/after draw failures.
+Two actual particle-extraction throws verify parent/child cleanup and subsequent
+recovery. One pending extraction per owner is the supported lifetime.
+
+The original three offscreen callbacks still require current-run completion and
+parent byte equality. A separate actual game screenshot now must show at least
+1,000 blue pixels in the smaller inner opening, with no escaped blue, magenta
+parent surround and at least 500 gold pixels in the virtual-parent occluder sample
+x[450,510),y[211,270). Depth cap=1, render budget=1 and actual child removal must
+clear the aperture to at most 100 blue pixels. Current focused counts are 6,372
+and 52/52/52; the residual is crosshair color. Images are
+`nested-{aperture,depth-capped,budget-capped,child-removed}.png`. A production-depth
+sensitivity control uses a fresh vanilla projection for child geometry and must
+fail the aperture assertion; restore source bytes before GREEN.
+
+Use the compiled guard only after validating it with the local socket probe and
+its syscall trace. `scripts/smoke-network.gradle` now guards both client JavaExec
+and settings-only runServer; integrated/settings default to
+`IMMPTL_LOOPBACK_PORT=0` (no IP connects). `-Psmoke_network_port=<port>` is solely
+for an explicitly authorized exact IPv4 loopback socket test. The guard must not
+be removed on failure. Preserve denied logs and trace `network,process` to separate
+game JVM threads from Gradle's local IPC. A denial fails the gate. The optional
+metadata flags are disabled in each disposable run config, and offline providers
+remain in use. No new dedicated-world/EULA run is part of this slice.
+
+Set `IMMPTL_SMOKE_GUARD` to the validated absolute `.so` path. Every client command
+must include (with a fresh evidence denial-log path):
+
+```sh
+-I scripts/smoke-network.gradle -Psmoke_network_guard="$IMMPTL_SMOKE_GUARD" \
+-Psmoke_network_denials="$PWD/build/runtime-slice-evidence/continuation-20261026/current-denials.log"
+```
+
+Run clean/static, guarded settings, guarded Xvfb full integrated flags, build,
+whitespace, JAR/source audit, fresh visual inspection and process/listener cleanup
+sequentially. The phase-4 report records exact argv/exits/hashes and final counts.
+This establishes a bounded two-depth same-world child aperture; deeper/cross-world
+nesting, simultaneous siblings, same-owner overlapping pending extraction, failed
+extraction chunk-event replay, rotation/scaling/mirrors, camera-plane clipping,
+transparency/entities, full fog/lifecycle/GUI/world and optional/backend contracts
+remain open. Do not mark the broad nested/lifecycle task or full port complete.
+
+
+Final phase-4 combined gate passes all ten selected variants, with 66/66 server /
+117/117 client mixins and unchanged static/traversal/light/watch assertion totals.
+Full capture counts repeat 6,372 nested blue and 52/52/52 controls; the independent
+offscreen child remains 77,006 blue, with byte-identical parent before/after frames.
+All 19 current captures were reviewed on contact sheets; nested composition and
+watch-arrival frames were also opened at full size. Artifact leaks are zero,
+settings EULA remains unchanged/false, and final Java/Xvfb/listener checks are empty.
+The full port and broad nested/lifecycle milestone remain incomplete at this local,
+unpushed capacity checkpoint. Exact commands, exits, artifact/report hashes and
+remaining milestones are in `phase4-nested-report-20261026.md` under the evidence folder.

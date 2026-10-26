@@ -29,6 +29,15 @@ static int allowed(const struct sockaddr *address) {
 }
 int connect(int fd, const struct sockaddr *address, socklen_t size) {
     if (!allowed(address)) return deny(__func__, address);
+    // An integrated/settings smoke needs no IP connection. A separate socket
+    // probe can opt in to one exact numeric IPv4 loopback port instead.
+    const char *port = getenv("IMMPTL_LOOPBACK_PORT");
+    if (port && address && (address->sa_family == AF_INET || address->sa_family == AF_INET6)) {
+        char *end = NULL;
+        long requested = strtol(port, &end, 10);
+        if (!*port || *end || requested <= 0 || requested > 65535 || address->sa_family != AF_INET
+            || ntohs(((const struct sockaddr_in *)address)->sin_port) != requested) return deny(__func__, address);
+    }
     int (*original)(int,const struct sockaddr *,socklen_t) = dlsym(RTLD_NEXT, "connect");
     return original(fd,address,size);
 }

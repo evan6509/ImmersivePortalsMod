@@ -1,5 +1,11 @@
 # Required mixin application checks
 
+Current network boundary: all Minecraft JVM commands in this guide, including
+settings-only init, require the validated guard from `smoke-network.gradle`,
+disposable Internet-metadata disables and offline test providers. See the phase-4
+section of [runtime-traversal-light.md](runtime-traversal-light.md) for required
+arguments. Historical unguarded examples below are not safe current invocations.
+
 Run `./gradlew checkServerMixins checkClientMixins` with Java 25. Add `--offline`
 when the Minecraft, Fabric, Loom, and library dependencies are already cached.
 

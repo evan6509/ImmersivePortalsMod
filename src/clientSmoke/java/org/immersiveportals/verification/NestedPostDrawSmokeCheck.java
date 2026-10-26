@@ -3,6 +3,7 @@ package org.immersiveportals.verification;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.renderer.SubmitNodeStorage;
@@ -64,12 +65,21 @@ final class NestedPostDrawSmokeCheck {
                     predicateInstalled = true;
                 }
                 probing = true;
+                PendingOutputSmokeCheck.install(client);
             });
+            context.waitTicks(2);
             // Separate real GPU frames warm both retained terrain dispatchers.
             for (int warm = 0; warm < 20; warm++) {
                 context.runOnClient(client -> drawCase(client, parentId, childId, 0, null, captureFailure, completedCaptures));
                 context.waitTicks(2);
             }
+            context.runOnClient(PendingOutputSmokeCheck::checkParticleOutput);
+            context.runOnClient(client -> {
+                manualDraw = true;
+                try { PendingOutputSmokeCheck.checkExtractionFailures(client, parentId, childId); }
+                finally { manualDraw = false; }
+            });
+            context.waitTicks(2);
             for (int mode = 0; mode < 3; mode++) {
                 int selected = mode;
                 context.runOnClient(client -> drawCase(client, parentId, childId, selected,
@@ -92,14 +102,15 @@ final class NestedPostDrawSmokeCheck {
                 Files.writeString(output.resolve("nested-post-draw-report.txt"), "PASS: two active same-world depths with independent owners/targets and actual GPU draws\n"
                     + "cases=success,beforeChildDrawFailure,afterChildDrawFailure\nentryValuesPerRestoration=25\n"
                     + "parentPreparedFrameHeldOpenDuringChild=true\nparentTargetByteIdentical=true\nchildBluePixels=" + blue
-                    + "\npendingParentExtractionRejected=true"
-                    + "\nscope=parent extraction consumed before child; no pending-output isolation or recursive aperture composition claim\n");
+                    + "\npendingParentParticlesAndChunkSetsPreserved=true"
+                    + "\nscope=pending and post-draw child output isolation; composition has a separate GPU regression\n");
             }
             catch (java.io.IOException failure) { throw new AssertionError(failure); }
+            checkComposition(context, world, childId, output, timeout);
         }
         catch (RuntimeException | Error failure) { primary = failure; throw failure; }
         finally {
-            context.runOnClient(client -> { probing = false; manualDraw = false; });
+            context.runOnClient(client -> { probing = false; manualDraw = false; PendingOutputSmokeCheck.remove(); });
             try {
                 world.getServer().runOnServer(server -> { var child = server.overworld().getEntity(childId); if (child != null) child.discard(); });
                 context.waitFor(client -> find(client, childId) == null, timeout);
@@ -109,26 +120,81 @@ final class NestedPostDrawSmokeCheck {
         System.out.println("ImmPtl nested post-draw owner smoke passed");
     }
 
+    private static void checkComposition(ClientGameTestContext context, TestSingleplayerContext world,
+                                         UUID childId, Path output, int timeout) {
+        // This foreground block belongs to the parent's virtual world and must
+        // occlude part of the child opening using the parent's clipped depth.
+        world.getServer().runOnServer(server -> server.overworld().setBlockAndUpdate(new BlockPos(0, 202, 7), Blocks.GOLD_BLOCK.defaultBlockState()));
+        context.runOnClient(client -> { probing = false; manualDraw = false; });
+        context.waitTicks(40);
+        Path image = context.takeScreenshot(TestScreenshotOptions.of("nested-aperture").disableCounterPrefix().withDestinationDir(output).withSize(960, 540));
+        int blue = countBlue(image);
+        if (blue < 1000) throw new AssertionError("child aperture missing from actual parent image: blue=" + blue);
+        int limit = qouteall.imm_ptl.core.IPGlobal.maxPortalLayer;
+        int budget = qouteall.imm_ptl.core.IPGlobal.portalRenderLimit;
+        int depthBlue;
+        int budgetBlue;
+        try {
+            context.runOnClient(client -> qouteall.imm_ptl.core.IPGlobal.maxPortalLayer = 1);
+            context.waitTicks(4);
+            Path capped = context.takeScreenshot(TestScreenshotOptions.of("nested-depth-capped").disableCounterPrefix().withDestinationDir(output).withSize(960, 540));
+            depthBlue = countBlue(capped);
+            if (depthBlue > 100) throw new AssertionError("nested depth cap retained child image");
+            context.runOnClient(client -> { qouteall.imm_ptl.core.IPGlobal.maxPortalLayer = limit; qouteall.imm_ptl.core.IPGlobal.portalRenderLimit = 1; });
+            context.waitTicks(4);
+            Path cappedBudget = context.takeScreenshot(TestScreenshotOptions.of("nested-budget-capped").disableCounterPrefix().withDestinationDir(output).withSize(960, 540));
+            budgetBlue = countBlue(cappedBudget);
+            if (budgetBlue > 100) throw new AssertionError("nested render budget retained child image");
+        }
+        finally { context.runOnClient(client -> { qouteall.imm_ptl.core.IPGlobal.maxPortalLayer = limit; qouteall.imm_ptl.core.IPGlobal.portalRenderLimit = budget; }); }
+        world.getServer().runOnServer(server -> server.overworld().getEntity(childId).discard());
+        context.waitFor(client -> find(client, childId) == null, timeout);
+        context.waitTicks(4);
+        Path removed = context.takeScreenshot(TestScreenshotOptions.of("nested-child-removed").disableCounterPrefix().withDestinationDir(output).withSize(960, 540));
+        int removedBlue = countBlue(removed);
+        if (removedBlue > 100) throw new AssertionError("removed nested aperture retained child image");
+        world.getServer().runOnServer(server -> server.overworld().setBlockAndUpdate(new BlockPos(0, 202, 7), Blocks.AIR.defaultBlockState()));
+        context.waitTicks(4);
+        try { Files.writeString(output.resolve("nested-composition-report.txt"), "PASS: actual child aperture composed after parent draw\nchildBluePixels=" + blue
+            + "\ndepthCapBlue=" + depthBlue + "\nbudgetCapBlue=" + budgetBlue + "\nremovedChildBlue=" + removedBlue
+            + "\nblueTolerance=100 (crosshair pixels)\nparentOccluderSample=x[450,510),y[211,270)\n"
+            + "scope=two same-world translation-only rectangular apertures; no arbitrary-depth/cross-world/rotation claim\n"); }
+        catch (java.io.IOException failure) { throw new AssertionError(failure); }
+        System.out.println("ImmPtl nested aperture composition smoke passed");
+    }
+
+    private static int countBlue(Path path) {
+        try {
+            var image = ImageIO.read(path.toFile()); int blue = 0, magenta = 0, gold = 0;
+            for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++) {
+                int rgb = image.getRGB(x,y), r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
+                if (b > 40 && b > r * 1.5 && b > g * 1.5) {
+                    if (x < 400 || x >= 560 || y < 190 || y >= 350) throw new AssertionError("child color escaped inner opening: " + x + "," + y);
+                    blue++;
+                }
+                if (x >= 280 && x < 680 && y >= 120 && y < 420) {
+                    if (r > 55 && b > 45 && r > g * 1.7 && b > g * 1.5) magenta++;
+                    if (x >= 450 && x < 510 && y >= 211 && y < 270 && r > 80 && g > 65 && b < g * 0.7) gold++;
+                }
+            }
+            if (magenta < 10000 || gold < 500) throw new AssertionError("nested parent surround/occluder missing: magenta=" + magenta + ",gold=" + gold);
+            return blue;
+        }
+        catch (java.io.IOException failure) { throw new AssertionError(failure); }
+    }
+
     private static void drawCase(Minecraft client, UUID parentId, UUID childId, int mode, Path capture,
                                  AtomicReference<Throwable> captureFailure, AtomicInteger completedCaptures) {
         manualDraw = true;
         Object[] entry = PortalViewSmokeCheck.owners(client);
         RuntimeException sentinel = new RuntimeException("nested child failure " + mode);
         try {
+            // Publish a real nonempty chunk transition to both view subscribers.
+            client.level.getChunkSource().onSectionEmptinessChanged(0, 12, 0, false);
             SinglePortalView.renderDestination(find(client, parentId), parentDraw -> {
                 if (((IEGameRenderer)client.gameRenderer).ip_getLightmapTextureManager() == entry[7])
                     throw new AssertionError("portal view borrows entry lightmap instead of owning its depth output");
-                Object[] pending = PortalViewSmokeCheck.owners(client);
-                try {
-                    SinglePortalView.renderDestination(find(client, childId), ignored -> {
-                        throw new AssertionError("pending parent extraction accepted a child view");
-                    });
-                    throw new AssertionError("pending parent extraction child was silently skipped");
-                }
-                catch (IllegalStateException failure) {
-                    if (!failure.getMessage().equals("Nested portal extraction requires drawing the parent first")) throw failure;
-                }
-                restored(pending, PortalViewSmokeCheck.owners(client), "pending parent", mode);
+                PendingOutputSmokeCheck.checkPending(client, childId, mode, sentinel);
                 parentDraw.run(); // No pending parent particle/feature output is left unconsumed.
                 Object[] parent = PortalViewSmokeCheck.owners(client);
                 var parentView = activeView(client);

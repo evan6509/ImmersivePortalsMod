@@ -39,17 +39,21 @@ import java.util.OptionalDouble;
 import java.util.function.Consumer;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.client.multiplayer.ClientLevel;
 
 /**
  * Translation-only view owners retained per active depth. Destination extraction and drawing
- * finish before outer extraction starts, so reusable particle extraction records
- * cannot overwrite a pending outer frame. A child may start only after its parent
- * draw consumes extraction; independent pending particle outputs remain unfinished.
+ * finish before outer extraction starts. Every view has independent extracted
+ * particle and chunk outputs, including while its parent's draw is pending.
  */
 public final class SinglePortalView implements AutoCloseable {
     private static SinglePortalView instance;
     private static SinglePortalView activeFrame;
+    private static final Set<UUID> automaticPath = new HashSet<>();
+    private static int automaticViewCount;
     private SinglePortalView nextDepth;
     private boolean extractionConsumed;
     private final Minecraft client = Minecraft.getInstance();
@@ -99,7 +103,38 @@ public final class SinglePortalView implements AutoCloseable {
         }
         if (portal == null) return;
         if (instance == null) instance = new SinglePortalView();
-        renderDestination(portal, Runnable::run);
+        automaticPath.clear();
+        automaticViewCount = 0;
+        Portal root = portal;
+        renderDestination(root, draw -> drawWithChildren(root, draw));
+    }
+
+    /** One rectangular child per view, drawn only after consuming its parent. */
+    private static void drawWithChildren(Portal portal, Runnable draw) {
+        automaticPath.add(portal.getUUID());
+        automaticViewCount++;
+        try {
+            draw.run();
+            SinglePortalView parent = activeFrame;
+            if (parent.nextDepth != null) parent.nextDepth.ready = false;
+            if (automaticPath.size() >= IPGlobal.maxPortalLayer || automaticViewCount >= IPGlobal.portalRenderLimit) return;
+            var client = Minecraft.getInstance();
+            var candidates = new java.util.ArrayList<Portal>();
+            for (var entity : client.level.entitiesForRendering()) {
+                if (entity instanceof Portal child && !automaticPath.contains(child.getUUID()) && eligible(child, client)) candidates.add(child);
+            }
+            candidates.sort(java.util.Comparator.comparingDouble(child -> child.getDistanceToNearestPointInPortal(client.gameRenderer.mainCamera().position())));
+            for (Portal child : candidates) {
+                renderDestination(child, childDraw -> drawWithChildren(child, childDraw));
+                if (parent.nextDepth != null && parent.nextDepth.ready) {
+                    // Child scopes restored the parent target, uniforms and owners.
+                    // Sample the child at the same screen pixel through its aperture.
+                    parent.nextDepth.drawOpening();
+                    break;
+                }
+            }
+        }
+        finally { automaticPath.remove(portal.getUUID()); }
     }
 
     private static boolean eligible(Portal p, Minecraft client) {
@@ -115,9 +150,6 @@ public final class SinglePortalView implements AutoCloseable {
     /** Scoped destination draw; the caller may decorate submission with profiling or failure handling. */
     public static void renderDestination(Portal portal, Consumer<Runnable> submission) {
         SinglePortalView parent = activeFrame;
-        if (parent != null && !parent.extractionConsumed) {
-            throw new IllegalStateException("Nested portal extraction requires drawing the parent first");
-        }
         if (!eligible(portal, Minecraft.getInstance())) throw new IllegalArgumentException("Unsupported portal view");
         if (instance == null) instance = new SinglePortalView();
         SinglePortalView frame = instance;
@@ -128,20 +160,23 @@ public final class SinglePortalView implements AutoCloseable {
         frame.extractionConsumed = false;
         activeFrame = frame;
         try {
-            frame.extractAndDraw(portal, submission);
+            frame.extractAndDraw(portal, submission, parent != null);
         }
         finally {
             activeFrame = parent;
         }
     }
 
-    private void extractAndDraw(Portal portal, Consumer<Runnable> submission) {
+    private void extractAndDraw(Portal portal, Consumer<Runnable> submission, boolean nested) {
         ready = false;
         var sourceCamera = client.gameRenderer.mainCamera();
         var cameraState = new CameraRenderState();
         sourceCamera.extractRenderState(cameraState, 1);
         if (!cameraState.cullFrustum.isVisible(portal.getThinBoundingBox())) return;
-        Matrix4f mvp = new Matrix4f(cameraState.projectionMatrix).mul(cameraState.viewRotationMatrix);
+        // The parent terrain was drawn with an oblique near plane. Its aperture
+        // must use that exact depth projection, rather than the fresh vanilla one.
+        var sourceState = nested ? client.gameRenderer.gameRenderState().levelRenderState.cameraRenderState : cameraState;
+        Matrix4f mvp = new Matrix4f(sourceState.projectionMatrix).mul(sourceState.viewRotationMatrix);
         var vertices = portal.getFourVerticesLocal(0);
         opening = new Vector4f[4];
         for (int i = 0; i < 4; i++) {
@@ -159,12 +194,18 @@ public final class SinglePortalView implements AutoCloseable {
         var oldFog = RenderSystem.getShaderFog();
         var oldColorOverride = RenderSystem.outputColorTextureOverride;
         var oldDepthOverride = RenderSystem.outputDepthTextureOverride;
-        var world = ClientWorldLoader.getWorld(portal.getDestDim());
-        var pos = portal.transformPoint(sourceCamera.position());
-        var view = views.computeIfAbsent(world, PortalViewState::new);
-        var destinationRenderer = view.renderer;
-        var retainedSections = destinationRenderer.visibleSections();
-        try {
+        try (var restore = new MyGameRenderer.RestorationScope()) {
+            restore.restoreWith(() -> RenderSystem.outputDepthTextureOverride = oldDepthOverride);
+            restore.restoreWith(() -> RenderSystem.outputColorTextureOverride = oldColorOverride);
+            restore.restoreWith(() -> RenderSystem.setShaderFog(oldFog));
+            restore.restoreWith(() -> RenderSystem.setGlobalSettingsUniform(oldGlobals));
+            restore.restoreWith(() -> RenderSystem.setProjectionMatrix(oldProjection, oldProjectionType));
+            restore.restoreWith(() -> ((IEMinecraftClient) client).ip_setFrameBuffer(oldTarget));
+            var world = ClientWorldLoader.getWorld(portal.getDestDim());
+            var pos = portal.transformPoint(sourceCamera.position());
+            var view = views.computeIfAbsent(world, PortalViewState::new);
+            var destinationRenderer = view.renderer;
+            var retainedSections = destinationRenderer.visibleSections();
             MyGameRenderer.renderWorldNew(new WorldRenderInfo.Builder().setWorld(world).setCameraPos(pos)
                 .setRenderDistance(client.options.getEffectiveRenderDistance()).setDoRenderHand(false)
                 .setEnableViewBobbing(false).setOverwriteCameraTransformation(false).build(), view, ignored -> {
@@ -173,7 +214,16 @@ public final class SinglePortalView implements AutoCloseable {
                 var renderer = client.levelRenderer;
                 var duck = (IEWorldRenderer) renderer;
                 renderer.visibleSections().addAll(retainedSections);
-                try {
+                try (var finish = new MyGameRenderer.RestorationScope()) {
+                    finish.restoreWith(fog::endFrame);
+                    finish.restoreWith(resources::endFrame);
+                    finish.restoreWith(renderer::endFrame);
+                    finish.restoreWith(view.buffers::endFrame);
+                    finish.restoreWith(() -> {
+                        retainedSections.clear();
+                        retainedSections.addAll(renderer.visibleSections());
+                    });
+                    finish.restoreWith(() -> ((IEMinecraftClient) client).ip_setFrameBuffer(oldTarget));
                     ((IEMinecraftClient) client).ip_setFrameBuffer(target.fb);
                     var state = duck.ip_getLevelRenderState();
                     if (state == ((IEWorldRenderer) ClientWorldLoader.getWorldRenderer(portal.level().dimension())).ip_getLevelRenderState()) {
@@ -198,29 +248,15 @@ public final class SinglePortalView implements AutoCloseable {
                     RenderSystem.setProjectionMatrix(projection.getBuffer(new Matrix4f(state.cameraRenderState.projectionMatrix)), ProjectionType.PERSPECTIVE);
                     fog.updateBuffer(state.cameraRenderState.fogData);
                     submission.accept(() -> {
+                        if (extractionConsumed) throw new IllegalStateException("Portal extraction already drawn");
                         renderer.render(resources, client.getDeltaTracker(), false, state.cameraRenderState,
                             state.cameraRenderState.viewRotationMatrix, fog.getBuffer(FogRenderer.FogMode.WORLD),
                             state.cameraRenderState.fogData.color, true);
                         extractionConsumed = true;
                     });
-                    ready = true;
-                } finally {
-                    ((IEMinecraftClient) client).ip_setFrameBuffer(oldTarget);
-                    retainedSections.clear();
-                    retainedSections.addAll(renderer.visibleSections());
-                    view.buffers.endFrame();
-                    renderer.endFrame();
-                    resources.endFrame();
-                    fog.endFrame();
+                    ready = extractionConsumed;
                 }
             });
-        } finally {
-            ((IEMinecraftClient) client).ip_setFrameBuffer(oldTarget);
-            RenderSystem.setProjectionMatrix(oldProjection, oldProjectionType);
-            RenderSystem.setGlobalSettingsUniform(oldGlobals);
-            RenderSystem.setShaderFog(oldFog);
-            RenderSystem.outputColorTextureOverride = oldColorOverride;
-            RenderSystem.outputDepthTextureOverride = oldDepthOverride;
         }
     }
 
