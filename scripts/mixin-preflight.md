@@ -1,5 +1,16 @@
 # Required mixin application checks
 
+The phase12 `-Pclient_chunk_event_smoke` variant requires the cross-world nested,
+portal and client-smoke flags plus validated guard/config preflight. Require
+`chunkEventReplay=true`, `chunk-event-replay-report.txt`, fresh native failure/
+recovery/removal images and replay/disconnect markers. It throws after the real
+dirty-section claim inside nested extraction for one ordinary watched block packet.
+The next same-owner automatic extraction must replay its rebuild with no second
+packet. Production RED and the targeted dirty-state restoration fix are documented
+in the runtime guide and phase12 report. Compilation/mixin definition alone cannot
+establish this contract. All new observers are clientSmoke-only and excluded from
+shipped artifacts; chunk arrival/emptiness replay and the full port remain open.
+
 The phase11 nonempty cross-world particle regression is a clientSmoke-only runtime
 variant: `-Pclient_cross_world_particle_smoke` requires the portal flag and validated
 guard/config preflight. Require `crossWorldParticles=true`, its separate report,

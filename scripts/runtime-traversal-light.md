@@ -1,5 +1,26 @@
 # Integrated traversal and delayed-light verification
 
+The phase12 variant adds `-Pclient_chunk_event_smoke` with
+`-Pclient_cross_world_nested_smoke -Pclient_portal_smoke -Pclient_smoke` and the
+validated guard/config arguments below. Require `chunkEventReplay=true`,
+`chunk-event-replay-report.txt`, replay/disconnect markers and native
+`chunk-event-*.png` captures. Keep every earlier variant in the serial full gate.
+One ordinary server block update changes (33,201,13), section (2,12,0), from blue
+to cyan. Observers correlate the real broadcast/receipt, loaded watch, destination
+ClientLevel, live UUID/depth chain and actual extraction claim. A unique throw
+follows its real `SectionDirtyState.setNotDirty`, before child extraction returns
+or draws. The same owner must replay that rebuild in the next automatic extraction
+without another update, invalidation, reload, cleanup or direct extraction call.
+Vanilla compiles/uploads terrain after drawing; with ordinary priority NONE the
+full run first displays its 806 cyan pixels in recovery frame 3. Failure/removal
+show zero. Production RED had zero even after 80 ticks because the dirty request
+was lost; extraction exceptions now re-dirty claimed sections with their original
+player-change priority. The receiving world is Overworld and its child renderer
+is independent at depth 2. This does not newly prove an inactive-Nether packet
+receiver or failure replay for chunk arrival/removal/emptiness sets. Full guarded
+gates and exact commands are in the separate phase12 report. The full port remains
+incomplete; phase10's synchronous same-owner blocker is unchanged.
+
 The phase11 particle variant adds `-Pclient_cross_world_particle_smoke` with
 `-Pclient_portal_smoke -Pclient_smoke` and the same mandatory guard/config arguments.
 Require `crossWorldParticles=true`, `cross-world-particles-report.txt`, the nonempty

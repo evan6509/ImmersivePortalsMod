@@ -1,5 +1,11 @@
 package qouteall.imm_ptl.core.mixin.client.render;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.SectionUpdateTracker;
+import net.minecraft.core.SectionPos;
 import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import org.spongepowered.asm.mixin.Final;
@@ -21,6 +27,25 @@ public abstract class MixinLevelExtractor_Mirror {
     private LevelRenderState levelRenderState;
 
     @Shadow private ClientLevel level;
+    @Shadow private SectionUpdateTracker sectionUpdateTracker;
+
+    @WrapMethod(method = "extract")
+    private void ip_restoreFailedSectionUpdates(DeltaTracker delta, Camera camera, float tick, Operation<Void> original) {
+        try {
+            original.call(delta, camera, tick);
+        } catch (RuntimeException | Error failure) {
+            // Extraction marks these sections clean before render compiles them.
+            // A failed view never submits them; retain their rebuild requests for
+            // the next extraction, including the original player-change priority.
+            if (sectionUpdateTracker != null) {
+                for (var update : levelRenderState.sectionUpdateRenderStates) {
+                    long section = update.sectionNode();
+                    sectionUpdateTracker.setDirty(SectionPos.x(section), SectionPos.y(section), SectionPos.z(section), update.playerChanged());
+                }
+            }
+            throw failure;
+        }
+    }
 
     @Inject(method = "setSectionDirty(IIIZ)V", at = @At("RETURN"))
     private void ip_dirtyPortalViews(int x, int y, int z, boolean playerChanged, CallbackInfo ci) {

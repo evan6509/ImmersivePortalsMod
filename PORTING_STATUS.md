@@ -3,6 +3,20 @@
 Development branch: `codex/development`. Keep `master` for reviewed integration.
 Last updated: October 26, 2026.
 
+Phase 12 reproduces a real watched block-update loss after nested extraction claims
+its terrain rebuild. One ordinary server BLUE -> CYAN block packet reaches the
+Overworld destination of the automatic Overworld -> Nether -> Overworld chain.
+An exception immediately after its actual `SectionDirtyState.setNotDirty` leaves
+the next same-owner extraction clean; RED has zero cyan pixels after 80 ticks.
+Extraction failure now restores only claimed section rebuild requests, preserving
+their player-change priority. Focused and full guarded GREEN replay the request in
+the next ordinary extraction with no second packet; full-run asynchronous terrain
+publication shows 806 cyan pixels by recovery frame 3. Failure/removal leave zero.
+This bounds solid-block terrain rebuild replay, not chunk arrival/removal/emptiness
+queue replay. Existing tracking/invalidation, third-depth failures and phase11
+particle controls remain distinct. See the separate phase12 report under
+`build/runtime-slice-evidence/continuation-20261026/`. Full-port milestones remain open.
+
 Phase 11 focused and full guarded integrated validation pass nonempty quad particles in the actual
 Overworld -> Nether -> Overworld automatic view chain on unchanged production.
 The integrated server emits ordinary level event 2008 through loaded portal
