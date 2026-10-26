@@ -7,8 +7,11 @@ This file records resumable implementation checkpoints. Compilation does not
 establish startup, working portals, or compatibility with optional renderers.
 
 The authorized local session resolves the previous socket restriction. Latest focused
-traversal passes 65 fixture assertions plus shared active-owner checks, including
-exact independently mapped feet at the live teleport call. Portal-watch sign/entity
+same-dimension renderer checks now pass server-driven terrain replacement, full
+invalidation/reload, success/failure restoration and disconnect cleanup. This is one
+sequential translation-only view; nested rendering and full-port milestones remain open.
+Latest focused traversal passes 65 fixture assertions plus shared active-owner
+checks, including exact independently mapped feet at the live teleport call. Portal-watch sign/entity
 updates also pass 22 assertions across a real input-driven boat crossing. Full-port milestones
 remain open; bounded checks below do not establish a complete port.
 
@@ -178,13 +181,73 @@ remain open; bounded checks below do not establish a complete port.
   verification-harness entries. `git diff --check` passed. The isolated disconnect
   also verified portal color/depth GPU views/textures closed while the main target
   stayed live. Generated evidence is excluded from Git and published artifacts.
-- Remaining: this establishes one cross-dimension view, not recursive per-depth
-  extraction. Same-dimension portals, rotation, scaling/mirrors, global/custom
+- Scope at this checkpoint: one cross-dimension view, not recursive per-depth
+  extraction. Same-dimension views are verified in the later checkpoint below.
+  Rotation, scaling/mirrors, global/custom
   portal shapes, camera-plane intersections, translucent foreground composition,
   other destination skyboxes, entity projection, optional renderers and Vulkan
   are unvalidated/unimplemented in this path. It does not establish traversal or
   completion of the full port. This portal-view check used no existing world or
   dedicated server.
+
+## Same-dimension retained-view checkpoint — October 26, 2026
+
+- Continued the preserved Codex diff from `d5fd221` without resetting it. Inspected
+  the nested-view order below before editing. Added per-view renderer/extractor/
+  state, feature dispatcher, staged buffers and submission storage, including
+  independent chunk-arrival/empty-section buffers seeded from already loaded chunks.
+  The bounded destination frame is drawn before outer extraction; no recursive
+  feature frame or aliased pending particle output is claimed.
+- Reproduced the actual stale-geometry RED with the new
+  `-Pclient_same_dimension_smoke` flag: exit **1**, `cyan=321, magenta=93082`.
+  Client block state had become cyan while compiled view terrain stayed magenta.
+  The primary extractor's dirty forwarding hook was disabled. It now forwards
+  block/region/light dirty sections once to views of that world, with a primary-owner
+  guard preventing rebroadcast. Full `allChanged` invalidation also reaches those
+  views. Reload listeners and resize/disposal include live view owners.
+- Fresh focused GREEN: exit **0**, with same-dimension, reload and render-scope
+  flags. Initial opening: **93,082 magenta / 0 outside**. After ordinary server
+  mutations: **73,965 cyan / 0 magenta**. After full geometry invalidation and real
+  resource reload: **73,920 cyan / 0 magenta**. Removal leaves **0 magenta / 0 cyan**.
+  Cyan is sampled at x `[280,680)`, y `[120,330)` to exclude foreground blocks.
+  The test checks 25 entry state values on success and failures immediately before/
+  after actual drawing, propagates the exact injected exceptions, then verifies
+  detached extractors, absent terrain/dispatchers/chunk subscriptions and closed
+  portal GPU targets while the main target/lightmap remain live at disconnect.
+- Inspected fresh focused frames under
+  `build/runtime-slice-evidence/continuation-20261026/phase2-focused-final/output/`:
+  a rectangular magenta destination becomes cyan, remains cyan after invalidation/
+  reload, and disappears after removal. The foreground gold block occludes the
+  portal image. These captures show the same-world translation fixture, not
+  recursive views, through-portal entity projection, mirrors or rotated rendering.
+- The first full combination failed a test-fixture color collision: the cyan
+  detector counted the forced-switch fixture's foreground emerald block after
+  portal removal (9,815 pixels). The inspected frame had no portal image. Sampling
+  the unobstructed upper opening fixes this assertion; the original stale-update
+  RED still fails under the revised bounds (241 cyan / 93,082 magenta). Both failed
+  runs and the pixel-sampling audit are preserved; neither is GREEN evidence.
+- Full integrated rerun passes (exit **0**) with all nine variant flags true,
+  including `sameDimensionView=true`: same-world opening **91,102 magenta / 0
+  outside**, update **73,946 cyan / 0 magenta**, invalidation/reload **73,952 cyan /
+  0 magenta**, removal **0 / 0**. The cross-world view passes **90,662 magenta / 0
+  outside / 0 after removal**. Traversal remains **65** assertions / two held-input
+  crossings, delayed light **66**, watch data **22**, and all ownership/lightmap/GPU
+  disconnect markers pass. All twelve fresh full-run frames were inspected under
+  `build/runtime-slice-evidence/continuation-20261026/phase2-full-green/output/`.
+- Clean static gate passes: mixins **66/66 server / 117/117 client**, projection
+  **338**, chunk tracking **42**, collision **33,849**, networking **4,146**,
+  permissions **146** assertions; mirrors **8** / gizmos **5** cases. Settings-only
+  startup positively initialized settings, retained `eula=false`, and created no
+  world. JAR audits find **825 mod / 650 sources entries**, zero verification or
+  evidence entries (also checked in nested JARs), and no disabled optional-source-set
+  classes/sources. The new view owner is included in both appropriate artifacts.
+- Final offline `build -x test` and `git diff --check` pass (exit **0** each).
+  This remains an intermediate development checkpoint; no push or publication.
+- Reproduction and full gate: `scripts/mixin-preflight.md` and
+  `scripts/runtime-traversal-light.md`; the full command now explicitly includes
+  `-Pclient_same_dimension_smoke`. Old `phase2-same-dimension-focused` evidence
+  without that flag is not same-dimension GREEN evidence. Detailed report:
+  `build/runtime-slice-evidence/continuation-20261026/phase2-same-dimension-report-20261026.md`.
 
 ## Integrated traversal and queued light checkpoint — October 26, 2026
 
@@ -510,9 +573,10 @@ remain open; bounded checks below do not establish a complete port.
   correction resolution, finite-value validation, delayed receiver capture,
   exception restoration, FIFO ordering and cleanup during queue preparation.
   This check does not establish connected-client packet delivery.
-- `checkClientChunkTracking` passed **32 assertions** covering extracted buffer
+- `checkClientChunkTracking` passed **42 assertions** covering extracted buffer
   stability/recycling, empty-section transitions, distant coordinates, replacement,
-  unload completeness and independent dimension buffers.
+  unload completeness, independent dimension/view buffers, unequal extraction
+  counts and released view subscriptions.
 - Before implementation, a partial static audit flagged obsolete targets/members
   in 36 of 149 configured required mixins. It did not check every injection
   instruction or callback signature, so additional runtime failures are expected.
@@ -528,7 +592,8 @@ remain open; bounded checks below do not establish a complete port.
    server updates, held-key boat/passenger traversal and fresh watch-driven block
    light/skylight pass on the integrated connection without test-only sends.
 3. Extend the verified bounded cross-dimension GPU view to coherent independent
-   per-depth extraction/render state, including same-dimension and nested views.
+   per-depth extraction/render state. One sequential same-dimension view now passes;
+   recursive/nested view drawing and independent pending outputs remain unverified.
 4. Finish clipping, reversed-Z depth, fog/lightmaps, visibility, transparency,
    recursion, mirrors/scaling, split entities and GPU resource disposal.
 5. Replace removed DimLib dimension lifecycle hooks; restore alternate dimensions,
@@ -545,7 +610,7 @@ run static initializers or mod entrypoints. Client/world runtime checks remain.
 | --- | --- | --- |
 | 1 | Separate remote-client connection | Run only after scoped authorization; no player has connected to the dedicated test world yet. |
 | 1 | Broader portal-watch data cases | Bounded sign/armor-stand updates now pass; container/menu semantics and separate-client delivery remain. |
-| 1 | Nested renderer state | Implement the per-view ownership sequence below before treating secondary rendering as functional. |
+| 1 | Nested renderer state | Extend the verified independent sequential same-/cross-dimension view to per-depth pending outputs and recursive drawing in the order below. |
 
 Dimension-aware position correction and queued light receiver capture are now
 implemented and pass data/context checks. The integrated smoke also verifies held-key
@@ -565,8 +630,10 @@ also requires replacing raw OpenGL calls or explicitly limiting initial support.
 
 1. Give each active render depth a matching `LevelRenderState`, `LevelExtractor`
    and `LevelRenderer`. Per-dimension renderer/extractor state matching is restored,
-   but nested views still need independent outputs and all constructor-captured
-   state owners rebound together. Swapping only `GameRenderer.gameRenderState`
+   and the one-view same-dimension path now uses an independent triple, feature
+   dispatcher, staged buffers and chunk tracking. Nested views still need independent
+   outputs and all constructor-captured state owners rebound together.
+   Swapping only `GameRenderer.gameRenderState`
    is insufficient, especially for recursive views of the same dimension.
 2. Give each active render depth its own feature dispatcher/prepared frame and
    staged buffers. `FeatureRenderDispatcher.begin` rejects nesting while the outer

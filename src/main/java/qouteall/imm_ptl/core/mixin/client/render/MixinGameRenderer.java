@@ -182,6 +182,9 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     //resize all world renderers when resizing window
     @Inject(method = "Lnet/minecraft/client/renderer/GameRenderer;resize(II)V", at = @At("RETURN"))
     private void onOnResized(int int_1, int int_2, CallbackInfo ci) {
+        for (var view : qouteall.imm_ptl.core.render.PortalViewState.liveViews()) {
+            view.renderer.resize(int_1, int_2);
+        }
         if (ClientWorldLoader.getIsInitialized()) {
             ClientWorldLoader.WORLD_RENDERER_MAP.values().stream()
                 .filter(

@@ -170,6 +170,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "resourceReload=" + (reloadSession != null) + "\n"
                     + "reloadWaitTicks=" + (reloadSession == null ? 0 : reloadSession.reloadWaitTicks()) + "\n"
                     + "portalView=" + Boolean.getBoolean("immptl.clientSmoke.portal") + "\n"
+                    + "sameDimensionView=" + Boolean.getBoolean("immptl.clientSmoke.sameDimension") + "\n"
                     + "portalTraversal=" + Boolean.getBoolean("immptl.clientSmoke.traversal") + "\n"
                     + "portalWatchData=" + Boolean.getBoolean("immptl.clientSmoke.watchData") + "\n"
                     + "queuedRedirectedLight=" + Boolean.getBoolean("immptl.clientSmoke.light") + "\n"

@@ -8,6 +8,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientChunkCache;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.core.SectionPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -32,6 +33,8 @@ import qouteall.q_misc_util.my_util.SignalArged;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.IdentityHashMap;
+import java.util.ArrayList;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
@@ -56,6 +59,25 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
         new Long2ObjectOpenHashMap<>();
 
     private final UpdateTracking updateTracking = new UpdateTracking();
+    private final Map<LevelExtractor, UpdateTracking> viewTracking = new IdentityHashMap<>();
+
+    public void registerView(LevelExtractor extractor) {
+        UpdateTracking tracking = updateTracking.fork();
+        viewTracking.put(extractor, tracking);
+        // A view can be created after the primary extractor consumed arrivals.
+        for (LevelChunk chunk : chunkMapForMainThread.values()) {
+            tracking.onChunkAdded(chunk.getPos().x(), chunk.getPos().z(), chunk.getMinSectionY(),
+                chunk.getSections().length, i -> chunk.getSections()[i].hasOnlyAir());
+        }
+    }
+
+    public void unregisterView(LevelExtractor extractor) {
+        updateTracking.release(viewTracking.remove(extractor));
+    }
+
+    private UpdateTracking extractionTracking() {
+        return viewTracking.getOrDefault(Minecraft.getInstance().levelExtractor, updateTracking);
+    }
     
     public final Thread mainThread;
     
@@ -260,27 +282,27 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
 
     @Override
     public LongOpenHashSet addedEmptySections() {
-        return updateTracking.addedEmptySections();
+        return extractionTracking().addedEmptySections();
     }
 
     @Override
     public LongOpenHashSet removedEmptySections() {
-        return updateTracking.removedEmptySections();
+        return extractionTracking().removedEmptySections();
     }
 
     @Override
     public LongOpenHashSet addedLoadedChunks() {
-        return updateTracking.addedLoadedChunks();
+        return extractionTracking().addedLoadedChunks();
     }
 
     @Override
     public LongOpenHashSet removedLoadedChunks() {
-        return updateTracking.removedLoadedChunks();
+        return extractionTracking().removedLoadedChunks();
     }
 
     @Override
     public void flipUpdateTrackingSets() {
-        updateTracking.flip();
+        extractionTracking().flip();
     }
 
     @Override
@@ -294,6 +316,17 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
 
     /** The 26.2 extraction/render handoff, independent of chunk storage layout. */
     public static final class UpdateTracking {
+        private final List<UpdateTracking> subscribers = new ArrayList<>();
+
+        public UpdateTracking fork() {
+            UpdateTracking result = new UpdateTracking();
+            subscribers.add(result);
+            return result;
+        }
+
+        public void release(UpdateTracking tracking) {
+            subscribers.remove(tracking);
+        }
         private final LongOpenHashSet[] addedEmptySections = newSets();
         private final LongOpenHashSet[] removedEmptySections = newSets();
         private final LongOpenHashSet[] addedLoadedChunks = newSets();
@@ -334,6 +367,7 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
             int x, int z, int minSectionY, int sectionCount, IntPredicate isEmpty
         ) {
             addedLoadedChunks().add(ChunkPos.pack(x, z));
+            for (UpdateTracking subscriber : subscribers) subscriber.addedLoadedChunks().add(ChunkPos.pack(x, z));
             for (int index = 0; index < sectionCount; index++) {
                 if (isEmpty.test(index)) {
                     onSectionEmptinessChanged(x, minSectionY + index, z, true);
@@ -351,6 +385,7 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
 
         public void onChunkRemoved(int x, int z, int minSectionY, int sectionCount) {
             removedLoadedChunks().add(ChunkPos.pack(x, z));
+            for (UpdateTracking subscriber : subscribers) subscriber.removedLoadedChunks().add(ChunkPos.pack(x, z));
             for (int index = 0; index < sectionCount; index++) {
                 onSectionEmptinessChanged(x, minSectionY + index, z, false);
             }
@@ -360,6 +395,7 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
             // Preserve vanilla's separate addition/removal sets, including when
             // opposite updates for a section occur within one extracted frame.
             (empty ? addedEmptySections() : removedEmptySections()).add(SectionPos.asLong(x, y, z));
+            for (UpdateTracking subscriber : subscribers) subscriber.onSectionEmptinessChanged(x, y, z, empty);
         }
     }
     

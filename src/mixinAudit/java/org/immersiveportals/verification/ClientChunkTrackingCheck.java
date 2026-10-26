@@ -13,6 +13,7 @@ public final class ClientChunkTrackingCheck {
         checkArrivalAndBufferOwnership();
         checkReplacementAndEmptiness();
         checkUnloadAndIsolation();
+        checkIndependentViews();
         System.out.println("Client chunk tracking verification passed: " + assertions + " assertions");
     }
 
@@ -105,6 +106,33 @@ public final class ClientChunkTrackingCheck {
     private static Frame capture(UpdateTracking updates) {
         return new Frame(updates.addedLoadedChunks(), updates.removedLoadedChunks(),
             updates.addedEmptySections(), updates.removedEmptySections());
+    }
+
+    private static void checkIndependentViews() {
+        UpdateTracking primary = new UpdateTracking();
+        UpdateTracking first = primary.fork();
+        UpdateTracking nested = primary.fork();
+        primary.onChunkAdded(7, -3, -4, 2, i -> i == 1);
+        Frame primaryFrame = capture(primary), firstFrame = capture(first), nestedFrame = capture(nested);
+        contents(firstFrame.addedChunks(), "first view receives arrivals", ChunkPos.pack(7, -3));
+        contents(nestedFrame.addedEmpty(), "nested view receives empty sections", SectionPos.asLong(7, -3, -3));
+        first.flip();
+        first.flip();
+        contents(primaryFrame.addedChunks(), "view recycling must not consume the primary's pending arrival", ChunkPos.pack(7, -3));
+        contents(nestedFrame.addedEmpty(), "view recycling must not clear the nested view's pending emptiness", SectionPos.asLong(7, -3, -3));
+        primary.flip();
+        nested.flip();
+        primary.onSectionEmptinessChanged(7, -3, -3, false);
+        contents(first.removedEmptySections(), "updates fan out after unequal extraction counts", SectionPos.asLong(7, -3, -3));
+        contents(nested.removedEmptySections(), "nested view receives later section mutations", SectionPos.asLong(7, -3, -3));
+        primary.onChunkRemoved(7, -3, -4, 2);
+        contents(first.removedLoadedChunks(), "unloads reach the first view", ChunkPos.pack(7, -3));
+        contents(nested.removedLoadedChunks(), "unloads reach nested views", ChunkPos.pack(7, -3));
+        first.flip();
+        primary.release(first);
+        primary.onChunkAdded(9, 9, 0, 1, i -> true);
+        empty(capture(first), "released views must stop retaining world updates");
+        contents(nested.addedLoadedChunks(), "releasing one view preserves the others", ChunkPos.pack(9, 9));
     }
 
     private static void empty(Frame frame, String message) {

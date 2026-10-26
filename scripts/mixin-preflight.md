@@ -178,11 +178,21 @@ opening bounds and at most 100 outside. Removing the portal must leave at most
 not portal-rendering evidence. All worlds/captures/classes remain in ignored
 build output; verification sources are excluded from published JARs.
 
-This path supports one translation-only, unscaled cross-dimension rectangle in
+This path supports one translation-only, unscaled rectangle in
 normal mode. It consumes destination extraction/drawing before outer extraction,
 uses an independent feature dispatcher/staged buffers and target, and composites
 through portal geometry with reversed-Z depth. This avoids needing recursive
-stencil operations. Same-dimension views, rotations, camera-plane intersections,
+stencil operations. Add `-Pclient_same_dimension_smoke` to check a view into the
+same world using its own renderer/extractor/state and chunk-update buffers. The
+fixture changes an already compiled magenta wall to cyan through ordinary server
+updates, checks full geometry invalidation and (with `-Pclient_reload_smoke`) real
+reload, and verifies removal and disconnect disposal. Require
+`sameDimensionView=true`, `same-dimension-view-report.txt`, and the fresh
+`same-dimension-{view,updated,invalidated,removed}.png` frames. Inspect the images;
+the invalidated frame includes resource reload only when that flag is enabled.
+Per-view chunk arrivals/emptiness and dirty/full invalidations are forwarded
+independently; outputs are still consumed sequentially before outer extraction.
+Rotations, camera-plane intersections,
 recursion, translucent foreground composition, other skyboxes and optional
 renderers/backends remain separate work. API signatures were checked in generated
 26.2 sources (`genSources`) and the official

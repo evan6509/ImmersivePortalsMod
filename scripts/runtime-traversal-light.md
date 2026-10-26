@@ -247,6 +247,7 @@ Run sequentially, with the environment above. Check `git status` before building
 
 xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew --no-daemon --offline --max-workers=1 \
   -Pclient_smoke -Pclient_portal_smoke -Pclient_reload_smoke \
+  -Pclient_same_dimension_smoke \
   -Pclient_render_scope_smoke -Pclient_teleport_smoke -Ppr_repair_smoke \
   -Pclient_traversal_smoke -Pclient_light_smoke -Pclient_watch_data_smoke runClientWorldSmoke
 
@@ -264,8 +265,18 @@ inspection and commit policy after the successful build. Do not push this
 intermediate checkpoint; publish only to `codex/development` after all remaining
 milestones, review and final verification are complete.
 
+The same-dimension flag is required for the retained-view renderer slice. Require
+`sameDimensionView=true` in the current `world-report.txt`, the positive
+`ImmPtl same-dimension view smoke passed` and GPU cleanup markers, and the fresh
+`same-dimension-view-report.txt`. The fixture checks magenta inside the opening,
+ordinary server updates changing it to cyan, full geometry invalidation and real
+resource reload retaining cyan, removal clearing both colors, and restoration of
+25 entry state values after success and failures before/after drawing. See
+`mixin-preflight.md` for the bounded rendering scope. Older combined runs without
+this flag do not verify same-dimension rendering.
+
 Remaining: a separately authorized client connection to an isolated dedicated server,
-broader container/entity cases beyond the bounded sign/armor-stand contract, nested/same-dimension/
+broader container/entity cases beyond the bounded sign/armor-stand contract, nested/
 rotated/scaled views, transparency/split entities/mirrors, lifecycle/GUI work, optional
 renderers and Vulkan. The integrated input/vehicle evidence does not establish remote
 multiplayer or full-port completion.

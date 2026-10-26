@@ -14,11 +14,9 @@ import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.GlobalSettingsUniform;
 import net.minecraft.client.renderer.LightmapRenderStateExtractor;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
-import net.minecraft.client.renderer.RenderBuffers;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.fog.FogRenderer;
 import net.minecraft.client.renderer.state.LightmapRenderState;
 import net.minecraft.resources.Identifier;
@@ -39,9 +37,12 @@ import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.function.Consumer;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import net.minecraft.client.multiplayer.ClientLevel;
 
 /**
- * One translation-only cross-dimension view. Destination extraction and drawing
+ * One translation-only view. Destination extraction and drawing
  * finish before outer extraction starts, so reusable particle extraction records
  * cannot overwrite a pending outer frame. No recursive feature frame is opened.
  */
@@ -49,9 +50,7 @@ public final class SinglePortalView implements AutoCloseable {
     private static SinglePortalView instance;
     private final Minecraft client = Minecraft.getInstance();
     private final SecondaryFrameBuffer target = new SecondaryFrameBuffer();
-    private final RenderBuffers buffers = new RenderBuffers(0);
-    private final FeatureRenderDispatcher features = new FeatureRenderDispatcher(buffers,
-        client.getModelManager(), client.getAtlasManager(), client.font, client.gameRenderer.gameRenderState());
+    private final Map<ClientLevel, PortalViewState> views = new IdentityHashMap<>();
     private final CrossFrameResourcePool resources = new CrossFrameResourcePool(3);
     private final ProjectionMatrixBuffer projection = new ProjectionMatrixBuffer("portal view");
     private final GlobalSettingsUniform globals = new GlobalSettingsUniform();
@@ -91,7 +90,7 @@ public final class SinglePortalView implements AutoCloseable {
         return p.isPortalValid() && p.isVisible()
             && PortalRenderer.PORTAL_RENDERING_PREDICATE.invoker().test(p) && !(p instanceof Mirror) && !p.hasScaling()
             && p.getPortalShape() instanceof RectangularPortalShape
-            && p.getRotation() == null && !p.isFuseView() && p.getDestDim() != client.level.dimension()
+            && p.getRotation() == null && !p.isFuseView()
             && p.getWidth() > 0 && p.getHeight() > 0
             && p.isRoughlyVisibleTo(client.gameRenderer.mainCamera().position())
             && p.getDistanceToNearestPointInPortal(client.gameRenderer.mainCamera().position()) < 64;
@@ -130,20 +129,19 @@ public final class SinglePortalView implements AutoCloseable {
         var oldDepthOverride = RenderSystem.outputDepthTextureOverride;
         var world = ClientWorldLoader.getWorld(portal.getDestDim());
         var pos = portal.transformPoint(sourceCamera.position());
-        var destinationRenderer = ClientWorldLoader.getWorldRenderer(portal.getDestDim());
+        var view = views.computeIfAbsent(world, PortalViewState::new);
+        var destinationRenderer = view.renderer;
         var retainedSections = destinationRenderer.visibleSections();
         try {
             MyGameRenderer.renderWorldNew(new WorldRenderInfo.Builder().setWorld(world).setCameraPos(pos)
                 .setRenderDistance(client.options.getEffectiveRenderDistance()).setDoRenderHand(false)
-                .setEnableViewBobbing(false).setOverwriteCameraTransformation(false).build(), ignored -> {
+                .setEnableViewBobbing(false).setOverwriteCameraTransformation(false).build(), view, ignored -> {
                 var camera = client.gameRenderer.mainCamera();
                 ((IECamera) camera).ip_copyPortalView(sourceCamera, pos, world);
                 var renderer = client.levelRenderer;
                 var duck = (IEWorldRenderer) renderer;
                 renderer.visibleSections().addAll(retainedSections);
-                var previousFeatures = duck.ip_getFeatureDispatcher();
                 try {
-                    duck.ip_setFeatureDispatcher(features);
                     ((IEMinecraftClient) client).ip_setFrameBuffer(target.fb);
                     var state = duck.ip_getLevelRenderState();
                     if (state == ((IEWorldRenderer) ClientWorldLoader.getWorldRenderer(portal.level().dimension())).ip_getLevelRenderState()) {
@@ -175,8 +173,8 @@ public final class SinglePortalView implements AutoCloseable {
                     ((IEMinecraftClient) client).ip_setFrameBuffer(oldTarget);
                     retainedSections.clear();
                     retainedSections.addAll(renderer.visibleSections());
-                    duck.ip_setFeatureDispatcher(previousFeatures);
-                    buffers.endFrame();
+                    view.buffers.endFrame();
+                    renderer.endFrame();
                     resources.endFrame();
                     fog.endFrame();
                 }
@@ -227,10 +225,16 @@ public final class SinglePortalView implements AutoCloseable {
         if (previous != null) previous.close();
     }
 
+    public static void disposeWorld(ClientLevel world) {
+        if (instance == null) return;
+        instance.ready = false;
+        var view = instance.views.remove(world);
+        if (view != null) view.close();
+    }
+
     @Override public void close() {
-        features.close();
-        buffers.fixedBufferPack().close();
-        buffers.close();
+        for (PortalViewState view : views.values()) view.close();
+        views.clear();
         resources.close();
         projection.close();
         globals.close();

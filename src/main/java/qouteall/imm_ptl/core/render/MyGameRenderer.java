@@ -88,6 +88,16 @@ public class MyGameRenderer {
         WorldRenderInfo worldRenderInfo,
         Consumer<Runnable> invokeWrapper
     ) {
+        renderWorldNew(worldRenderInfo, null, invokeWrapper);
+    }
+
+    public static void renderWorldNew(
+        WorldRenderInfo worldRenderInfo, PortalViewState view,
+        Consumer<Runnable> invokeWrapper
+    ) {
+        if (view != null && view.world != worldRenderInfo.world) {
+            throw new IllegalArgumentException("View belongs to another world");
+        }
         try (RenderInfoScope ignored = new RenderInfoScope(worldRenderInfo)) {
             switchAndRenderTheWorld(
                 worldRenderInfo.world,
@@ -95,7 +105,8 @@ public class MyGameRenderer {
                 worldRenderInfo.cameraPos,
                 invokeWrapper,
                 worldRenderInfo.renderDistance,
-                worldRenderInfo.doRenderHand
+                worldRenderInfo.doRenderHand,
+                view
             );
         }
     }
@@ -106,10 +117,11 @@ public class MyGameRenderer {
         Vec3 lastTickCameraPos,
         Consumer<Runnable> invokeWrapper,
         int renderDistance,
-        boolean doRenderHand
+        boolean doRenderHand,
+        PortalViewState view
     ) {
         ResourceKey<Level> newDimension = newWorld.dimension();
-        LevelRenderer worldRenderer = ClientWorldLoader.getWorldRenderer(newDimension);
+        LevelRenderer worldRenderer = view == null ? ClientWorldLoader.getWorldRenderer(newDimension) : view.renderer;
         DimensionRenderHelper helper =
             ClientWorldLoader.getDimensionRenderHelper(newDimension);
         IEGameRenderer ieGameRenderer = (IEGameRenderer) client.gameRenderer;
@@ -150,7 +162,7 @@ public class MyGameRenderer {
         Matrix4fStack oldModelViewStack = IERenderSystem.ip_getModelViewStack();
         Vec3 oldFogColor = FogRendererContext.getCurrentFogColor();
         Object irisPipeline = irisInvoker.getPipeline(worldRenderer);
-        LevelExtractor newLevelExtractor = ((IEClientWorld) newWorld).ip_getLevelExtractor();
+        LevelExtractor newLevelExtractor = view == null ? ((IEClientWorld) newWorld).ip_getLevelExtractor() : view.extractor;
         if (newLevelExtractor == null) {
             throw new IllegalStateException("Destination world has no level extractor");
         }
@@ -217,9 +229,9 @@ public class MyGameRenderer {
             FogRendererContext.swappingManager.pushSwapping(newDimension);
             restoration.restoreWith(FogRendererContext.swappingManager::popSwapping);
 
-            RenderBuffers newRenderBuffers = IPGlobal.useSecondaryEntityVertexConsumer
+            RenderBuffers newRenderBuffers = view != null ? view.buffers : IPGlobal.useSecondaryEntityVertexConsumer
                 ? acquireRenderBuffersObject() : null;
-            if (newRenderBuffers != null) {
+            if (newRenderBuffers != null && view == null) {
                 restoration.restoreWith(() -> returnRenderBuffersObject(newRenderBuffers));
             }
             restoration.restoreWith(() -> ieClient.ip_setRenderBuffers(oldClientRenderBuffers));

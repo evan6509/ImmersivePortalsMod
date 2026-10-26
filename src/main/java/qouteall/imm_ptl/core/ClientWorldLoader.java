@@ -252,6 +252,7 @@ public class ClientWorldLoader {
         Validate.isTrue(CLIENT.isSameThread(), "not on client thread");
         
         ClientLevel clientWorld = CLIENT_WORLD_MAP.get(dimension);
+        qouteall.imm_ptl.core.render.SinglePortalView.disposeWorld(clientWorld);
         detachInactiveExtractor(clientWorld);
 
         LevelRenderer worldRenderer = WORLD_RENDERER_MAP.get(dimension);
