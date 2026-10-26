@@ -43,6 +43,9 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
         if (Boolean.getBoolean("immptl.clientSmoke.siblings") && !Boolean.getBoolean("immptl.clientSmoke.portal")) {
             throw new AssertionError("sibling smoke requires client_portal_smoke");
         }
+        if (Boolean.getBoolean("immptl.clientSmoke.overlap") && !Boolean.getBoolean("immptl.clientSmoke.portal")) {
+            throw new AssertionError("overlap smoke requires client_portal_smoke");
+        }
         if (Boolean.getBoolean("immptl.clientSmoke.deeper") && !Boolean.getBoolean("immptl.clientSmoke.crossWorldNested")) {
             throw new AssertionError("third aperture smoke requires client_cross_world_nested_smoke");
         }
@@ -187,6 +190,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "sameDimensionView=" + Boolean.getBoolean("immptl.clientSmoke.sameDimension") + "\n"
                     + "thirdAperture=" + Boolean.getBoolean("immptl.clientSmoke.deeper") + "\n"
                     + "siblingComposition=" + Boolean.getBoolean("immptl.clientSmoke.siblings") + "\n"
+                    + "overlapComposition=" + Boolean.getBoolean("immptl.clientSmoke.overlap") + "\n"
                     + "crossWorldNested=" + Boolean.getBoolean("immptl.clientSmoke.crossWorldNested") + "\n"
                     + "nestedPostDrawOwners=" + Boolean.getBoolean("immptl.clientSmoke.nestedOwners") + "\n"
                     + "portalTraversal=" + Boolean.getBoolean("immptl.clientSmoke.traversal") + "\n"

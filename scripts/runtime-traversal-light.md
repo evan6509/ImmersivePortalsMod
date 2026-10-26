@@ -624,3 +624,35 @@ on an unexpected denial; retain every raw trace and fail closed on ambiguous
 attribution. The attempt-4 evidence parser matches resumed calls by TID/syscall,
 retains terminal records and requires their exact TID exit; regression coverage
 includes the preserved attempt-3 wait4 failure and both policy probes.
+
+## Bounded overlapping sibling validation
+
+Add `-Pclient_overlap_smoke` with `-Pclient_portal_smoke -Pclient_smoke` and the
+validated guard/offline/config arguments above. Keep every previous variant in
+the final integrated gate, including `-Pclient_sibling_smoke`. Require
+`overlapComposition=true`, `overlap-composition-report.txt`, the overlapping
+sibling marker and seven fresh `overlap-*.png` frames.
+
+`OverlapPortalSmokeCheck` registers the farther child before the nearer child
+on the disposable Nether server. Ordinary portal watches deliver the entities
+and distinct Overworld concrete walls. The player and connection remain in the
+Overworld. Independent projection of the fixture corners through the parent
+clipped matrix defines overlap, far-only and near-only regions. Real child
+`drawOpening()` calls must occur nearest first within one completed root draw.
+The reversed depth pipeline writes near depth before rejecting the later far
+fragments in the shared region. The first unchanged-production run passes:
+8,412 blue overlap samples, 3,745 red far-only samples and 5,886 blue near-only
+samples. Every region has at least 500 samples and requires 97% expected color;
+unwanted destination colors are limited to 20 pixels and escaped colors to 100.
+These bounds were fixed before the first game; observed samples are 100% correct
+with zero escaped pixels. A small crosshair region and a four-pixel aperture
+edge margin are excluded from sampling.
+
+Near removal must reveal far red in the original overlap. Near cyan replacement,
+far removal/blue replacement, near replacement removal and complete removal
+check visibility and stale target reuse against those same regions. No production
+fix or renderer RED is claimed: this is validation-only. The evidence runner's
+historical `red` label is the first baseline run, which actually exits zero.
+The phase7 attempt2 report retains its exact commands and all final gates.
+This is flat diagnostic terrain, parallel translation-only rectangles and one
+integrated connection on Mesa/OpenGL; broader renderer/full-port work remains.

@@ -935,3 +935,25 @@ it does not complete the broad nested renderer/lifecycle milestone.
   recursion, repeated pending extraction, third-depth failure/disposal contracts,
   other shapes/transforms/entities, optional renderers or Vulkan. The broad
   renderer and full port remain incomplete; the remaining milestones above apply.
+
+## Bounded overlapping siblings — October 26, 2026
+
+- Validation-only against the accepted sibling renderer: two server-created
+  Nether children at distinct depths partially overlap in the real parent image.
+  The farther child is registered first, but observed child `drawOpening()` calls
+  occur nearest first within one completed parent invocation. Normal loaded
+  portal watches deliver both entities and destination terrain.
+- Independently projected fixture corners define overlap and exclusive sample
+  regions. The near blue image owns all 8,412 overlap samples, far red remains
+  in 3,745 exclusive samples, and near removal reveals red in the old overlap.
+  Cyan/blue replacement and each removal reveal the expected image or parent
+  surround without stale destination colors. Production sources are unchanged.
+- Add `-Pclient_overlap_smoke -Pclient_portal_smoke -Pclient_smoke` using the
+  validated guard/config preflight. Require `overlapComposition=true`,
+  `overlap-composition-report.txt`, the overlapping sibling marker and fresh
+  `overlap-*.png` captures. Retain the disjoint sibling and every earlier variant
+  in the serial full gate. The phase7 attempt2 report records final gate results.
+- This proves one translation-only parallel rectangular overlap on Mesa/OpenGL.
+  Arbitrary transforms, camera-plane clipping, general depth/fog policy, repeated
+  pending extraction, broader recursion and the remaining full-port milestones
+  stay open. The broad renderer and full port remain incomplete.
