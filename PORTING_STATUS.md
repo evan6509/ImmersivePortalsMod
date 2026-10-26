@@ -8,7 +8,8 @@ establish startup, working portals, or compatibility with optional renderers.
 
 The authorized local session resolves the previous socket restriction. Latest focused
 traversal passes 65 fixture assertions plus shared active-owner checks, including
-exact independently mapped feet at the live teleport call. Full-port milestones
+exact independently mapped feet at the live teleport call. Portal-watch sign/entity
+updates also pass 22 assertions across a real input-driven boat crossing. Full-port milestones
 remain open; bounded checks below do not establish a complete port.
 
 ## Checkpoints
@@ -374,6 +375,38 @@ remain open; bounded checks below do not establish a complete port.
   Writing the requested report in the sibling `immptl-final-verify-20261025` directory
   failed with `Read-only file system`; it is outside the session's writable roots.
 
+## Portal-watch data checkpoint — October 26, 2026
+
+- Existing production tracking passes a new bounded integrated contract with no
+  explicit packet sends: a real sign's text and armor stand's custom name update
+  in the portal-watched inactive Nether, then survive a held-input boat crossing.
+  Initial baseline state must arrive before observation is armed; the mutation
+  nonce must appear in actual vanilla block-entity/entity-data packet payloads.
+- **22 assertions** cover loaded watch records, physical player source dimension
+  at receipt, inactive state convergence, active world/listener ownership, source
+  isolation, and the same sign/entity objects retained after arrival. Independent
+  server/entity/block and client cleanup stages complete before report generation.
+  Traversal remains **65 fixture assertions plus shared owner checks**.
+- The separate block-entity and entity-data drop controls each fail at their
+  intended delivery assertion with no suppressed cleanup errors. Normal mode
+  passes. A fresh post-crossing image visibly shows matching sign text and armor
+  stand name; it does not establish projected entities through a portal.
+- The full clean verifier/JAR step and settings-only startup pass again. The fresh
+  combined Xvfb smoke passes reload, render-scope recovery, forced corrections,
+  initial attachments, PR repairs, portal GPU view/removal, traversal 65, delayed
+  light 66, watch data 22 and disconnect/GPU cleanup. With watch data enabled, the
+  cleanup-failure control still completes its fixture cleanup and all 5/5 traversal
+  client checks before reporting only the intended injected server sentinel.
+  Exact commands/exits and fresh captures are retained in
+  `build/runtime-slice-evidence/continuation-20261026/` (`final-gate-*` logs).
+- Reproduce with `-Pclient_smoke -Pclient_traversal_smoke -Pclient_watch_data_smoke
+  runClientWorldSmoke`; see `scripts/runtime-traversal-light.md`. Harness classes,
+  mixins and controls stay in `clientSmoke`, excluded from published artifacts.
+- This validates the existing integrated production path; no production behavior,
+  version or dependency changed. Chest inventories/menus and other entity types
+  are outside this bounded contract. Separate-client delivery, nested/same-dimension
+  renderer state, lifecycle/GUI/migration and optional compatibility remain open.
+
 ## Validation
 
 - PR #1 repairs restore exact gamemaster command-source elevation and capability
@@ -490,10 +523,10 @@ remain open; bounded checks below do not establish a complete port.
    EULA-authorized dedicated-world smoke already reached `Done` and shut down cleanly,
    but it had no player; scoped authorization for the separate client run is still
    required.
-2. Verify portal-aware block-entity and entity-data updates during a live portal-view
-   and crossing, without test-only packet sends. Ordinary held-key movement, boat/
-   passenger traversal, fresh watch-driven block light and skylight packets now pass
-   on the integrated connection.
+2. Extend the now-verified bounded sign/armor-stand portal-watch data contract to
+   broader container/entity cases and the separately authorized client. Ordinary
+   server updates, held-key boat/passenger traversal and fresh watch-driven block
+   light/skylight pass on the integrated connection without test-only sends.
 3. Extend the verified bounded cross-dimension GPU view to coherent independent
    per-depth extraction/render state, including same-dimension and nested views.
 4. Finish clipping, reversed-Z depth, fog/lightmaps, visibility, transparency,
@@ -511,14 +544,15 @@ run static initializers or mod entrypoints. Client/world runtime checks remain.
 | Priority | Remaining contract | Next implementation step |
 | --- | --- | --- |
 | 1 | Separate remote-client connection | Run only after scoped authorization; no player has connected to the dedicated test world yet. |
-| 1 | Portal-aware block-entity/entity-data updates | Add real chest/entity mutations in a portal-watched inactive dimension; observe vanilla packets, cross, and verify state without direct packet sends. |
+| 1 | Broader portal-watch data cases | Bounded sign/armor-stand updates now pass; container/menu semantics and separate-client delivery remain. |
 | 1 | Nested renderer state | Implement the per-view ownership sequence below before treating secondary rendering as functional. |
 
 Dimension-aware position correction and queued light receiver capture are now
 implemented and pass data/context checks. The integrated smoke also verifies held-key
 on-foot/vehicle crossings, fresh watch-driven block-light and skylight packets, and
-world cleanup. Separate-client delivery, block-entity/entity-data updates during an
-actual crossing, and skyland generation, remote container reach, projectile ownership
+world cleanup. Bounded sign/armor-stand data updates now pass through a real crossing.
+Separate-client delivery, broader container/entity cases, skyland generation,
+remote container reach, projectile ownership
 and portal-ticket behavior still need world-level validation.
 
 The rendering redesign must account for extraction preceding drawing and the

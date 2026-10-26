@@ -40,6 +40,10 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         if (!Boolean.getBoolean("immptl.clientSmoke.world")) return;
+        if (Boolean.getBoolean("immptl.clientSmoke.watchData")
+            && !Boolean.getBoolean("immptl.clientSmoke.traversal")) {
+            throw new AssertionError("portal-watch data smoke requires client_traversal_smoke");
+        }
         context.waitFor(client -> client.isGameLoadFinished() && client.gui.overlay() == null);
         if (context.computeOnClient(client -> client.gui.screen() instanceof IPortalInitialScreen)) {
             for (int page = 0; page < 4; page++) {
@@ -167,6 +171,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "reloadWaitTicks=" + (reloadSession == null ? 0 : reloadSession.reloadWaitTicks()) + "\n"
                     + "portalView=" + Boolean.getBoolean("immptl.clientSmoke.portal") + "\n"
                     + "portalTraversal=" + Boolean.getBoolean("immptl.clientSmoke.traversal") + "\n"
+                    + "portalWatchData=" + Boolean.getBoolean("immptl.clientSmoke.watchData") + "\n"
                     + "queuedRedirectedLight=" + Boolean.getBoolean("immptl.clientSmoke.light") + "\n"
                     + "forcedDimensionSwitch=" + (teleportSession != null) + "\n"
                     + "secondaryRenderScope=" + (renderScopeSession != null) + "\n"

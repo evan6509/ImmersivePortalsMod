@@ -88,6 +88,51 @@ the integrated-client smoke. The separate settings-only dedicated smoke keeps
 was performed only after the user's explicit EULA agreement; no player connected,
 no region files were saved, and the process shut down cleanly.
 
+## Portal-watch block-entity and entity-data updates
+
+Add `-Pclient_watch_data_smoke` to the traversal command (requires
+`-Pclient_traversal_smoke`). `PortalWatchDataSmokeCheck` places a real oak sign
+and armor stand in the loaded portal-watched Nether destination. It establishes
+baseline sign text and entity name on the inactive client world **before** arming
+packet observation. Ordinary server `SignBlockEntity.updateText` and
+`Entity.setCustomName` mutations then carry a fresh nonce through vanilla
+`ClientboundBlockEntityDataPacket` and `ClientboundSetEntityDataPacket` tracking.
+The harness constructs/sends no packets for this slice. A sign is used because
+its text has a native block-entity update packet; chest inventory synchronization
+has separate container/menu semantics and is not claimed.
+
+The **22 assertions** check the loaded ImmPtl watch record, matching packet
+payloads, physical player remaining in the Overworld at both packet handlers,
+inactive-world state convergence, source-world isolation, and retention of the
+same received sign/entity objects through the real held-input boat crossing.
+Server entity removal and block restoration, and the two independent client
+cleanup waits, complete before the report is written. Fresh evidence is
+`portal-watch-data-report.txt` and `portal-watch-data-after-crossing.png`; the
+image shows the matching sign text and armor-stand name after arrival, not a
+through-portal entity rendering test. Current focused GREEN: `watch-data-green.log`
+under `build/runtime-slice-evidence/continuation-20261026/`.
+
+Two independent receiver sensitivity controls require nonzero exit and the named
+assertion; both run through actual vanilla packet handling:
+
+```sh
+xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew --no-daemon --offline --max-workers=1 \
+  -Pclient_smoke -Pclient_traversal_smoke -Pclient_watch_data_smoke \
+  -Pclient_drop_watch_block_entity runClientWorldSmoke
+
+xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew --no-daemon --offline --max-workers=1 \
+  -Pclient_smoke -Pclient_traversal_smoke -Pclient_watch_data_smoke \
+  -Pclient_drop_watch_entity_data runClientWorldSmoke
+```
+
+Require respectively `no post-mutation vanilla block-entity packet reached the
+inactive portal-watch sign` and `no post-mutation vanilla entity-data packet reached
+the inactive portal-watch armor stand`. Restore by omitting the drop flag; no
+production source mutation is involved. Each control failed at its intended
+assertion without suppressed cleanup failures. These are sensitivity controls,
+not newly discovered production defects. The integrated contract already passes
+against existing production code; remote multiplayer remains untested.
+
 Require both new positive run-log markers, the integrated-world cleanup marker,
 `portalTraversal=true` and `queuedRedirectedLight=true` in `world-report.txt`, and
 these current-run reports under `build/client-world-smoke/output/`:
@@ -99,6 +144,13 @@ these current-run reports under `build/client-world-smoke/output/`:
 - `redirected-light-report.txt`: three explicit delayed packet paths; 66 assertions,
   with named partial-transfer, pre-existing-throw, bounded-drain, actual-finalizer,
   and dual-failure probes.
+
+When watch data is enabled, also require `portalWatchData=true`, its positive
+run-log marker and `portal-watch-data-report.txt` with 22 assertions. The latest
+full combined run (`final-gate-3.log`) passes all three paths: traversal 65,
+delayed light 66 and watch data 22. The watch-data cleanup-failure control also
+confirms its own fixture cleanup and all 5/5 traversal client checks before the
+intended server sentinel (`watch-data-cleanup-control.log`).
 
 ## RED sensitivity controls
 
@@ -196,7 +248,7 @@ Run sequentially, with the environment above. Check `git status` before building
 xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew --no-daemon --offline --max-workers=1 \
   -Pclient_smoke -Pclient_portal_smoke -Pclient_reload_smoke \
   -Pclient_render_scope_smoke -Pclient_teleport_smoke -Ppr_repair_smoke \
-  -Pclient_traversal_smoke -Pclient_light_smoke runClientWorldSmoke
+  -Pclient_traversal_smoke -Pclient_light_smoke -Pclient_watch_data_smoke runClientWorldSmoke
 
 ./gradlew --no-daemon --offline --max-workers=1 build -x test
 
@@ -213,7 +265,7 @@ intermediate checkpoint; publish only to `codex/development` after all remaining
 milestones, review and final verification are complete.
 
 Remaining: a separately authorized client connection to an isolated dedicated server,
-block-entity/entity-data synchronization during portal traversal, nested/same-dimension/
+broader container/entity cases beyond the bounded sign/armor-stand contract, nested/same-dimension/
 rotated/scaled views, transparency/split entities/mirrors, lifecycle/GUI work, optional
 renderers and Vulkan. The integrated input/vehicle evidence does not establish remote
 multiplayer or full-port completion.

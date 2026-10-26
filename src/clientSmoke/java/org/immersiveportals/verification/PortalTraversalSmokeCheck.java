@@ -33,7 +33,7 @@ import java.util.Set;
 public final class PortalTraversalSmokeCheck {
     private static int assertions;
 
-    private static final class CleanupFailureCollector {
+    static final class CleanupFailureCollector {
         private final List<Throwable> failures = new ArrayList<>();
 
         void attempt(Runnable cleanup) {
@@ -192,6 +192,7 @@ public final class PortalTraversalSmokeCheck {
                 }
             });
             Throwable legFailure = null;
+            PortalWatchDataSmokeCheck.Session watchData = null;
             try {
                 context.waitFor(client -> java.util.stream.StreamSupport.stream(client.level.entitiesForRendering().spliterator(), false)
                     .anyMatch(e -> e instanceof Portal && e.getUUID().equals(fixture.portal())), timeout);
@@ -389,6 +390,9 @@ public final class PortalTraversalSmokeCheck {
                     PortalWatchLightPacketObserver.end();
                 }
             }
+            if (vehicleLeg) {
+                watchData = PortalWatchDataSmokeCheck.prepareIfEnabled(context, world, from, to, fixture.floor(), timeout);
+            }
             context.waitTicks(5);
             context.getInput().lookAt(0, 0);
             context.waitTick();
@@ -422,6 +426,7 @@ public final class PortalTraversalSmokeCheck {
             if (fixture.vehicle() != null) {
                 movementEvidence.add(verifyVehicleTransfer(context, world, fixture, from, to, timeout));
             }
+            if (watchData != null) watchData.assertAfterCrossing();
             context.waitTicks(5);
                 context.runOnClient(client -> {
                     ClientDimensionSwitchSmokeCheck.assertActiveOwners(client, ClientDimensionSwitchSmokeCheck.owners(client));
@@ -439,8 +444,9 @@ public final class PortalTraversalSmokeCheck {
                 throw failure;
             }
             finally {
-                cleanupTraversalFixture(context, world, fixture, from, to, timeout, legFailure);
+                cleanupTraversalFixture(context, world, fixture, from, to, timeout, legFailure, watchData);
             }
+            if (watchData != null) watchData.writeReport();
         }
         try {
             Files.writeString(Path.of(System.getProperty("immptl.clientSmoke.output"), "portal-traversal-report.txt"),
@@ -448,7 +454,7 @@ public final class PortalTraversalSmokeCheck {
                     + "assertions=" + assertions + " (plus shared active-owner assertions)\n"
                     + "lightPackets=" + String.join(";", lightPacketEvidence) + "\n"
                     + "movement=" + String.join(";", movementEvidence) + "\n"
-                    + "scope=integrated server/client connection; movement is driven by held forward TestInput across actual ticks, with no direct client-player relocation or teleport-manager call to cause either crossing; tick/render observer counts only calls whose Teleportation.portal UUID matches the active fixture portal, but render-mode evidence is not evidence that the teleport hook itself ran during a tick; the first fixture positions a disposable boat before movement; the separate delayed-packet smoke uses explicit sends; block-entity/entity-data traversal and remote multiplayer remain unverified\n");
+                    + "scope=integrated server/client connection; movement is driven by held forward TestInput across actual ticks, with no direct client-player relocation or teleport-manager call to cause either crossing; tick/render observer counts only calls whose Teleportation.portal UUID matches the active fixture portal, but render-mode evidence is not evidence that the teleport hook itself ran during a tick; the first fixture positions a disposable boat before movement; the separate delayed-packet smoke uses explicit sends; watch-data coverage requires its separate flag/report; remote multiplayer remains unverified\n");
         } catch (java.io.IOException e) { throw new AssertionError(e); }
         System.out.println("ImmPtl portal traversal smoke passed: 2 crossings, " + assertions + " assertions plus shared active-owner checks");
     }
@@ -492,8 +498,10 @@ public final class PortalTraversalSmokeCheck {
 
     private static void cleanupTraversalFixture(ClientGameTestContext context, TestSingleplayerContext world,
                                                Fixture fixture, ResourceKey<Level> from,
-                                               ResourceKey<Level> to, int timeout, Throwable primaryFailure) {
+                                               ResourceKey<Level> to, int timeout, Throwable primaryFailure,
+                                               PortalWatchDataSmokeCheck.Session watchData) {
         CleanupFailureCollector cleanupFailures = new CleanupFailureCollector();
+        if (watchData != null) cleanupFailures.attempt(watchData::close);
         try {
             CleanupFailureCollector serverFailures = world.getServer().computeOnServer(server -> {
                 CleanupFailureCollector failures = new CleanupFailureCollector();
