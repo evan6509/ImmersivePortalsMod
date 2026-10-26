@@ -18,7 +18,7 @@ import java.util.UUID;
 
 /** One actual third aperture; no arbitrary-depth or simultaneous sibling claim. */
 final class DeeperPortalSmokeCheck {
-    static void runIfEnabled(ClientGameTestContext context, TestSingleplayerContext world, Path output, int timeout) {
+    static void runIfEnabled(ClientGameTestContext context, TestSingleplayerContext world, UUID root, UUID child, Path output, int timeout) {
         if (!Boolean.getBoolean("immptl.clientSmoke.deeper")) return;
         UUID id = world.getServer().computeOnServer(server -> {
             var level = server.overworld();
@@ -44,6 +44,7 @@ final class DeeperPortalSmokeCheck {
             context.waitTicks(80);
             int red = frame(context, output, "aperture");
             if (red < 500) throw new AssertionError("third aperture missing from actual child image: red=" + red);
+            ThirdDepthFailureSmokeCheck.runIfEnabled(context, root, child, id, output, timeout);
             context.runOnClient(client -> IPGlobal.maxPortalLayer = 2);
             context.waitTicks(4);
             int capped = frame(context, output, "depth-capped");

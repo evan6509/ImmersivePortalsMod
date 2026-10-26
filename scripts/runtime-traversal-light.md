@@ -656,3 +656,37 @@ historical `red` label is the first baseline run, which actually exits zero.
 The phase7 attempt2 report retains its exact commands and all final gates.
 This is flat diagnostic terrain, parallel translation-only rectangles and one
 integrated connection on Mesa/OpenGL; broader renderer/full-port work remains.
+
+## Bounded third-depth exception restoration and target cleanup
+
+Add `-Pclient_third_depth_failure_smoke` with `-Pclient_deeper_smoke` and its
+cross-world/portal prerequisites, using the exact guard/offline/config preflight
+above. Require `thirdDepthFailure=true`, `third-depth-failure-report.txt`, both
+third-depth restoration/disconnect markers and fresh
+`third-failure-{unwound,recovered}.png`. Keep every prior flag, including disjoint
+and overlapping siblings, in the serial full gate.
+
+The test observer wraps actual automatic game frames and the production
+`renderDestination` scopes. After the watched grandchild terrain draw, while
+three scopes are active, it throws an exact primary sentinel. A second sentinel
+after the real grandchild buffer finalization must remain suppressed once while
+the renderer/resource-pool/fog finalizers still execute. Each depth compares its
+entry owners, projection, fog stack/color, visible sections/fixed buffers and
+camera matrices; parent snapshots must match again after each child unwinds.
+The outside test boundary catches the primary only after production restoration.
+
+Further frames with the fixture's rendering predicate blocked must show no stale
+apertures. The test calls production cleanup after unwind, verifies all saved
+target attachments and color/depth/lightmap textures are destroyed and extractors
+detached, then allows a fresh automatic frame. Recovery requires at least 500 red,
+1,000 blue and 10,000 magenta pixels in the existing bounded apertures; observed
+grandchild red is 1,136. The original depth/budget/removal/reuse controls follow.
+Disconnect verifies the saved recovery resources too. Cached targets are retained
+until the explicit lifecycle cleanup, not asserted to be disposable per exception.
+
+Unchanged production passes this regression on its first run: validation-only,
+with no renderer RED/fix claimed. This is a post-draw third-depth exception plus
+one post-buffer-finalization throw and ordinary disposal, not GPU allocation or
+disposal-fault proof, earlier third-depth extraction failure, arbitrary recursion,
+normal landscapes, optional renderers or full-port completion. The phase8 report
+retains exact preflight/gate results and native screenshots.

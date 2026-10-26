@@ -234,3 +234,12 @@ composition marker, and fresh cap/removal/replacement `siblings-*.png` frames.
 See [runtime-traversal-light.md](runtime-traversal-light.md) for the exact bounded
 contract and actual-run-directory config assertions. Keep every prior runtime
 variant in the final combined gate; full-port completion remains open.
+
+For actual three-depth exception restoration, add
+`-Pclient_third_depth_failure_smoke -Pclient_deeper_smoke` with the cross-world and
+portal prerequisites and validated guard/config arguments. Require
+`thirdDepthFailure=true`, `third-depth-failure-report.txt`, the restoration and
+disconnect GPU-cleanup markers, and fresh failure/recovery frames. The runtime
+guide documents the real automatic grandchild draw/finalization injection and
+its validation-only scope. These observers exist only in `clientSmoke`; the
+ordinary required-mixin preflight does not execute this game contract.

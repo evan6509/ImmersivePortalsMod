@@ -40,6 +40,9 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         if (!Boolean.getBoolean("immptl.clientSmoke.world")) return;
+        if (Boolean.getBoolean("immptl.clientSmoke.thirdDepthFailure") && !Boolean.getBoolean("immptl.clientSmoke.deeper")) {
+            throw new AssertionError("third-depth failure smoke requires client_deeper_smoke");
+        }
         if (Boolean.getBoolean("immptl.clientSmoke.siblings") && !Boolean.getBoolean("immptl.clientSmoke.portal")) {
             throw new AssertionError("sibling smoke requires client_portal_smoke");
         }
@@ -160,6 +163,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
         PortalViewSmokeCheck.assertCleanedUp(context);
         NestedPostDrawSmokeCheck.assertCleanedUp(context);
         CrossWorldNestedSmokeCheck.assertCleanedUp(context);
+        ThirdDepthFailureSmokeCheck.assertCleanedUp(context);
         context.runOnClient(client -> {
             expect(client.level == null && client.player == null && client.getSingleplayerServer() == null,
                 "integrated-world disconnect did not finish");
@@ -189,6 +193,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "portalView=" + Boolean.getBoolean("immptl.clientSmoke.portal") + "\n"
                     + "sameDimensionView=" + Boolean.getBoolean("immptl.clientSmoke.sameDimension") + "\n"
                     + "thirdAperture=" + Boolean.getBoolean("immptl.clientSmoke.deeper") + "\n"
+                    + "thirdDepthFailure=" + Boolean.getBoolean("immptl.clientSmoke.thirdDepthFailure") + "\n"
                     + "siblingComposition=" + Boolean.getBoolean("immptl.clientSmoke.siblings") + "\n"
                     + "overlapComposition=" + Boolean.getBoolean("immptl.clientSmoke.overlap") + "\n"
                     + "crossWorldNested=" + Boolean.getBoolean("immptl.clientSmoke.crossWorldNested") + "\n"

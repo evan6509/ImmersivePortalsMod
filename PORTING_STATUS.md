@@ -957,3 +957,29 @@ it does not complete the broad nested renderer/lifecycle milestone.
   Arbitrary transforms, camera-plane clipping, general depth/fog policy, repeated
   pending extraction, broader recursion and the remaining full-port milestones
   stay open. The broad renderer and full port remain incomplete.
+
+## Bounded third-depth exception restoration — October 26, 2026
+
+- Validation-only: `-Pclient_third_depth_failure_smoke` extends the existing watched
+  third aperture (requires `client_deeper_smoke` and its prerequisites). The normal
+  automatic Overworld -> Nether -> Overworld -> Overworld path draws all three
+  actual destinations before a test-only observer throws in the grandchild's
+  `drawWithChildren`. No production renderer or network policy changes.
+- A second sentinel follows the real grandchild buffer `endFrame`. All three
+  depths still run buffers/renderer/resource-pool/fog finalizers. The exact primary
+  reaches each unwind and the outside test boundary with that one suppressed
+  sentinel. Entry snapshots check the 25 existing owner values plus projection
+  type, fog color/stack, visible-section owner, fixed buffers and camera matrices.
+- Failed apertures leave zero red pixels. Production lifecycle cleanup explicitly
+  disposes the cached chain after unwind; saved color/depth/lightmap views and
+  textures close, target attachments disappear and extractors detach. A fresh
+  automatic frame rebuilds three owners and restores 1,136 red pixels. Existing
+  third-depth cap/budget/removal checks remain separate and unchanged in meaning;
+  disconnect additionally verifies every saved failure/recovery target.
+- The first unmodified-production run passes, so there is no renderer RED or
+  invented fix. The phase8 report records the focused/full gate disposition.
+  Disjoint/overlap tests are untouched. This covers one translation-only third
+  draw failure and one post-buffer-finalization failure, followed by ordinary
+  disposal. Allocation/disposal faults, earlier extraction failures at third
+  depth, arbitrary recursion, broader fog/entity/backend and full-port work remain
+  open. The broad renderer and full port are incomplete.
