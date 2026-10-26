@@ -6,6 +6,12 @@ Last updated: October 26, 2026.
 This file records resumable implementation checkpoints. Compilation does not
 establish startup, working portals, or compatibility with optional renderers.
 
+The separate-process loopback slice now verifies offline TCP login/PLAY, an inactive
+portal-watch block update, one input-driven on-foot crossing with server packet
+acceptance, and orderly disconnect: 20 client assertions plus 14 independent
+process/network/evidence checks. Integrated boat/rotated-return/sign/entity evidence
+remains separately scoped. The full port is incomplete; nested per-depth views are next.
+
 The authorized local session resolves the previous socket restriction. Latest focused
 same-dimension renderer checks now pass server-driven terrain replacement, full
 invalidation/reload, success/failure restoration and disconnect cleanup. This is one
@@ -583,17 +589,15 @@ remain open; bounded checks below do not establish a complete port.
 
 ## Next milestones
 
-1. Connect a separate client process to an isolated loopback dedicated server. The
-   EULA-authorized dedicated-world smoke already reached `Done` and shut down cleanly,
-   but it had no player; scoped authorization for the separate client run is still
-   required.
-2. Extend the now-verified bounded sign/armor-stand portal-watch data contract to
-   broader container/entity cases and the separately authorized client. Ordinary
-   server updates, held-key boat/passenger traversal and fresh watch-driven block
-   light/skylight pass on the integrated connection without test-only sends.
-3. Extend the verified bounded cross-dimension GPU view to coherent independent
-   per-depth extraction/render state. One sequential same-dimension view now passes;
-   recursive/nested view drawing and independent pending outputs remain unverified.
+1. Extend the retained same-/cross-dimension view to per-active-depth owners,
+   independent pending outputs and actual recursive drawing, in the order below.
+   Separate-process loopback networking is now bounded-GREEN (see checkpoint below).
+2. Broaden the verified sign/armor-stand integrated portal-watch data contract to
+   containers/menus and other entities. The separate JVM verifies an inactive
+   block update and one on-foot crossing; boat/passenger, rotated return and
+   sign/entity updates have not been repeated over TCP.
+3. Complete additional same-dimension multiple-view and nested composition cases;
+   sequential same-dimension success does not establish recursion.
 4. Finish clipping, reversed-Z depth, fog/lightmaps, visibility, transparency,
    recursion, mirrors/scaling, split entities and GPU resource disposal.
 5. Replace removed DimLib dimension lifecycle hooks; restore alternate dimensions,
@@ -608,7 +612,7 @@ run static initializers or mod entrypoints. Client/world runtime checks remain.
 
 | Priority | Remaining contract | Next implementation step |
 | --- | --- | --- |
-| 1 | Separate remote-client connection | Run only after scoped authorization; no player has connected to the dedicated test world yet. |
+| Verified bounded | Separate loopback client | Offline TCP login/PLAY, inactive block update, on-foot portal packet and orderly disconnect; no external or simultaneous two-player claim. |
 | 1 | Broader portal-watch data cases | Bounded sign/armor-stand updates now pass; container/menu semantics and separate-client delivery remain. |
 | 1 | Nested renderer state | Extend the verified independent sequential same-/cross-dimension view to per-depth pending outputs and recursive drawing in the order below. |
 
@@ -616,7 +620,7 @@ Dimension-aware position correction and queued light receiver capture are now
 implemented and pass data/context checks. The integrated smoke also verifies held-key
 on-foot/vehicle crossings, fresh watch-driven block-light and skylight packets, and
 world cleanup. Bounded sign/armor-stand data updates now pass through a real crossing.
-Separate-client delivery, broader container/entity cases, skyland generation,
+Broader separate-client/sign/entity/container cases, skyland generation,
 remote container reach, projectile ownership
 and portal-ticket behavior still need world-level validation.
 
@@ -655,3 +659,46 @@ also requires replacing raw OpenGL calls or explicitly limiting initial support.
 6. Implement the portal GPU geometry and composition path, then stencil/masking,
    clipping, reversed-Z depth, split entities, mirrors and resource disposal.
    The current renderer methods and shader transformation still contain stubs.
+
+## Separate-process loopback checkpoint — October 26, 2026
+
+- `scripts/run-loopback-smoke.py` owns a disposable dedicated JVM and a separate
+  Xvfb client JVM, with independent PIDs and a non-memory `127.0.0.1` TCP PLAY
+  connection. It creates a new ignored `build/client-loopback-smoke/<UTC>/`
+  directory for every run, including its only `eula=true`, world and output.
+  The settings-only EULA is preserved. No external account or live world is used.
+- Fresh focused GREEN has **20 client assertions** and **14 independent evidence
+  assertions**. Ordinary server GOLD→DIAMOND block mutation arrives in the inactive
+  Nether through a real portal watch; the client remains in the Overworld. Held
+  forward input then crosses the real portal on foot, and the server's portal
+  command callback proves acceptance of its actual packet. The same player and
+  PLAY listener survive. No test-only packet is constructed for the block update.
+- RED first rejected the missing TCP PLAY connection. A stricter artifact regression
+  then rejected a superficially passing run whose socket remained open until a
+  server timeout. Explicit socket disconnect fixes it; server `Disconnected` and
+  empty process/listener snapshots are now required. Withholding the server mutation
+  fails at the named inactive-watch assertion and still closes both JVMs cleanly.
+- Minecraft's offline developer mode, a test-only offline server Authlib provider,
+  disabled disposable update-info config, and an exact-address test-only blocklist
+  substitute remove unnecessary services. A libc loopback guard and syscall traces
+  retain evidence. An initial unguarded RED accidentally received an external mod
+  metadata HTTP 404; this boundary breach is recorded, not represented as an offline
+  run. Later metadata/blocklist attempts were blocked and aborted; accepted GREEN
+  has no guard denials. No account authentication was performed.
+- A prematurely overlapping clean invalidated one client bring-up. Its failure is
+  preserved; final verification runs sequentially. The smoke-preserving clean now
+  refuses to run while a recorded smoke launcher remains alive.
+- Evidence report: ignored
+  `build/runtime-slice-evidence/continuation-20261026/phase3-loopback-report-20261026.md`.
+  Final clean/static, settings, integrated and repeated loopback gates pass, as do
+  `build -x test`, whitespace and extended JAR audits. Required mixins remain
+  66/66 server and 117/117 client; static and integrated assertion totals are
+  unchanged. Both JAR hashes match the preceding production checkpoint.
+  The new harness/server mixins stay out
+  of normal game runs and both published JARs.
+- Scope: one offline test player on this host, not two simultaneous players or an
+  external/WAN server. The new still shows a received diamond block after arrival;
+  movement and connection evidence comes from logs/assertions. Integrated boat,
+  rotated return, sign/armor-stand and diagnostic magenta/cyan view evidence remain
+  distinct. Nested extraction/drawing, broader lifecycle/GUI/migration, gameplay,
+  optional renderers and Vulkan remain incomplete.

@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "org.immersiveportals.loopback.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "server": ["OfflineServerAuthenticationMixin"],
+  "injectors": {"defaultRequire": 1}
+}

@@ -1,0 +1,16 @@
+// Apply the compiled Linux loopback guard only to the game JVM, keeping Gradle's
+// own local IPC separate. The client also uses Minecraft's offline developer mode.
+gradle.projectsEvaluated {
+    def project = gradle.rootProject
+    def guard = project.file(project.property('smoke_network_guard'))
+    def denials = project.file(project.property('smoke_network_denials'))
+    assert guard.isFile()
+    project.tasks.withType(JavaExec).matching { it.name.startsWith('runClient') }.configureEach {
+        environment 'LD_PRELOAD', guard.absolutePath
+        environment 'IMMPTL_LOOPBACK_DENIALS', denials.absolutePath
+        jvmArgs '-Djava.net.preferIPv4Stack=true', '-Dio.netty.transport.noNative=true'
+        doLast {
+            assert !denials.exists(): "Unexpected external network operation blocked; see ${denials}"
+        }
+    }
+}

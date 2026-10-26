@@ -238,7 +238,7 @@ The round trip preserves the cleanup precondition.
 Run sequentially, with the environment above. Check `git status` before building.
 
 ```sh
-./gradlew --no-daemon --offline --max-workers=1 clean \
+./gradlew --no-daemon --offline --max-workers=1 -I scripts/preserve-smoke-output.gradle clean \
   checkServerMixins checkClientMixins checkCameraProjection checkClientChunkTracking \
   checkPortalCollisionGeometry checkNetworkingContexts checkCommandPermissions \
   checkMirrorPipelines checkPortalWandGizmos jar sourcesJar
@@ -397,3 +397,55 @@ Continuation logs and the fallback report are under the ignored
 The report is `codex-port-continuation-report-20261026.md`; writing its requested
 sibling-directory destination failed with `Read-only file system` under this
 session's filesystem profile. No escalation is available.
+
+## Separate JVM loopback networking — October 26, 2026
+
+Run sequentially; never run clean/build while either game JVM is live:
+
+```sh
+python3 scripts/run-loopback-smoke.py
+python3 scripts/run-loopback-smoke.py --drop-update
+```
+
+The first command must exit 0. The second is a sensitivity control: require exit 1,
+`loopback inactive portal-watch mutation did not arrive` in its new `client.log`,
+`cleanupErrors=[]`, no Java/Xvfb process or listener in `cleanup.json`, and server
+`lost connection: Disconnected`. Each new output is under
+`build/client-loopback-smoke/<UTC>/`; no output/world/EULA is reused or deleted.
+Only that directory gets the user's disposable-run `eula=true`. The server is
+explicitly bound to `127.0.0.1` on an unused port at least 49152, with online mode,
+query, RCON, management and transfers disabled. The offline test name is
+`LoopbackSmoke`. The Python driver owns both process groups in `finally`.
+
+The client requires actual TCP (not a memory channel), PLAY, player chunks, mod
+login ownership, different live JVM PIDs and matching server/client UUIDs. Its 20
+assertions also verify a normal server block mutation in an inactive portal-watched
+Nether, source isolation, actual input progress, on-foot crossing, same connected
+player/listener, server portal packet acceptance and cleanup. The independent
+`scripts/check-loopback-evidence.py <run-directory>` adds 14 evidence assertions,
+including syscall/listener/PID records and **orderly** server disconnect (timeout
+is a failure). This is one separate offline player, not two simultaneous players,
+boat/rotated-return or sign/entity/menu delivery over TCP.
+
+Minecraft uses `--offlineDeveloperMode`. The disposable configs disable the mod's
+optional metadata fetch; server-only Authlib and client-only address-check mixins
+avoid external keys/blocklists. The address substitute accepts only the exact
+`127.0.0.1:<test-port>` endpoint. Published artifacts must exclude both test mods,
+all `org/immersiveportals/{verification,loopback}` classes and their mixin configs.
+A libc guard rejects external names/addresses, native Netty transport is disabled,
+and `strace` preserves actual game socket calls. A guard denial aborts the run.
+The initial missing-connection RED preceded that protection and accidentally fetched
+an external metadata URL (HTTP 404); it is preserved as a boundary breach, not an
+offline pass. Later blocked attempts and an invalidated overlapping-clean run are
+also retained in the detailed phase-3 report.
+
+For the combined integrated gate, keep the earlier flags and additionally apply
+`-I scripts/smoke-network.gradle -Psmoke_network_guard=<absolute guard.so from a
+completed loopback run> -Psmoke_network_denials=<new absolute evidence log path>`.
+This installs the same guard only in the game JVM, leaving Gradle's local IPC alone.
+Use `-I scripts/preserve-smoke-output.gradle clean` for the static clean gate: it
+cleans generated code/artifacts while preserving historical smoke worlds, all EULA
+files and evidence. It refuses clean during a recorded live smoke launcher.
+
+The verified network slice does not complete the renderer port. Next is active-depth
+ownership and actual nested drawing in `PORTING_STATUS.md`'s documented order.
