@@ -1,5 +1,26 @@
 # Required mixin application checks
 
+The phase15 `-Pclient_chunk_removal_smoke` variant requires the cross-world nested,
+portal/client-smoke flags and validated guard/config preflight. Require
+`chunkRemovalReplay=true`, `chunk-removal-replay-report.txt`, original native
+`chunk-removal-*.png` captures and its replay/disconnect markers. A real watched
+marker chunk (81,0) must first be loaded in the actual destination cache and live
+depth2 graph and visible in the game frame. Ordinary server retarget/watch expiry
+must send the real forget packet through its actual drop handler. Throw only AFTER
+the matching extractor’s real removedLoadedChunks claim/flip, before extraction
+completion/draw. Exact unwind must restore all entry owners. With one target
+forget/arrival, its next automatic extraction and graph.update must synchronously
+remove graph membership; retain the 80-tick settled check and normal reuse/expiry.
+Retargeting moves the camera: pixel absence alone is not this removal oracle.
+Production graph-membership RED, focused/full GREEN and the minimal per-extractor
+replay are recorded in the separate phase15 evidence report. Keep phase12 dirty,
+phase13 removed-empty, phase14 arrival and every earlier variant separate/enabled.
+The full suite passes all 21 booleans. Its first four-minute task timeout is
+preserved; use the report’s scoped five-minute task timeout init for the combined
+suite. Test sources, pixel thresholds and recovery bounds are unchanged between
+attempts. All observers are clientSmoke-only and excluded from shipped artifacts.
+Added-empty failure replay and the broad renderer/full port remain incomplete.
+
 The phase14 `-Pclient_chunk_arrival_smoke` variant requires the cross-world nested,
 portal and client-smoke flags plus the validated guard/config preflight. Require
 `chunkArrivalReplay=true`, `chunk-arrival-replay-report.txt`, native

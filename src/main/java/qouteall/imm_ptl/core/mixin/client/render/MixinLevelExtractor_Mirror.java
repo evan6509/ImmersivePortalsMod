@@ -51,6 +51,9 @@ public abstract class MixinLevelExtractor_Mirror {
                 chunkMap.replayFailedChunkArrivals(
                     (LevelExtractor) (Object) this, levelRenderState.chunkLoadingRenderState.addedLoadedChunks
                 );
+                chunkMap.replayFailedChunkRemovals(
+                    (LevelExtractor) (Object) this, levelRenderState.chunkLoadingRenderState.removedLoadedChunks
+                );
                 chunkMap.replayFailedEmptySectionRemovals(
                     (LevelExtractor) (Object) this, levelRenderState.chunkLoadingRenderState.removedEmptySections
                 );

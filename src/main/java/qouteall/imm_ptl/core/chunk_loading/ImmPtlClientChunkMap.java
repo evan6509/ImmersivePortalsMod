@@ -87,6 +87,11 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
         viewTracking.getOrDefault(extractor, updateTracking).addedLoadedChunks().addAll(added);
     }
 
+    public void replayFailedChunkRemovals(LevelExtractor extractor, LongOpenHashSet removed) {
+        // Return removals claimed before failure to this extractor's next frame.
+        viewTracking.getOrDefault(extractor, updateTracking).removedLoadedChunks().addAll(removed);
+    }
+
     private UpdateTracking extractionTracking() {
         return viewTracking.getOrDefault(Minecraft.getInstance().levelExtractor, updateTracking);
     }

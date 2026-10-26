@@ -3,6 +3,25 @@
 Development branch: `codex/development`. Keep `master` for reviewed integration.
 Last updated: October 26, 2026.
 
+Phase 15 reproduces and fixes lost real chunk removals after failed extraction.
+An ordinary server-created Overworld -> Nether -> Overworld child first watches
+chunk (81,0), with 2,703 visible cyan marker pixels and actual live graph membership.
+Normal destination retarget/watch expiry sends one real forget packet; its actual
+client handler removes the chunk and publishes the destination subscription’s
+removedLoadedChunks. A unique exception immediately after the real claim/flip
+leaves unchanged production with stale graph membership after 80 ordinary ticks.
+Eight added production lines return only that claimed batch to the failing
+extractor’s next writable subscription. Focused/full GREEN require its next actual
+graph.update to remove membership synchronously, without a second forget/arrival;
+normal reuse/expiry restores 2,703 pixels then clears them. Retargeting moves the
+camera, so the RED is stale graph membership, not stale marker pixels. Phase12
+dirtiness, phase13 removed-empty and phase14 arrivals remain distinct and pass
+with every earlier variant: all 21 runtime booleans are true. The first full suite’s
+four-minute scheduler timeout is preserved; an isolated five-minute whole-task
+budget passes with identical sources and unchanged image/recovery assertions.
+See the separate phase15 report for exact gates and limits. Added-empty failure
+replay, broader rendering/lifecycle and the full port remain incomplete.
+
 Phase 14 reproduces and fixes lost actual chunk arrivals after failed extraction.
 The existing server-owned Nether child retargets distant Overworld chunk (65,0),
 previously absent from client cache and its live depth 2 graph. Normal portal-watch
