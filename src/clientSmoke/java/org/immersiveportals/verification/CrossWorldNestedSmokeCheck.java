@@ -73,6 +73,7 @@ final class CrossWorldNestedSmokeCheck {
             context.waitTicks(4);
 
             ChunkEventReplaySmokeCheck.runIfEnabled(context, world, root, child, output, timeout);
+            ChunkSetReplaySmokeCheck.runIfEnabled(context, world, root, child, output, timeout);
             DeeperPortalSmokeCheck.runIfEnabled(context, world, root, child, output, timeout);
 
             // Independent destination targets and exact root/parent restoration,

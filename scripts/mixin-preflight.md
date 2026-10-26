@@ -1,5 +1,24 @@
 # Required mixin application checks
 
+The phase13 variant adds `-Pclient_chunk_set_smoke` with the cross-world nested,
+portal and client-smoke flags and the validated guard/config preflight. Require
+`chunkSetReplay=true`, `chunk-set-replay-report.txt`, fresh native `chunk-set-*.png`
+images, membership-replay and disconnect markers. Keep every earlier variant,
+including the separate phase11 particles and phase12 section-dirty replay, in the
+serial full gate. The live destination section (2,12,0) must first be truly empty
+and excluded by the real graph. Normal FOV changes rebuild the preparatory graph;
+FOV is restored before arming. One ordinary server first-block packet generates
+the actual removed-empty entry; throw AFTER the real extraction claim/flip,
+before any section rebuild claim or destination draw. The same owner's next
+automatic extraction must replay it with no duplicate/replacement packet or
+recovery invalidation/reload/cleanup. The normal graph consumer and later terrain
+publication must show cyan; removal/reuse/removal must clear stale pixels.
+Production RED and focused GREEN are documented in the separate phase13 report,
+which records final gate disposition. The full guarded integrated suite passes
+all 19 variants, including the distinct phase11 and phase12 regressions. This tests empty-membership removals only;
+chunk arrival/removal and added-empty failure replay and the full port remain open.
+Observers are clientSmoke-only and excluded from shipped artifacts.
+
 The phase12 `-Pclient_chunk_event_smoke` variant requires the cross-world nested,
 portal and client-smoke flags plus validated guard/config preflight. Require
 `chunkEventReplay=true`, `chunk-event-replay-report.txt`, fresh native failure/

@@ -3,6 +3,21 @@
 Development branch: `codex/development`. Keep `master` for reviewed integration.
 Last updated: October 26, 2026.
 
+Phase 13 reproduces and fixes lost empty -> nonempty section membership after a
+failed extraction, separately from phase12's solid-block rebuild dirtiness. One
+ordinary server AIR -> CYAN packet in a genuinely empty loaded watched section
+(2,12,0) reaches the actual depth 2 Overworld view. A unique exception after the
+real chunk-set claim/flip leaves unchanged production with no next-frame replay
+and zero cyan after 80 ticks. Failure now returns claimed removed-empty entries
+only to that extractor's writable subscription. Focused guarded GREEN replays in
+the next automatic extraction, the ordinary graph consumes it, and terrain shows
+830 cyan pixels by recovery frame 4 without another packet. Removal/reuse/removal
+and disconnect pass. A preliminary fixture failure before arming is preserved;
+normal preparatory FOV changes establish graph exclusion before mutation, with no
+invalidation/reload/cleanup during recovery. The full guarded integrated suite passes all 19 variants; final gate disposition
+is in the separate phase13 report. Chunk arrival/removal and added-empty failure replay,
+phase11's particle limits, and the remaining full-port milestones stay open.
+
 Phase 12 reproduces a real watched block-update loss after nested extraction claims
 its terrain rebuild. One ordinary server BLUE -> CYAN block packet reaches the
 Overworld destination of the automatic Overworld -> Nether -> Overworld chain.

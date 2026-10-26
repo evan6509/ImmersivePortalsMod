@@ -75,6 +75,12 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
         updateTracking.release(viewTracking.remove(extractor));
     }
 
+    public void replayFailedEmptySectionRemovals(LevelExtractor extractor, LongOpenHashSet removed) {
+        // A failed extraction flipped these out before its graph could consume
+        // them. Replay only to that extractor's newly writable subscription.
+        viewTracking.getOrDefault(extractor, updateTracking).removedEmptySections().addAll(removed);
+    }
+
     private UpdateTracking extractionTracking() {
         return viewTracking.getOrDefault(Minecraft.getInstance().levelExtractor, updateTracking);
     }

@@ -40,6 +40,9 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         if (!Boolean.getBoolean("immptl.clientSmoke.world")) return;
+        if (Boolean.getBoolean("immptl.clientSmoke.chunkSetReplay") && !Boolean.getBoolean("immptl.clientSmoke.crossWorldNested")) {
+            throw new AssertionError("chunk-set replay requires the ordinary cross-world nested fixture");
+        }
         if (Boolean.getBoolean("immptl.clientSmoke.chunkEventReplay") && !Boolean.getBoolean("immptl.clientSmoke.crossWorldNested")) {
             throw new AssertionError("chunk-event replay requires the ordinary cross-world nested fixture");
         }
@@ -171,6 +174,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
         CrossWorldNestedSmokeCheck.assertCleanedUp(context);
         CrossWorldParticleSmokeCheck.assertCleanedUp(context);
         ChunkEventReplaySmokeCheck.assertCleanedUp(context);
+        ChunkSetReplaySmokeCheck.assertCleanedUp(context);
         ThirdDepthFailureSmokeCheck.assertCleanedUp(context);
         ThirdDepthExtractSmokeCheck.assertCleanedUp(context);
         context.runOnClient(client -> {
@@ -208,6 +212,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "overlapComposition=" + Boolean.getBoolean("immptl.clientSmoke.overlap") + "\n"
                     + "crossWorldNested=" + Boolean.getBoolean("immptl.clientSmoke.crossWorldNested") + "\n"
                     + "crossWorldParticles=" + Boolean.getBoolean("immptl.clientSmoke.crossWorldParticles") + "\n"
+                    + "chunkSetReplay=" + Boolean.getBoolean("immptl.clientSmoke.chunkSetReplay") + "\n"
                     + "chunkEventReplay=" + Boolean.getBoolean("immptl.clientSmoke.chunkEventReplay") + "\n"
                     + "nestedPostDrawOwners=" + Boolean.getBoolean("immptl.clientSmoke.nestedOwners") + "\n"
                     + "portalTraversal=" + Boolean.getBoolean("immptl.clientSmoke.traversal") + "\n"

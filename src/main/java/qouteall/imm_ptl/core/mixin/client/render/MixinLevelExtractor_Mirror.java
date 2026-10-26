@@ -2,15 +2,18 @@ package qouteall.imm_ptl.core.mixin.client.render;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.SectionUpdateTracker;
+import net.minecraft.client.multiplayer.ClientChunkCache;
 import net.minecraft.core.SectionPos;
 import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -19,6 +22,7 @@ import qouteall.imm_ptl.core.render.context_management.PortalRendering;
 import net.minecraft.client.multiplayer.ClientLevel;
 import qouteall.imm_ptl.core.ducks.IEClientWorld;
 import qouteall.imm_ptl.core.render.PortalViewState;
+import qouteall.imm_ptl.core.chunk_loading.ImmPtlClientChunkMap;
 
 @Mixin(LevelExtractor.class)
 public abstract class MixinLevelExtractor_Mirror {
@@ -28,12 +32,26 @@ public abstract class MixinLevelExtractor_Mirror {
 
     @Shadow private ClientLevel level;
     @Shadow private SectionUpdateTracker sectionUpdateTracker;
+    @Unique private boolean ip_claimedEmptySectionUpdates;
+
+    @WrapOperation(method = "extract", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/multiplayer/ClientChunkCache;flipUpdateTrackingSets()V"))
+    private void ip_claimEmptySectionUpdates(ClientChunkCache cache, Operation<Void> original) {
+        original.call(cache);
+        ip_claimedEmptySectionUpdates = true;
+    }
 
     @WrapMethod(method = "extract")
     private void ip_restoreFailedSectionUpdates(DeltaTracker delta, Camera camera, float tick, Operation<Void> original) {
+        ip_claimedEmptySectionUpdates = false;
         try {
             original.call(delta, camera, tick);
         } catch (RuntimeException | Error failure) {
+            if (ip_claimedEmptySectionUpdates && level.getChunkSource() instanceof ImmPtlClientChunkMap chunkMap) {
+                chunkMap.replayFailedEmptySectionRemovals(
+                    (LevelExtractor) (Object) this, levelRenderState.chunkLoadingRenderState.removedEmptySections
+                );
+            }
             // Extraction marks these sections clean before render compiles them.
             // A failed view never submits them; retain their rebuild requests for
             // the next extraction, including the original player-change priority.
