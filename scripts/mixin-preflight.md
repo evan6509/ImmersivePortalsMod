@@ -243,3 +243,14 @@ disconnect GPU-cleanup markers, and fresh failure/recovery frames. The runtime
 guide documents the real automatic grandchild draw/finalization injection and
 its validation-only scope. These observers exist only in `clientSmoke`; the
 ordinary required-mixin preflight does not execute this game contract.
+
+
+For an exception inside actual third-depth extraction, add
+`-Pclient_third_depth_extract_smoke` with the deeper/cross-world/portal prerequisites
+and validated guard/config arguments. Require `thirdDepthExtract=true`,
+`third-depth-extract-report.txt`, extraction restoration and disconnect markers,
+and fresh `third-extract-{unwound,recovered}.png`. The runtime guide describes the
+internal AFTER-particle injection, exact sentinel propagation, owned-resource
+cleanup and fresh automatic recovery. Keep the phase8 after-draw/finalizer flag
+separately enabled. These clientSmoke-only mixins are excluded from normal runs,
+required-mixin preflight and shipped artifacts. Full-port completion remains open.

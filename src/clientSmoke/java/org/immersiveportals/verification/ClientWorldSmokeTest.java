@@ -164,6 +164,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
         NestedPostDrawSmokeCheck.assertCleanedUp(context);
         CrossWorldNestedSmokeCheck.assertCleanedUp(context);
         ThirdDepthFailureSmokeCheck.assertCleanedUp(context);
+        ThirdDepthExtractSmokeCheck.assertCleanedUp(context);
         context.runOnClient(client -> {
             expect(client.level == null && client.player == null && client.getSingleplayerServer() == null,
                 "integrated-world disconnect did not finish");
@@ -194,6 +195,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "sameDimensionView=" + Boolean.getBoolean("immptl.clientSmoke.sameDimension") + "\n"
                     + "thirdAperture=" + Boolean.getBoolean("immptl.clientSmoke.deeper") + "\n"
                     + "thirdDepthFailure=" + Boolean.getBoolean("immptl.clientSmoke.thirdDepthFailure") + "\n"
+                    + "thirdDepthExtract=" + Boolean.getBoolean("immptl.clientSmoke.thirdDepthExtract") + "\n"
                     + "siblingComposition=" + Boolean.getBoolean("immptl.clientSmoke.siblings") + "\n"
                     + "overlapComposition=" + Boolean.getBoolean("immptl.clientSmoke.overlap") + "\n"
                     + "crossWorldNested=" + Boolean.getBoolean("immptl.clientSmoke.crossWorldNested") + "\n"

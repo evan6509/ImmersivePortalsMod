@@ -983,3 +983,34 @@ it does not complete the broad nested renderer/lifecycle milestone.
   disposal. Allocation/disposal faults, earlier extraction failures at third
   depth, arbitrary recursion, broader fog/entity/backend and full-port work remain
   open. The broad renderer and full port are incomplete.
+
+
+## Bounded third-depth extraction failure — October 26, 2026
+
+- Validation-only: `-Pclient_third_depth_extract_smoke`, with the existing watched
+  third-aperture prerequisites, interrupts the actual third `LevelExtractor.extract`
+  after its real `ParticleEngine.extract` call returns and before cloud/debug/return.
+  The test wrapper calls the production body; an internal AFTER injection verifies
+  the active extractor, exact server-created UUID chain, three live scopes and
+  distinct real depth-owned targets, buffers, render states, features and lightmaps.
+  Parents have already drawn; third extraction has entered but has neither returned
+  nor drawn. No fabricated state, unattached target or pre-extraction throw is used.
+- The first unchanged-production baseline passes: no renderer RED or production
+  fix. The exact primary sentinel reaches all three restored owners and the outside
+  boundary. Each real buffer/renderer/resource-pool/fog finalizer runs. The existing
+  25 owner values and extended projection/fog/sections/fixed-buffer/matrix snapshots
+  match at each unwind, including resumed parent snapshots.
+- Failed apertures show zero sampled red/blue/magenta pixels. Explicit production
+  cleanup then closes the cached targets/attachments/color/depth/lightmap views and
+  textures and detaches extractors/terrain. A fresh ordinary automatic frame extracts
+  and draws all three destinations and restores 1,136 red pixels inside blue/magenta.
+  Disconnect checks saved failure/recovery resources. Cached resources remain owned
+  until explicit cleanup; per-exception disposal is not claimed.
+- The phase8 after-draw and post-buffer-finalization tests remain separate and their
+  source is unchanged. The phase9 report records focused/full gate disposition and
+  native screenshots. This covers one internal particle-phase extraction interruption
+  in the translation-only Overworld -> Nether -> Overworld -> Overworld fixture.
+  Earlier internal phases, nonempty special particle/entity output failures, chunk
+  event replay after failure, allocation/disposal faults, arbitrary recursion,
+  broader fog/sky/transparency/transforms/entities and optional/backend work remain
+  open. The broad renderer and full port remain incomplete.

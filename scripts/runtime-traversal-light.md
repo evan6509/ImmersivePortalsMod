@@ -690,3 +690,34 @@ one post-buffer-finalization throw and ordinary disposal, not GPU allocation or
 disposal-fault proof, earlier third-depth extraction failure, arbitrary recursion,
 normal landscapes, optional renderers or full-port completion. The phase8 report
 retains exact preflight/gate results and native screenshots.
+
+
+## Bounded third-depth internal extraction failure
+
+Add `-Pclient_third_depth_extract_smoke` with `-Pclient_deeper_smoke`,
+`-Pclient_cross_world_nested_smoke`, `-Pclient_portal_smoke` and `-Pclient_smoke`,
+using the validated guard/config preflight above. Require `thirdDepthExtract=true`,
+`third-depth-extract-report.txt`, extraction restoration/disconnect markers and
+fresh `third-extract-{unwound,recovered}.png`. Keep the separate phase8
+`-Pclient_third_depth_failure_smoke` and every earlier flag in the serial full gate.
+
+A test-only LevelExtractor wrapper invokes the real body. An internal AFTER
+injection following the real particle extraction call validates the live third
+extractor and exact server-created UUID chain before throwing a unique sentinel.
+The report records the actual extraction stack, completed parent extractions/draws
+and incomplete third extraction with no third draw. All three resource scopes are
+already installed with distinct allocated targets/lightmaps/buffers/features.
+The exact primary propagates through all three production unwinds; real independent
+finalizers and extended entry/parent snapshots must match. This new test adds no
+secondary finalizer throw; that phase8 regression remains separately exercised.
+
+Blocked-selection frames must clear stale aperture colors. Explicit production
+cached-chain cleanup closes every saved attachment/view/texture and detaches
+extractors/terrain before a fresh ordinary frame rebuilds and composes all three
+views. The first baseline passes unchanged production (validation-only, no renderer
+RED/fix); recovery red is 1,136 and sampled failed red/blue/magenta are zero. Existing
+image bounds/thresholds remain fixed. Disconnect checks recovery resources too.
+This proves one particle-phase interruption inside third-depth extraction, ordinary
+cleanup and recovery on Mesa/OpenGL. Earlier extraction phases, nonempty special
+outputs, failed chunk-event replay, allocation/disposal faults and broader renderer/
+full-port milestones remain open. See the separate phase9 report for final gates.

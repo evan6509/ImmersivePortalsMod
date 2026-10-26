@@ -45,6 +45,7 @@ final class DeeperPortalSmokeCheck {
             int red = frame(context, output, "aperture");
             if (red < 500) throw new AssertionError("third aperture missing from actual child image: red=" + red);
             ThirdDepthFailureSmokeCheck.runIfEnabled(context, root, child, id, output, timeout);
+            ThirdDepthExtractSmokeCheck.runIfEnabled(context, root, child, id, output, timeout);
             context.runOnClient(client -> IPGlobal.maxPortalLayer = 2);
             context.waitTicks(4);
             int capped = frame(context, output, "depth-capped");
