@@ -1,5 +1,30 @@
 # Required mixin application checks
 
+The phase16 `-Pclient_added_empty_smoke` variant requires the cross-world nested,
+portal/client-smoke flags and validated guard/config preflight. Require
+`addedEmptyReplay=true`, `added-empty-replay-report.txt`, original native
+`added-empty-*.png` captures and replay/disconnect markers. Clear the diagnostic
+right-half wall AND lantern backing from section (2,12,0), then establish exactly
+one real visible cyan block and nonempty graph classification. One ordinary server
+last-block removal must produce actual all-air server/client occupancy, the normal
+client emptiness callback and the actual view subscription's singleton addition.
+Throw immediately AFTER the real claim/flip, before extraction completion/draw.
+The same owner's next automatic extraction and graph.update must synchronously
+consume that exact addition with one sent/received AIR packet and no second block
+or chunk packet, recovery invalidation/reload/cleanup or direct extraction.
+EmptySections membership removes nonempty classification; it does not immediately
+delete an existing octree node. Observe actual empty compiled-mesh publication
+separately: its first following ordinary draw must have <=20 cyan, with the fixed
+80-tick settle and >=100 marker/reuse checks retained. Focused/full values are
+830 baseline/first-old-mesh draw/reuse and0 after publication/removal. Real RED is
+stale graph classification despite the independent dirty mesh clearing pixels.
+The source-corrected unchanged-production baseline and eight-line per-extractor
+fix are recorded in the phase16 report. All22 full runtime variants pass; keep
+phases12–15 and every earlier case separately enabled. Use the prior accepted
+five-minute combined-task budget; no assertion/threshold change or suite retry
+occurred here. All observers are clientSmoke-only and excluded from artifacts.
+Other extraction/rendering/lifecycle and full-port milestones remain incomplete.
+
 The phase15 `-Pclient_chunk_removal_smoke` variant requires the cross-world nested,
 portal/client-smoke flags and validated guard/config preflight. Require
 `chunkRemovalReplay=true`, `chunk-removal-replay-report.txt`, original native

@@ -3,6 +3,24 @@
 Development branch: `codex/development`. Keep `master` for reviewed integration.
 Last updated: October 26, 2026.
 
+Phase 16 reproduces and fixes lost added-empty notifications after failed extraction.
+A real one-block cyan marker in watched destination section (2,12,0) is visible
+and graph-nonempty before one ordinary server last-block removal makes it all air.
+The real client callback publishes the exact addedEmptySections singleton; a unique
+exception after its actual claim/flip leaves unchanged production with stale
+nonempty graph classification after 80 ticks. Eight production lines return that
+batch only to the failing extractor's next writable subscription. Focused/full
+GREEN replay it in the next automatic extraction and graph.update, with no second
+block/chunk packet. Async mesh publication is separately observed: frame1 retains
+830 cyan pixels, the first post-publication draw has0; reuse/removal is830/0.
+RED is graph classification loss, not stale pixels or immediate octree-node eviction.
+The first RED's mesh-identity observer correction and a test-only compile failure
+are preserved; corrected unchanged-production RED precedes the fix. All22 full
+runtime variants and serial gates pass. Phase12 dirty, phase13 removed-empty,
+phase14 arrival and phase15 removal remain distinct. See the phase16 evidence
+report for guard/config/artifact/preservation proof and limits. Other extraction
+stages, broader rendering/lifecycle and the full port remain incomplete.
+
 Phase 15 reproduces and fixes lost real chunk removals after failed extraction.
 An ordinary server-created Overworld -> Nether -> Overworld child first watches
 chunk (81,0), with 2,703 visible cyan marker pixels and actual live graph membership.

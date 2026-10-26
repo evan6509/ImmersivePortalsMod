@@ -48,6 +48,9 @@ public abstract class MixinLevelExtractor_Mirror {
             original.call(delta, camera, tick);
         } catch (RuntimeException | Error failure) {
             if (ip_claimedChunkUpdates && level.getChunkSource() instanceof ImmPtlClientChunkMap chunkMap) {
+                chunkMap.replayFailedEmptySectionAdditions(
+                    (LevelExtractor) (Object) this, levelRenderState.chunkLoadingRenderState.addedEmptySections
+                );
                 chunkMap.replayFailedChunkArrivals(
                     (LevelExtractor) (Object) this, levelRenderState.chunkLoadingRenderState.addedLoadedChunks
                 );

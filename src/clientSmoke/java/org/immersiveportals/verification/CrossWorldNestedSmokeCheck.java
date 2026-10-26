@@ -74,6 +74,7 @@ final class CrossWorldNestedSmokeCheck {
 
             ChunkEventReplaySmokeCheck.runIfEnabled(context, world, root, child, output, timeout);
             ChunkSetReplaySmokeCheck.runIfEnabled(context, world, root, child, output, timeout);
+            AddedEmptyReplaySmokeCheck.runIfEnabled(context, world, root, child, output, timeout);
             ChunkArrivalReplaySmokeCheck.runIfEnabled(context, world, root, child, output, timeout);
             ChunkRemovalReplaySmokeCheck.runIfEnabled(context, world, root, child, output, timeout);
             DeeperPortalSmokeCheck.runIfEnabled(context, world, root, child, output, timeout);

@@ -116,6 +116,7 @@ if (project.hasProperty('client_smoke')) {
                 property 'immptl.clientSmoke.thirdDepthExtract', project.hasProperty('client_third_depth_extract_smoke').toString()
                 property 'immptl.clientSmoke.crossWorldNested', project.hasProperty('client_cross_world_nested_smoke').toString()
                 property 'immptl.clientSmoke.crossWorldParticles', project.hasProperty('client_cross_world_particle_smoke').toString()
+                property 'immptl.clientSmoke.addedEmptyReplay', project.hasProperty('client_added_empty_smoke').toString()
                 property 'immptl.clientSmoke.chunkRemovalReplay', project.hasProperty('client_chunk_removal_smoke').toString()
                 property 'immptl.clientSmoke.chunkArrivalReplay', project.hasProperty('client_chunk_arrival_smoke').toString()
                 property 'immptl.clientSmoke.chunkSetReplay', project.hasProperty('client_chunk_set_smoke').toString()
