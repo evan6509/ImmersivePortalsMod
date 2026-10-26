@@ -1,10 +1,15 @@
 # Minecraft 26.2 port checkpoints
 
 Development branch: `codex/development`. Keep `master` for reviewed integration.
-Last updated: October 25, 2026.
+Last updated: October 26, 2026.
 
 This file records resumable implementation checkpoints. Compilation does not
 establish startup, working portals, or compatibility with optional renderers.
+
+The authorized local session resolves the previous socket restriction. Latest focused
+traversal passes 65 fixture assertions plus shared active-owner checks, including
+exact independently mapped feet at the live teleport call. Full-port milestones
+remain open; bounded checks below do not establish a complete port.
 
 ## Checkpoints
 
@@ -180,7 +185,7 @@ establish startup, working portals, or compatibility with optional renderers.
   completion of the full port. This portal-view check used no existing world or
   dedicated server.
 
-## Integrated traversal and queued light checkpoint — October 25, 2026
+## Integrated traversal and queued light checkpoint — October 26, 2026
 
 - Validation-only slice: the new end-to-end checks pass against the existing
   production code. No runtime behavior, dependency tuple, or optional source set
@@ -199,8 +204,8 @@ establish startup, working portals, or compatibility with optional renderers.
   not present in the client chunk cache before the portal view, and observes a
   real `ClientboundLightUpdatePacket` for that exact dimension/chunk. The Nether
   sea-lantern mutation carries block-light data; an Overworld stone roof changes
-  skylight from 15 to 14. Focused GREEN: **2 crossings, 42 fixture assertions
-  plus 10 shared owner checks**. The packet report records fresh boundary chunks
+  skylight from 15 to 14. Latest verified focused GREEN: **2 crossings, 61 fixture assertions
+  plus shared active-owner checks**. The packet report records fresh boundary chunks
   in both dimensions, post-mutation receipts, exact section indices and fixture
   values decoded from the actual light-update payloads.
 - Real redirected chunk-with-light, standalone light-update and chunk-forget
@@ -247,7 +252,7 @@ establish startup, working portals, or compatibility with optional renderers.
   **4,146**, permissions **146** assertions; mirror **8** and gizmo **5** cases.
   The combined Xvfb/Mesa OpenGL run passed the new checks with PR repairs,
   reload, render-scope failure recovery, forced corrections, initial attachments,
-  portal GPU rendering/removal and disconnect cleanup. Current portal capture:
+  portal GPU rendering/removal and disconnect cleanup. Historical portal capture:
   **90,662 magenta pixels inside, zero outside, zero after removal**. Both portal
   frames, forced-dimension frames, ordinary world and return-title frames were
   inspected. Dedicated `--initSettings` positively initialized settings and left
@@ -258,37 +263,116 @@ establish startup, working portals, or compatibility with optional renderers.
   `git diff --check` passed. Exact commands/results are recorded in
   `scripts/runtime-traversal-light.md`; ignored logs are copied under
   `build/runtime-slice-evidence/`.
-- The current boundary-packet revision passed the focused traversal smoke
-  (`BUILD SUCCESSFUL in 31s`), then the expanded focused light smoke passed with
-  **3 paths / 66 assertions** (`BUILD SUCCESSFUL in 27s`). After the final cap-test
-  recovery assertion was added, the full combined teleport, portal, reload,
-  renderer-scope, PR-repair, traversal and light integrated smoke passed
-  (`BUILD SUCCESSFUL in 48s`), logged all expected markers, and saved and closed the
-  isolated integrated world. The cap probe's `finally` recovery disables replenishment,
-  retries the remaining task, and asserts that the execution counter advances.
-  The latest full-run traversal report shows 42 assertions plus shared owner checks;
-  it records fresh Nether block-light and Overworld skylight boundary packets with
-  post-mutation exact section values. The focused light report records 3 explicit
-  redirected-light paths / 66 assertions including queue-insertion, partial-transfer,
-  pre-existing-queue-failure, bounded-drain, drain-failure and dual-failure cleanup.
-  The report names the cleanup probes. A RED sensitivity control temporarily omitted
-  the bounded-drain error and failed at the intended assertion; the cap implementation
-  was restored before final verification. Headless account/Realms 401 messages and one
-  integrated-server tick-behind warning were non-fatal. The fresh clean verifier passed
-  in 26s: 66/66 server and 117/117 client mixins; projection 338, chunk tracking 32,
-  collision 33,849, networking 4,146, permissions 146; mirror 8 and gizmo 5. The
-  dedicated `--initSettings` smoke initialized with `eula=false` and wrote no world;
-  it emitted a recoverable missing `server.properties` diagnostic before creating the
-  settings file. Final `build -x test` passed in 5s, `git diff --check` passed, and the
-  main-source diff is empty. Latest JARs were audited: mod 824 entries (SHA-256
-  `790ee4dd311a0456fbcac861061092dd35e4aa71baa819311f4f3e519e1043d6`), sources
-  649 entries (SHA-256
-  `1894676cce8a1480c777f6840fe5105c7187873b7ebdd0b9ded99b09920e9725`); both
-  contain zero verification-harness files. The independent source review of the
-  final recovery-in-`finally` assertion passed with no findings. Remote movement/
-  vehicle traversal, remote-client delivery, and attachment updates during real portal
-  crossing remain unverified; renderer/lifecycle/compatibility milestones are also
-  pending. The full runtime port remains unfinished.
+- The queue-drain cap regression and its sensitivity control remain independently
+  reviewed and green. The latest input-driven traversal source adds independent
+  cleanup stages for boat-spawn rollback, portal/floor setup rollback, and success or
+  failure cleanup: dismount, fixture-boat discard/verification, source-water restore,
+  portal removal and per-dimension absence checks are attempted separately so one
+  cleanup exception cannot skip the rest. Setup rollback restores the original
+  destination floor; successful final fixture cleanup deliberately retains destination
+  footing for the following traversal leg in the disposable world. A three-assertion
+  collector regression tests continuation and primary/suppressed error ordering.
+- Latest verified focused traversal after the client-check refactor passed
+  (`BUILD SUCCESSFUL in 33s`, 61 fixture assertions plus shared active-owner checks).
+  The historical five-step full gate before that refactor passed: clean verifier/JAR
+  packaging (26s), settings-only startup (11s), integrated
+  smoke (49s), final `build -x test` (5s), and `git diff --check`. Evidence log:
+  `build/runtime-slice-evidence/` and
+  `<local-verification>/final-five-step-gate-after-cleanup-fixtures-20261026.log`.
+- That historical full-run traversal report (59 fixture assertions) verifies two
+  held-input crossings with source-dimension
+  +Z progress samples before arrival: first aboard an oak boat with a player passenger,
+  then a +90°-rotated on-foot return. The integrated transfer retained vehicle UUID
+  `74c6b381-255e-4ba4-86c5-0e0b6ed1ff44`, entity ID 27 and passenger membership. Both
+  fixture portals were individually correlated by UUID in the teleport-mode observer:
+  `0e59c4e4-2768-4818-98d0-de7ba732e2bd` and
+  `ed9c07f9-18d1-427a-8d73-3458c1512247`. Both recorded
+  `tickPortalTeleports=0`, `renderPortalTeleports=1`; movement was input/tick-driven,
+  but the actual teleport call was in render mode, so tick-phase teleport processing
+  is not claimed. Metrics are `sourceProgressSamples` (threshold samples), not counts
+  of consecutive forward-displacement ticks.
+- Cleanup controls were restored before green verification. The no-input control failed
+  at the source-progress assertion. The collector short-circuit RED control failed at
+  `cleanup failure collector skipped a later rollback stage`. A setup-rollback control
+  failed after portal/floor creation while injecting a cleanup-stage error; the setup
+  exception remained primary, the injected cleanup error was suppressed, and floor
+  restoration plus both portal-absence checks completed without further failures. A
+  final-fixture cleanup control injected a portal-cleanup-stage failure; boat/passenger,
+  source-water and portal checks still completed. A boat-spawn rollback control failed
+  after mounting and injected a dismount-stage error; the original setup failure stayed
+  primary and boat-removal/source-water verification completed. No Minecraft process
+  remained after these disposable integrated runs.
+- The full light report records 3 redirected packet paths / 66 assertions and cleanup
+  probes for queue insertion, partial transfer, pre-existing queued-task failure,
+  bounded drain, drain failure, and dual-failure preservation. A RED cap-sensitivity
+  control failed at the intended assertion and was restored. Clean verifier results:
+  66/66 server and 117/117 client mixins; projection 338, chunk tracking 32,
+  collision 33,849, networking 4,146, permissions 146, mirror 8, gizmo 5. The
+  settings-only startup left `eula=false` and created no world; its missing
+  `server.properties` diagnostic was recoverable. Historical full-gate JAR audit: mod 824 entries,
+  SHA-256 `790ee4dd311a0456fbcac861061092dd35e4aa71baa819311f4f3e519e1043d6`; sources
+  649 entries, SHA-256 `1894676cce8a1480c777f6840fe5105c7187873b7ebdd0b9ded99b09920e9725`;
+  both contain zero verification-harness files. The latest independent review of the
+  cleanup changes is pending. A separate remote-client connection has not been run;
+  it needs scoped authorization beyond the EULA-approved loopback world startup.
+  Block-entity/entity-data traversal, renderer/lifecycle/compatibility, and other
+  full-port milestones remain incomplete. The full runtime port remains unfinished.
+
+## Authorized local continuation — October 26, 2026
+
+- Both loopback TCP and local Unix socket binding now work. Gradle and the local
+  Xvfb integrated client run without escalation or a separate remote client JVM.
+- The retained cleanup-failure control reports `negative control client cleanup
+  completed 5/5`, followed by only the intended server-cleanup sentinel and exit 1.
+- The first normal run exposed a harness assumption: a floating boat can settle
+  vertically after setup, invalidating the fixed initial-height arrival estimate.
+  The test now observes feet at entry/return of the actual teleport call, computes
+  translation/+90-degree Y mapping independently, and checks exact immediate mapping
+  plus later client/server proximity. No production teleport code changed. Focused
+  GREEN passes two crossings and **65 fixture assertions plus shared owner checks**.
+- Evidence, commands and failures are retained under
+  `build/runtime-slice-evidence/continuation-20261026/`. The earlier report is preserved
+  there as `prior-report-before-authorized-rerun.md`.
+- Fresh clean verifiers/JAR packaging, settings-only startup and combined integrated
+  smoke pass in this session: required mixins 66/66 server and 117/117 client,
+  static assertion totals unchanged, traversal 65 and delayed light 66. Settings
+  startup initializes with `eula=false`. The cleanup control passes again after
+  the mapped-feet correction (`mapped-feet-cleanup-control.log`).
+
+### Previous restricted-session attempts (historical)
+
+- Retained the existing finalizer fix: server cleanup failures are aggregated only
+  after independent client passenger, source/destination vehicle, and source/destination
+  portal checks. A pre-existing test failure remains primary with cleanup suppressed.
+- Verified the earlier temporary injected-server-failure log reports `negative control
+  client cleanup completed 5/5`, then the expected sentinel/Gradle failure. The restored
+  focused log reports 61 fixture assertions plus shared active-owner checks. These
+  supplied logs were inspected; they are not new runs by this continuation.
+- Added the verification-only `-Pclient_cleanup_failure_control` flag so the same
+  finalizer control can be reproduced without source edits. Require both `5/5` and
+  the injected sentinel/nonzero exit. Its runtime rerun is pending; normal runs leave
+  the control disabled. See `scripts/runtime-traversal-light.md`.
+- Fresh focused startup is technically blocked: the default wrapper cache is read-only;
+  the writable-home retry fails before project configuration in
+  `FileLockContentionHandler` / `Could not determine a usable wildcard IP for this machine`.
+  Both loopback and Unix socket bind probes return `Operation not permitted`.
+  No fresh integrated GREEN, full gate, JAR build or screenshots are claimed.
+- All four Gradle gate commands and the retained failure control were attempted;
+  each exited 1 before project configuration at that environment error.
+  `git diff --check` passed. As a limited fallback, direct Java 25 compilation of the
+  changed smoke sources and existing static check sources passed. Running those
+  checks directly passed collector 3, projection 338, chunk tracking 32, collision
+  33,849, networking 4,146 and permissions 146 assertions, plus mirror 8 and gizmo
+  5 cases. This uses existing compiled production classes and is not a clean build,
+  mixin application, or integrated finalizer regression result.
+- The final five-step gate must be rerun after the cleanup/control changes. All next
+  milestones below remain open; prioritize real watch-stream block-entity/entity-data
+  verification when integrated execution is available. The separate client JVM remains
+  unauthorized. The full port is unfinished.
+- Continuation report: ignored
+  `build/runtime-slice-evidence/continuation-20261026/codex-port-continuation-report-20261026.md`.
+  Writing the requested report in the sibling `immptl-final-verify-20261025` directory
+  failed with `Read-only file system`; it is outside the session's writable roots.
 
 ## Validation
 
@@ -404,10 +488,12 @@ establish startup, working portals, or compatibility with optional renderers.
 
 1. Connect a separate client process to an isolated loopback dedicated server. The
    EULA-authorized dedicated-world smoke already reached `Done` and shut down cleanly,
-   but it had no player; it is not remote-client connection evidence.
-2. Extend the passing controlled integrated portal traversal and delayed block
-   lighting checks to ordinary movement/vehicles, remote multiplayer, sky light
-   and normal watch-driven streaming; finish chunk/entity synchronization checks.
+   but it had no player; scoped authorization for the separate client run is still
+   required.
+2. Verify portal-aware block-entity and entity-data updates during a live portal-view
+   and crossing, without test-only packet sends. Ordinary held-key movement, boat/
+   passenger traversal, fresh watch-driven block light and skylight packets now pass
+   on the integrated connection.
 3. Extend the verified bounded cross-dimension GPU view to coherent independent
    per-depth extraction/render state, including same-dimension and nested views.
 4. Finish clipping, reversed-Z depth, fog/lightmaps, visibility, transparency,
@@ -424,16 +510,16 @@ run static initializers or mod entrypoints. Client/world runtime checks remain.
 
 | Priority | Remaining contract | Next implementation step |
 | --- | --- | --- |
-| 1 | Remote connection ownership and broader traversal | Controlled integrated round trip passes; next verify ordinary movement/vehicles and a disposable remote client. |
-| 1 | Broader redirected light delivery | Three delayed block-light packet paths pass on an inactive dimension over the integrated connection; next verify watch-driven streaming, sky light and remote delivery. |
+| 1 | Separate remote-client connection | Run only after scoped authorization; no player has connected to the dedicated test world yet. |
+| 1 | Portal-aware block-entity/entity-data updates | Add real chest/entity mutations in a portal-watched inactive dimension; observe vanilla packets, cross, and verify state without direct packet sends. |
 | 1 | Nested renderer state | Implement the per-view ownership sequence below before treating secondary rendering as functional. |
 
 Dimension-aware position correction and queued light receiver capture are now
-implemented and pass data/context checks; forced corrections, controlled portal
-traversal and three delayed block-light packet paths also pass with the integrated
-connection. Remote multiplayer validation remains.
-Skyland generation, remote container
-reach, projectile ownership and portal tickets also need world-level checks.
+implemented and pass data/context checks. The integrated smoke also verifies held-key
+on-foot/vehicle crossings, fresh watch-driven block-light and skylight packets, and
+world cleanup. Separate-client delivery, block-entity/entity-data updates during an
+actual crossing, and skyland generation, remote container reach, projectile ownership
+and portal-ticket behavior still need world-level validation.
 
 The rendering redesign must account for extraction preceding drawing and the
 26.2 reversed-Z convention. The current render-pass API lacks the stencil

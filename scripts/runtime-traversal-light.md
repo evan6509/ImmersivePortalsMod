@@ -21,27 +21,32 @@ xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew --no-daemon --offline --max-wor
 ```
 
 `PortalTraversalSmokeCheck` creates server portals for an Overworld → Nether →
-Overworld round trip. Two controlled eye-position samples cross each opening
-through `manageTeleportation`; it never calls a force-teleport or dimension-switch
-API. The first leg is translation-only; the return leg has a +90° Y rotation.
-For both legs, the fixture computes the expected mapped feet position independently
-from the portal transform and asserts it on the client and server. It also checks
-the rotated client yaw/pitch, actual `TeleportPacket` acceptance, portal callback,
-entity membership, and shared renderer/extractor/state/lightmap ownership.
+Overworld round trip. The first crossing is made while riding a disposable oak boat;
+the rotated (+90° Y) return is on foot. Both use held forward Fabric `TestInput` and
+actual game ticks—no client-player relocation or direct teleport-manager call causes
+either crossing. The harness observes +Z progress samples in the source dimension
+before accepting destination arrival. It independently computes the mapped feet
+position, checks client/server yaw and pitch, actual `TeleportPacket` acceptance and
+portal callback, player/vehicle entity membership and ownership, and server/client
+passenger transfer with stable boat UUID/entity ID. Cleanup attempts boat dismount,
+fixture-only removal, source-water restoration, portal removal, and verification as
+independent stages. Setup rollback restores the original destination floor; successful
+final fixture cleanup deliberately retains destination footing for the following leg
+in the disposable world. Server failures are collected until all client checks have
+been independently attempted: passenger dismount, vehicle absence in both worlds,
+and portal absence in both worlds. A pre-existing test failure remains primary,
+with cleanup failures suppressed. A mode observer filters by the active fixture
+portal UUID; it
+records `tickPortalTeleports=0`, `renderPortalTeleports=1` for each current crossing,
+which does not claim tick-phase teleport processing. Latest verified focused GREEN:
+**65 fixture assertions plus shared active-owner checks** (`mapped-feet-focused-green.log`
+under `build/runtime-slice-evidence/continuation-20261026/`). Feet captured at entry
+and return of the actual teleport call must match an independent translation/+90-degree
+Y transform exactly. This replaces a fixed initial-height estimate invalidated when
+the boat settles before crossing; later client/server proximity checks remain. This is an integrated
+singleplayer connection, not a
+remote multiplayer test.
 
-For light coverage, it reads the server's loaded `PlayerWatchRecord` set and picks
-an `isBoundary` chunk in each destination dimension, excluding every chunk in the
-client-cache snapshot taken before the portal view. It asserts that the selected
-chunk was absent and confirms the player is a loaded boundary watcher at mutation
-time. After a two-tick quiet baseline, the server applies the deterministic block
-change and timestamps it. The observer accepts only a matching-dimension/chunk
-`ClientboundLightUpdatePacket` received after that timestamp whose Y-section mask
-and copied `DataLayer` payload contain the exact fixture position/value. Nether
-block light is 15 at the sea lantern; Overworld skylight changes 15 → 14 beneath
-the roof while the player remains in the Nether. The fixture sends no packets
-directly. Focused GREEN: **2 crossings, 42 local assertions plus 10 shared owner
-assertions**. This still uses controlled movement, not keyboard-driven gameplay,
-collision/vehicle coverage, or remote multiplayer.
 
 `RedirectedLightSmokeCheck` places a real sea lantern in an otherwise unvisited
 End chunk and waits for server block light 15. It temporarily forces this
@@ -87,8 +92,9 @@ Require both new positive run-log markers, the integrated-world cleanup marker,
 `portalTraversal=true` and `queuedRedirectedLight=true` in `world-report.txt`, and
 these current-run reports under `build/client-world-smoke/output/`:
 
-- `portal-traversal-report.txt`: two crossings; 42 fixture assertions plus 10 shared
-  owner assertions; reports fresh boundary chunks, post-mutation packet receipt,
+- `portal-traversal-report.txt`: two crossings; latest verified focused run has
+  65 fixture assertions plus shared active-owner checks; reports fresh boundary
+  chunks, post-mutation packet receipt,
   exact block-light/skylight section indices and payload values.
 - `redirected-light-report.txt`: three explicit delayed packet paths; 66 assertions,
   with named partial-transfer, pre-existing-throw, bounded-drain, actual-finalizer,
@@ -96,10 +102,10 @@ these current-run reports under `build/client-world-smoke/output/`:
 
 ## RED sensitivity controls
 
-The portal and delayed-light contracts passed on existing production code. Two
-production-path mutations were then tested separately and restored byte-for-byte.
-A third RED cycle exercised the test-only failure-cleanup path; it does not claim a
-production defect.
+The portal/packet contracts were exercised in the integrated test. Two production-path
+negative controls were separately applied and restored byte-for-byte. Queue failure,
+bounded cleanup and no-input controls below exercise only the verification harness;
+they do not claim a newly discovered production defect.
 
 1. In `MixinClientPacketListener.ip_captureLightUpdateWorld`, temporarily replace
    `original.call(world, CapturedContextTask.wrap(world, () -> level, this::ip_setWorld, task));`
@@ -128,6 +134,47 @@ production defect.
    `replenishing vanilla queue did not fail explicitly at its drain cap`. Restore
    the failure report. The probe disables replenishment and retries cleanup in
    `finally`, so this negative control cannot leave its self-enqueuing task queued.
+6. For the movement assertion, temporarily replace the held `keyUp` input with a
+   `releaseKey(keyUp)` no-input control. The focused traversal run exits 1 at
+   `held forward input did not advance the player in source dimension`. The leg's
+   `finally` cleanup completes without a suppressed failure; restoring `holdKey`
+   returns the traversal smoke to GREEN (59 assertions in that historical run).
+   This tests source-side motion,
+   not whether portal teleport processing runs in the client tick hook.
+7. For the cleanup-collector RED control, temporarily short-circuit `attempt` after
+   its first recorded failure. The focused run exits 1 at
+   `cleanup failure collector skipped a later rollback stage`. Restore the collector;
+   the in-harness three-assertion probe then passes.
+8. For setup rollback, temporarily fail after portal and destination-floor setup, then
+   inject a vehicle-cleanup-stage error. The run exits at the injected primary setup
+   assertion; the cleanup-stage error is suppressed, with no later floor or portal
+   absence assertion failures. Restore both injections before green verification.
+9. For final fixture cleanup, inject a portal-cleanup-stage failure after discarding
+   the source/destination portals. The run exits with the sentinel, while vehicle,
+   water, and portal-absence checks complete without additional cleanup failures.
+10. For boat-spawn rollback, inject a failure after mounting and a second failure at
+    the dismount stage. The run exits with the original setup failure primary and the
+    dismount failure suppressed; fixture-boat absence and source-water restoration
+    checks still pass. All four cleanup RED controls were removed before the focused
+    green and five-step full gate; no Minecraft process remained afterward.
+11. The retained finalizer control requires no source mutation. Run:
+
+    ```sh
+    xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew --no-daemon --offline --max-workers=1 \
+      -Pclient_smoke -Pclient_traversal_smoke -Pclient_cleanup_failure_control runClientWorldSmoke
+    ```
+
+    This verification-only flag records `negative control: injected server cleanup
+    failure` after real server cleanup on the boat leg. Require both the expected
+    nonzero exit with that sentinel and `negative control client cleanup completed
+    5/5` before the exception. A failure exit alone does not pass the control. Remove
+    only `-Pclient_cleanup_failure_control` and rerun for GREEN. The earlier temporary
+    injection produced both required markers in
+    `<local-verification>/client-checks-after-server-cleanup-failure-red-20261026.log`;
+    the restored focused run passed 61 fixture assertions plus shared active-owner
+    checks. The retained flag is now runtime-verified in the authorized local session:
+    `authorized-cleanup-control.log` records 5/5 and only the sentinel, exit 1. This control
+    exercises the actual finalizer, beyond the collector's small self-test.
 
 Initial harness bring-up also caught two 26.2 test API mismatches, an overly broad
 Mixin package, and the old cleanup fixture's assumption that a one-way traversal
@@ -165,83 +212,125 @@ inspection and commit policy after the successful build. Do not push this
 intermediate checkpoint; publish only to `codex/development` after all remaining
 milestones, review and final verification are complete.
 
-Remaining: a separate client connection to an isolated dedicated server (the prior
-EULA-authorized loopback world smoke had no player), ordinary
-movement/vehicles and block-entity/entity data synchronization during portal
-traversal, nested/same-dimension/rotated/scaled views, transparency/split
-entities/mirrors, lifecycle/GUI work, optional renderers and Vulkan. The integrated
-evidence does not establish full-port completion.
+Remaining: a separately authorized client connection to an isolated dedicated server,
+block-entity/entity-data synchronization during portal traversal, nested/same-dimension/
+rotated/scaled views, transparency/split entities/mirrors, lifecycle/GUI work, optional
+renderers and Vulkan. The integrated input/vehicle evidence does not establish remote
+multiplayer or full-port completion.
 
 
-## October 25, 2026 prior full-checkpoint results
+## October 26, 2026 historical full gate before the client-check refactor
 
-The five command groups below passed on the prior test-only snapshot, before the
-boundary light-packet observer was added. They remain historical evidence; the
-new observer and boundary fixtures still need the clean full-build/mixin/JAR gate
-before this revision can be considered verified.
+Before the final client-check refactor, all five verification commands passed:
+clean preflights/JAR packaging (26s),
+settings-only dedicated startup (11s), full integrated smoke (49s), `build -x test`
+(5s), and `git diff --check`. A targeted post-run check found no Minecraft process
+or game-port listener. The settings-only run left `eula=false` and created no world;
+its missing `server.properties` diagnostic was recoverable. A separate remote-client
+JVM was not started because that needs scoped authorization beyond the earlier
+EULA-approved loopback world startup smoke. Full log:
+`<local-verification>/final-five-step-gate-after-cleanup-fixtures-20261026.log`.
 
-| Check | Result |
+| Check | Historical result |
 | --- | --- |
-| Required server/client mixins | 66/66 and 117/117 |
+| Required server/client mixins | 66/66 and 117/117 applied |
 | Projection / chunk tracking | 338 / 32 assertions |
 | Collision / networking / permissions | 33,849 / 4,146 / 146 assertions |
 | Mirror / gizmos | 8 / 5 cases |
-| New traversal / light | 2 crossings, 20 + 10 owner assertions / 3 paths, 27 assertions |
-| Combined runtime | PR repairs (22 portal state assertions), reload (15 harness ticks), scope recovery, forced corrections, initial attachments, portal GPU view/removal, new slice and cleanup passed |
-| GPU portal marker | 90,662 inside; 0 outside; 0 after removal |
-| Dedicated settings | Positive initialized-settings message, `eula=false`; no world |
-| Mod / sources JAR | 824 / 649 entries; 0 verification entries each |
+| Traversal | 2 held-input crossings, 59 fixture assertions plus shared owner checks |
+| Redirected light | 3 packet paths, 66 assertions and named cleanup probes |
+| Portal GPU fixture | 90,662 magenta pixels inside; 0 outside; 0 after removal |
+| Mod / sources JAR | 824 / 649 entries; no verification harness files |
 | Whitespace | `git diff --check` passed |
 
-## Current boundary-packet test-only revision
+That historical `portal-traversal-report.txt` verified source-dimension +Z progress samples before
+arrival, actual `TeleportPacket` acceptance and portal callback, mapped client/server
+position and orientation, player ownership, and an oak-boat passenger transfer with
+stable server/client vehicle UUID `74c6b381-255e-4ba4-86c5-0e0b6ed1ff44` and entity ID
+27. The fixture portal UUIDs are `0e59c4e4-2768-4818-98d0-de7ba732e2bd` (boat leg)
+and `ed9c07f9-18d1-427a-8d73-3458c1512247` (rotated return); the observer filters
+teleport calls by those UUIDs. The first crossing took 19 ticks (16 source-progress
+samples); the return took 11 ticks (9 source-progress samples). Both recorded
+`tickPortalTeleports=0`, `renderPortalTeleports=1`: input movement advanced on actual
+ticks, while the teleport call was observed in render mode. Tick-phase teleport
+processing is not claimed.
 
-The focused traversal smoke and a combined teleport + traversal + explicit
-redirected-light smoke passed with the test-only
-`ObservePortalLightPacketMixin` and `PortalWatchLightPacketObserver`:
+Setup rollback, boat-spawn rollback, and success/failure fixture cleanup now run
+independent boat/passenger, portal, floor and water cleanup/verification stages. The
+collector self-test checks continuation plus primary/suppressed error ordering. Its
+short-circuit RED control failed at `cleanup failure collector skipped a later rollback
+stage`. Additional controlled failure-path RED runs after setup/floor creation, during
+final fixture cleanup, and after boat mounting confirmed later cleanup stages still
+ran; each original injected error was reported and no later floor/portal/boat/water
+verification failure appeared. The no-input control also failed at the source-progress
+assertion. All negative code was restored before the focused traversal GREEN run
+(`BUILD SUCCESSFUL in 33s`, 59 assertions) and the five-step full gate.
 
-```sh
-xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew --no-daemon --offline --max-workers=1 -Pclient_smoke -Pclient_traversal_smoke runClientWorldSmoke
+`redirected-light-report.txt` records three delayed packet paths / 66 assertions. It
+observes a fresh Nether block-light boundary packet (section 12, value 15) and an
+Overworld skylight boundary packet after the server changed 15 → 14 (section 13,
+value 14). Queue cleanup probes include partial transfer, pre-existing queue failure,
+bounded replenish cap, finalizer path, and dual-failure preservation. The full integrated
+run passed reload, render-scope, forced-dimension, PR-repair, portal-view, traversal,
+redirected-light and cleanup markers in `world-report.txt`.
 
-xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew --no-daemon --offline --max-workers=1 -Pclient_smoke -Pclient_teleport_smoke -Pclient_traversal_smoke -Pclient_light_smoke runClientWorldSmoke
-```
+The audited `immersive-portals-6.0.7.jar` is 2,868,088 bytes, 824 entries, SHA-256
+`790ee4dd311a0456fbcac861061092dd35e4aa71baa819311f4f3e519e1043d6`; the
+1,067,496-byte sources JAR has 649 entries, SHA-256
+`1894676cce8a1480c777f6840fe5105c7187873b7ebdd0b9ded99b09920e9725`. Neither
+contains verification classes or `immptl_client_smoke.mixins.json`. Non-fatal
+ThreadDeath/JOML `Unsafe` deprecation warnings, profile/Realms 401s, and an
+integrated-server tick-behind warning appeared; none failed the five build/test steps.
+The cleanup diff is awaiting fresh independent source review. Remote-client connection
+and block-entity/entity-data updates during a real crossing remain unverified;
+renderer/lifecycle/compatibility milestones are still open. The full port remains
+unfinished; see `PORTING_STATUS.md`.
 
-Both produced `BUILD SUCCESSFUL`; the prior combined run completed in 36s. After
-adding partial-transfer and dual-failure checks, focused light smoke passed in 27s
-and the expanded combined integrated run passed in 50s. The additional regression
-for a throwing pre-existing vanilla queue task went RED against the earlier drain
-budget, then the accessor-based drain fix passed focused light smoke in 28s with 57
-assertions. A self-replenishing queue test now confirms the 4096-round cap reports
-remaining work without clearing the transfer sentinel. Its `finally` disables further
-replenishment, recovery executes the remaining queued task, and the test asserts the
-execution counter advances. The focused smoke now passes with 66 assertions; the
-latest full combined run passed in 48s and logged the queued-light,
-portal-traversal, forced-dimension, renderer-scope, and world-cleanup markers before
-closing the integrated world. `portal-traversal-report.txt` records **42 fixture
-assertions plus shared owner checks**, fresh boundary chunks in both dimensions,
-post-mutation packet receipts, Nether block-light section **12 / payload 15**, and
-Overworld skylight section **13 / payload 14**, matching server change 15 → 14.
-`redirected-light-report.txt` records **3 explicit paths / 66 assertions** and names
-the partial-transfer, pre-existing-throw, bounded-drain, actual-finalizer, and
-dual-failure probes.
-Non-fatal profile/Realms 401s and an integrated-server tick-behind warning remain in
-the log. No production source was changed. The accessor-based revision then passed
-the fresh clean verifier: mixins 66/66 server and 117/117 client; projection 338,
-chunk tracking 32, collision 33,849, networking 4,146, permissions 146, mirror 8
-and gizmo 5. Dedicated settings initialization kept `eula=false` and created no world.
-Final build and `git diff --check` passed. The mod/sources JARs (824/649 entries,
-SHA-256 `790ee4dd311a0456fbcac861061092dd35e4aa71baa819311f4f3e519e1043d6` /
-`1894676cce8a1480c777f6840fe5105c7187873b7ebdd0b9ded99b09920e9725`) contained no
-verification harness. The fresh independent source review passed with no findings.
-The full port remains unfinished; see `PORTING_STATUS.md` for remaining milestones.
-
-The prior full-checkpoint screenshot review inspected `portal-view.png`,
-`portal-removed.png`, `client-forced-nether.png`,
-`client-forced-overworld-return.png`, `client-world.png` and
-`client-world-return-title.png`. The permission-denial text visible in some
-frames belongs to the explicit non-operator admin/owner rejection checks.
+Visual inspection of those historical full-gate captures confirms `portal-view.png` shows a
+magenta diagnostic destination marker through the aperture, not a normal landscape;
+`portal-removed.png` shows that marker gone. `client-forced-nether.png` shows the client
+in the Nether, not an active portal. These stills support render/removal and dimension
+state checks, but do not visually prove the boat crossing or remote multiplayer.
 
 Raw logs (including both negative controls and the pre-negative passing baseline)
 are copied under ignored `build/runtime-slice-evidence/`; the current reports and
 GPU captures remain under `build/client-world-smoke/output/`. Historical and
 bring-up logs are evidence only, not additional passing test counts. The full
 port remains unfinished; see `PORTING_STATUS.md` for remaining milestones.
+
+## Continuation verification blocker — October 26, 2026
+
+The source already contained the client-check ordering fix. It is retained, and the
+negative control above is now selectable without editing source. The latest verified
+focused result remains **61 fixture assertions plus shared active-owner checks**.
+The complete gate above must be rerun after the retained control/docs changes.
+No fresh runtime GREEN or screenshots are claimed in this continuation.
+
+The initial focused command failed before launch because the default Gradle wrapper
+lock is on a read-only filesystem. A retry with the cached wrapper copied into a
+writable project-local `GRADLE_USER_HOME` failed before project configuration with
+`Could not create service of type FileLockContentionHandler` / `Could not determine
+a usable wildcard IP for this machine`. Direct loopback and Unix socket bind probes
+both returned `Operation not permitted`. This is an execution-environment blocker,
+not a test assertion failure. The earlier full-gate log, JARs and captures remain
+historical evidence. Remote-client execution remains unauthorized. No next runtime
+slice should be marked complete until its real integrated tests can run.
+
+All four Gradle gate commands and the retained failure control were attempted;
+each exited 1 before project configuration with the environment error above.
+`git diff --check` passed. Direct Java 25 compilation of the changed smoke sources
+and the existing static checks passed. Direct execution passed the collector's
+3-assertion self-test, projection 338, chunk tracking 32, collision 33,849,
+networking 4,146 and permissions 146 assertions, plus mirror 8 and gizmo 5 cases.
+The fallback classpath uses existing compiled production classes; this does not
+replace a clean build, required mixin application, or integrated finalizer test.
+Exact commands/classpath and outputs are saved with the continuation logs. The
+first direct static compilation omitted ASM from that manual classpath; adding
+the exact dependencies from Fabric Loader 0.19.3's `fabric-installer.json` resolved
+it. The initial dependency error is retained in `direct-checks-compile-before-asm.log`.
+
+Continuation logs and the fallback report are under the ignored
+`build/runtime-slice-evidence/continuation-20261026/` directory.
+The report is `codex-port-continuation-report-20261026.md`; writing its requested
+sibling-directory destination failed with `Read-only file system` under this
+session's filesystem profile. No escalation is available.
