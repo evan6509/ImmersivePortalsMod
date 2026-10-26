@@ -1,5 +1,29 @@
 # Required mixin application checks
 
+The phase14 `-Pclient_chunk_arrival_smoke` variant requires the cross-world nested,
+portal and client-smoke flags plus the validated guard/config preflight. Require
+`chunkArrivalReplay=true`, `chunk-arrival-replay-report.txt`, native
+`chunk-arrival-*.png` and arrival/disconnect markers. The existing server-owned
+Nether child uses zero-duration destination animation and ordinary portal sync to
+retarget a distant Overworld chunk (65,0), previously absent from client cache and
+the live depth 2 graph. Its server-prepared cyan wall arrives through normal
+portal watches and the real chunk packet handler. Throw immediately AFTER the
+actual per-extractor arrival claim/flip, before dirty-section claims or child draw.
+The next ordinary extraction must replay arrivals to the same owner; the actual
+graph consumer and later terrain publication must show cyan with no second target
+packet, recovery invalidation, reload or cleanup. Real RED remains cyan=0 after
+80 ordinary ticks; focused GREEN settles at 2,703, with first pixels in recovery
+frame 4. Normal watch expiry/reuse/expiry clears/restores/clears the marker. The
+first focused attempt failed its retained exact camera assertion during normal
+10-tick portal animation; the zero-duration server fixture repeats both RED and
+GREEN without relaxing camera or image checks. Keep phase12 dirty replay, phase13
+removed-empty replay and every earlier variant separately enabled in the full
+serial gate. The full guarded integrated suite passes all 20 variants; exact
+serial-gate disposition is in the phase14 evidence report. Only
+claimed addedLoadedChunks failure rollback is added. Chunk-removal and added-empty
+failure replay, other particle/renderer contracts and the full port remain open.
+All new observers are clientSmoke-only and excluded from shipped artifacts.
+
 The phase13 variant adds `-Pclient_chunk_set_smoke` with the cross-world nested,
 portal and client-smoke flags and the validated guard/config preflight. Require
 `chunkSetReplay=true`, `chunk-set-replay-report.txt`, fresh native `chunk-set-*.png`

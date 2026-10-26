@@ -3,6 +3,23 @@
 Development branch: `codex/development`. Keep `master` for reviewed integration.
 Last updated: October 26, 2026.
 
+Phase 14 reproduces and fixes lost actual chunk arrivals after failed extraction.
+The existing server-owned Nether child retargets distant Overworld chunk (65,0),
+previously absent from client cache and its live depth 2 graph. Normal portal-watch
+chunk delivery installs a distinct server-prepared cyan wall. A unique exception
+immediately after the real addedLoadedChunks claim/flip leaves unchanged production
+with no replay and zero cyan after 80 ordinary ticks. Failure now returns claimed
+arrivals only to that extractor's next writable subscription. The actual ordinary
+graph update consumes the replay; focused GREEN shows 2,703 settled cyan pixels
+with one sent/received target packet, then normal watch expiry/reuse/expiry clears,
+restores and clears it. The initial focused attempt's camera-animation fixture
+failure is preserved; zero-duration server portal animation repeats real RED and
+GREEN while retaining exact camera/image assertions. Phase12 section dirtiness and
+phase13 removed-empty replay remain separate and enabled in the full gate. See the
+separate phase14 report for exact serial-gate disposition. The full guarded suite
+passes all 20 runtime variants. Chunk-removal/added-empty
+failure replay and the broad renderer/full port remain incomplete.
+
 Phase 13 reproduces and fixes lost empty -> nonempty section membership after a
 failed extraction, separately from phase12's solid-block rebuild dirtiness. One
 ordinary server AIR -> CYAN packet in a genuinely empty loaded watched section

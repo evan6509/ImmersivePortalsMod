@@ -32,22 +32,25 @@ public abstract class MixinLevelExtractor_Mirror {
 
     @Shadow private ClientLevel level;
     @Shadow private SectionUpdateTracker sectionUpdateTracker;
-    @Unique private boolean ip_claimedEmptySectionUpdates;
+    @Unique private boolean ip_claimedChunkUpdates;
 
     @WrapOperation(method = "extract", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/multiplayer/ClientChunkCache;flipUpdateTrackingSets()V"))
-    private void ip_claimEmptySectionUpdates(ClientChunkCache cache, Operation<Void> original) {
+    private void ip_claimChunkUpdates(ClientChunkCache cache, Operation<Void> original) {
         original.call(cache);
-        ip_claimedEmptySectionUpdates = true;
+        ip_claimedChunkUpdates = true;
     }
 
     @WrapMethod(method = "extract")
     private void ip_restoreFailedSectionUpdates(DeltaTracker delta, Camera camera, float tick, Operation<Void> original) {
-        ip_claimedEmptySectionUpdates = false;
+        ip_claimedChunkUpdates = false;
         try {
             original.call(delta, camera, tick);
         } catch (RuntimeException | Error failure) {
-            if (ip_claimedEmptySectionUpdates && level.getChunkSource() instanceof ImmPtlClientChunkMap chunkMap) {
+            if (ip_claimedChunkUpdates && level.getChunkSource() instanceof ImmPtlClientChunkMap chunkMap) {
+                chunkMap.replayFailedChunkArrivals(
+                    (LevelExtractor) (Object) this, levelRenderState.chunkLoadingRenderState.addedLoadedChunks
+                );
                 chunkMap.replayFailedEmptySectionRemovals(
                     (LevelExtractor) (Object) this, levelRenderState.chunkLoadingRenderState.removedEmptySections
                 );
