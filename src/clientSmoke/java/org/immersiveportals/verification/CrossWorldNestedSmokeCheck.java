@@ -73,6 +73,7 @@ final class CrossWorldNestedSmokeCheck {
             context.waitTicks(4);
 
             PartialTargetAllocationSmokeCheck.runIfEnabled(context, root, child, output, timeout);
+            TargetResizeFailureSmokeCheck.runIfEnabled(context, root, child, output, timeout);
             ChunkEventReplaySmokeCheck.runIfEnabled(context, world, root, child, output, timeout);
             ChunkSetReplaySmokeCheck.runIfEnabled(context, world, root, child, output, timeout);
             AddedEmptyReplaySmokeCheck.runIfEnabled(context, world, root, child, output, timeout);

@@ -1,0 +1,19 @@
+// Phase21 adds a server-thread regression to the approved integrated fixture.
+gradle.projectsEvaluated {
+    def p = gradle.rootProject
+    assert !p.hasProperty('client_target_resize_failure_smoke')
+    if (p.hasProperty('client_smoke')) {
+        p.tasks.named('processClientSmokeResources') {
+            doLast {
+                def metadata = new File(destinationDir, 'fabric.mod.json')
+                def value = new groovy.json.JsonSlurper().parse(metadata)
+                value.mixins = (value.mixins + ['immptl_stack_rejection_smoke.mixins.json']).unique()
+                metadata.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(value))
+            }
+        }
+        if (p.hasProperty('client_stack_rejection_smoke')) {
+            p.extensions.getByName('loom').runs.getByName('clientWorldSmoke')
+                .property('immptl.clientSmoke.stackRejection', 'true')
+        }
+    }
+}

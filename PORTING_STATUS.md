@@ -3,6 +3,20 @@
 Development branch: `codex/development`. Keep `master` for reviewed integration.
 Last updated: October 26, 2026.
 
+Phase 18 stopped at an integrated-harness blocker before a real target-resize
+fault could be injected. After a rendered 960x540 child baseline (6,332 native blue
+pixels), GLFW window resizing to 1024x576 left all 2,055 observed child prepares
+at 960x540. The pinned Fabric client-gametest WindowMixin cancels onResize and
+onFramebufferResize at HEAD and records native dimensions separately. The focused
+attempt timed out without target resize, replacement allocation or sentinel;
+this is neither a production RED nor validation-only success. Guard/config proofs
+passed and the separate Phase17 startup-allocation case ran successfully. No
+production correction, substitute direct resize, further game run or commit was
+made. The compiled resize test and observers remain an uncommitted draft; full
+serial gates were not run. See the separate phase18 blocker report under
+build/runtime-slice-evidence/continuation-20261026. Resize failure recovery and
+the broad renderer/full port remain unproved and incomplete.
+
 Phase 17 reproduces a native depth texture/view leak inside initial secondary
 TextureTarget construction, after the real depth pair is staged in the provisional
 receiver and before color allocation or SecondaryFrameBuffer.fb adoption. The
