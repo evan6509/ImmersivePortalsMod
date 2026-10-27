@@ -1,5 +1,19 @@
 # Required mixin application checks
 
+Phase20 camera-plane verification uses the separate additive
+`-I scripts/camera-plane-smoke.gradle -Pclient_camera_plane_smoke` wiring with the
+client/portal flags and validated guard/config preflight. Its two clientSmoke-only
+mixins observe the automatic opening path and invoke the separate game regression;
+they are excluded from normal preflights and published artifacts. Require the
+camera-plane report, original opening/removal PNGs and clipping/disconnect markers.
+The independent source-geometry oracle retains the original cyan/magenta predicates
+and strict thresholds; see runtime-traversal-light.md and the separate Phase20
+evidence report. The init also registers the data-only
+`checkPortalOpeningClipping` task for both device depth ranges. Keep all accepted
+variants through Phase17 enabled separately, Phase18 resize disabled and Phase19
+source-only. The Phase18 tracker/build/harness draft remains byte-identical.
+This bounded crossing does not complete general clipping or the renderer/full port.
+
 The phase17 `-Pclient_partial_target_allocation_smoke` variant requires the
 cross-world nested, portal/client-smoke flags and validated guard/config preflight.
 Require `partialTargetAllocation=true`, `partial-target-allocation-report.txt`,

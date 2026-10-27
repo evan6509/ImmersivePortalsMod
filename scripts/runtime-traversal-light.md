@@ -1,5 +1,23 @@
 # Integrated traversal and delayed-light verification
 
+Phase20 adds `-I scripts/camera-plane-smoke.gradle -Pclient_camera_plane_smoke`
+with the existing client/portal flags and mandatory guard/config preflight. Require
+`camera-plane-report.txt`, native `camera-plane-{opening,removed}.png`, and both
+clipping/disconnect markers. One server-created translation-only rectangle has two
+positive and two negative homogeneous w values. An independent ray/rectangle oracle
+derives the visible and behind-camera pixel masks before capture; a separate polygon
+recount verifies the native images. Require >=10,000 inside cyan, <=100 cyan outside,
+behind or after removal, >=10,000 outside magenta and >=1,000 behind magenta.
+The fixture uses depth/render budget1, ordinary portal watches and real destination
+extraction/drawing/composition. It restores the earlier forced-switch emerald marker
+after temporarily removing that classifier-conflicting foreground block.
+`checkPortalOpeningClipping` in the same init verifies both device depth ranges.
+The Phase20 report records true RED, fixture failures, focused/full GREEN and audits.
+Keep all23 accepted variants through Phase17 independently enabled; exclude the
+blocked Phase18 resize flag. Phase19 remains source-only. The preserved Phase18
+tracker draft is unchanged. Broader clipping/transforms/visibility and the full port
+remain open; this proves one controlled OpenGL camera-plane crossing.
+
 The phase17 `-Pclient_partial_target_allocation_smoke` variant requires the
 cross-world nested, portal/client-smoke flags and validated guard/config preflight.
 Require `partialTargetAllocation=true`, `partial-target-allocation-report.txt`,

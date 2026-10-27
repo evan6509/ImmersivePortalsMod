@@ -74,7 +74,7 @@ public final class SinglePortalView implements AutoCloseable {
         .withFragmentShader(Identifier.fromNamespaceAndPath("immersive_portals", "core/portal_composite"))
         .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
         .withVertexBinding(0, DefaultVertexFormat.POSITION)
-        .withPrimitiveTopology(PrimitiveTopology.QUADS)
+        .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
         .withCull(false)
         .withDepthStencilState(DepthStencilState.DEFAULT)
         .withColorTargetState(ColorTargetState.DEFAULT).build());
@@ -178,14 +178,15 @@ public final class SinglePortalView implements AutoCloseable {
         var sourceState = nested ? client.gameRenderer.gameRenderState().levelRenderState.cameraRenderState : cameraState;
         Matrix4f mvp = new Matrix4f(sourceState.projectionMatrix).mul(sourceState.viewRotationMatrix);
         var vertices = portal.getFourVerticesLocal(0);
-        opening = new Vector4f[4];
+        var perimeter = new Vector4f[4];
+        // Portal vertices use a grid order; clipping needs their perimeter.
+        int[] order = {0, 1, 3, 2};
         for (int i = 0; i < 4; i++) {
-            var relative = portal.position().add(vertices[i]).subtract(sourceCamera.position());
-            Vector4f clip = mvp.transform(new Vector4f((float) relative.x, (float) relative.y, (float) relative.z, 1));
-            // Crossing the camera plane needs homogeneous clipping, deferred with rotated views.
-            if (clip.w <= 0) return;
-            opening[i] = clip.div(clip.w);
+            var relative = portal.position().add(vertices[order[i]]).subtract(sourceCamera.position());
+            perimeter[i] = mvp.transform(new Vector4f((float) relative.x, (float) relative.y, (float) relative.z, 1));
         }
+        opening = PortalOpeningClipping.clip(perimeter, RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
+        if (opening.length < 3) return;
         target.prepare();
         var oldTarget = client.gameRenderer.mainRenderTarget();
         var oldProjection = RenderSystem.getProjectionMatrixBuffer();
@@ -266,12 +267,14 @@ public final class SinglePortalView implements AutoCloseable {
     }
 
     private void drawOpening() {
-        var draw = geometry.appendDraw(DefaultVertexFormat.POSITION, PrimitiveTopology.QUADS, null);
+        var draw = geometry.appendDraw(DefaultVertexFormat.POSITION, PrimitiveTopology.TRIANGLES, null);
         var writer = geometry.getVertexBuilder(draw);
-        // Portal vertices use a grid order; emit the perimeter for a quad.
-        for (int index : new int[]{0, 1, 3, 2}) {
-            Vector4f v = opening[index];
-            writer.addVertex(v.x, v.y, v.z);
+        // A clipped convex rectangle can have more than four vertices.
+        for (int i = 1; i + 1 < opening.length; i++) {
+            for (int index : new int[]{0, i, i + 1}) {
+                Vector4f v = opening[index];
+                writer.addVertex(v.x, v.y, v.z);
+            }
         }
         try {
             geometry.upload();
