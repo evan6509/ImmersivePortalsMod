@@ -52,6 +52,7 @@ import qouteall.imm_ptl.core.portal.animation.ClientPortalAnimationManagement;
 import qouteall.imm_ptl.core.portal.animation.StableClientTimer;
 import qouteall.imm_ptl.core.render.FrontClipping;
 import qouteall.imm_ptl.core.render.MyGameRenderer;
+import qouteall.imm_ptl.core.render.SinglePortalView;
 import qouteall.imm_ptl.core.render.TransformationManager;
 import qouteall.imm_ptl.core.render.context_management.DimensionRenderHelper;
 import qouteall.imm_ptl.core.render.context_management.FogRendererContext;
@@ -351,9 +352,9 @@ public class ClientTeleportationManager {
         ClientLevel fromWorld = client.level;
         ResourceKey<Level> fromDimension = fromWorld.dimension();
         
+        ClientLevel toWorld = ClientWorldLoader.getWorld(toDimension);
+        SinglePortalView.onPlayerCrossing(portal, fromWorld, thisTickEyePos, toWorld, newThisTickEyePos);
         if (fromDimension != toDimension) {
-            ClientLevel toWorld = ClientWorldLoader.getWorld(toDimension);
-            
             changePlayerDimension(player, fromWorld, toWorld, newThisTickEyePos);
         }
         

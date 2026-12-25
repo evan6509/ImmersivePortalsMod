@@ -219,6 +219,12 @@ public class RenderStates {
         
     }
     
+    /** Portal views of an earlier extraction must not count against the limit of this one. */
+    public static void resetPortalCount() {
+        portalRenderInfos.clear();
+        portalsRenderedThisFrame = 0;
+    }
+
     public static int getRenderedPortalNum() {
         return portalRenderInfos.size();
     }

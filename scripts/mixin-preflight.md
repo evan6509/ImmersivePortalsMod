@@ -429,3 +429,11 @@ internal AFTER-particle injection, exact sentinel propagation, owned-resource
 cleanup and fresh automatic recovery. Keep the phase8 after-draw/finalizer flag
 separately enabled. These clientSmoke-only mixins are excluded from normal runs,
 required-mixin preflight and shipped artifacts. Full-port completion remains open.
+
+
+For what a player sees first, add `-Pclient_play_smoke=gallery`, `nether` or `cameras` to the
+world command (one per run). `gallery` looks at plain, turned, scaled, round and mirror portals,
+glass in front of a portal and an open screen. `nether` lights a frame, walks through and
+returns. `cameras` checks third person behind a portal, a GUI view, two sky portals whose
+order changes, and a side step in front of a portal. Each writes `normal-play-report.txt` and
+`play-*.png`; look at the images as well, because the checks sample only a few pixels.

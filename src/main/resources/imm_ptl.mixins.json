@@ -123,6 +123,7 @@
     "client.render.MixinRenderPass_Mirror",
     "client.render.MixinScreenEffectRenderer",
     "client.render.MixinSectionRenderDispatcher",
+    "client.render.MixinSkyRenderer",
 
     "client.render.framebuffer.MixinFrameBufferCache",
     "client.render.framebuffer.MixinMainTarget",

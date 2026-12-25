@@ -75,6 +75,11 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
         updateTracking.release(viewTracking.remove(extractor));
     }
 
+    /** Unread updates follow the visibility graph that still has to apply them. */
+    public void swapPendingUpdates(LevelExtractor a, LevelExtractor b) {
+        viewTracking.getOrDefault(a, updateTracking).swapPending(viewTracking.getOrDefault(b, updateTracking));
+    }
+
     public void replayFailedEmptySectionRemovals(LevelExtractor extractor, LongOpenHashSet removed) {
         // A failed extraction flipped these out before its graph could consume
         // them. Replay only to that extractor's newly writable subscription.
@@ -373,6 +378,24 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
 
         public LongOpenHashSet removedLoadedChunks() {
             return removedLoadedChunks[updatingSetsIndex];
+        }
+
+        void swapPending(UpdateTracking other) {
+            swap(addedEmptySections, other.addedEmptySections);
+            swap(removedEmptySections, other.removedEmptySections);
+            swap(addedLoadedChunks, other.addedLoadedChunks);
+            swap(removedLoadedChunks, other.removedLoadedChunks);
+            int index = updatingSetsIndex;
+            updatingSetsIndex = other.updatingSetsIndex;
+            other.updatingSetsIndex = index;
+        }
+
+        private static void swap(LongOpenHashSet[] a, LongOpenHashSet[] b) {
+            for (int i = 0; i < a.length; i++) {
+                LongOpenHashSet set = a[i];
+                a[i] = b[i];
+                b[i] = set;
+            }
         }
 
         public void flip() {

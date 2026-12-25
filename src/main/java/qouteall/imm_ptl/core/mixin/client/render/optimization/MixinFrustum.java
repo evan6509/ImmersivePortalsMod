@@ -1,5 +1,6 @@
 package qouteall.imm_ptl.core.mixin.client.render.optimization;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -97,6 +98,13 @@ public class MixinFrustum implements IEFrustum {
         }
     }
     
+    /** A box inside vanilla's frustum can still have parts outside the portal's opening. */
+    @ModifyReturnValue(method = "cubeInFrustum(DDDDDD)I", at = @At("RETURN"))
+    private int ip_testPartsAgainstOpening(int original) {
+        return original == FrustumIntersection.INSIDE && portal_frustumCuller != null && portal_frustumCuller.isActive()
+            ? FrustumIntersection.INTERSECT : original;
+    }
+
     // with scaling transformation, the view vector may be not unit-len
     @Inject(
         method = "calculateFrustum",

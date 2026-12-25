@@ -54,7 +54,7 @@ Server: `IPModEntryDedicatedServer` | ModMenu: `IPModMenuConfigEntry`.
 
 | Config | Required | Plugin | Declared mixins (common + client) |
 |---|---|---|---|
-| `imm_ptl.mixins.json` | yes | `IPMixinPlugin` | 72 + 63 |
+| `imm_ptl.mixins.json` | yes | `IPMixinPlugin` | 72 + 64 |
 | `imm_ptl_peripheral.mixins.json` | yes | `IPPeripheralMixinPlugin` | 10 + 8 |
 | `imm_ptl_fabric.mixins.json` | yes | none | 2 + 2 |
 | `imm_ptl_compat.mixins.json` | **no** | `IPCompatMixinPlugin` | 0 (legacy, plugin-gated) |

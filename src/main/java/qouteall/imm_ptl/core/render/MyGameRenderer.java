@@ -244,7 +244,8 @@ public class MyGameRenderer {
                 ieClient.ip_setRenderBuffers(newRenderBuffers);
                 if (sectionDispatcher != null) {
                     ieWorldRenderer.ip_setRenderBuffers(newRenderBuffers);
-                    ((IESectionRenderDispatcher) sectionDispatcher)
+                    // Terrain of a view may move to another renderer and uses the game's buffers.
+                    if (view == null) ((IESectionRenderDispatcher) sectionDispatcher)
                         .ip_setFixedBuffers(newRenderBuffers.fixedBufferPack());
                 }
                 // A cold renderer retains its owned terrain buffers. If its lazy

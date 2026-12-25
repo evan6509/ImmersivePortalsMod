@@ -35,6 +35,10 @@ public class FrustumCuller {
         camZ = cameraZ;
     }
     
+    public boolean isActive() {
+        return canDetermineInvisibleFunc != null;
+    }
+
     public boolean canDetermineInvisibleWithCameraCoord(
         float minX, float minY, float minZ, float maxX, float maxY, float maxZ
     ) {

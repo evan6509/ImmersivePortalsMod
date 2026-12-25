@@ -1,9 +1,6 @@
 package qouteall.imm_ptl.core.render;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.opengl.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
-import org.joml.Vector4f;
 import com.mojang.logging.LogUtils;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -11,12 +8,8 @@ import net.minecraft.client.Minecraft;
 import org.apache.commons.lang3.Validate;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
-import qouteall.imm_ptl.core.CHelper;
 import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.IPCGlobal;
-import qouteall.imm_ptl.core.ducks.IECamera;
-import qouteall.imm_ptl.core.ducks.IEMinecraftClient;
-import qouteall.imm_ptl.core.render.context_management.RenderStates;
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 
 import java.util.HashMap;
@@ -41,24 +34,14 @@ public class GuiPortalRendering {
         WorldRenderInfo worldRenderInfo,
         RenderTarget framebuffer
     ) {
-        var oldProjection = RenderStates.basicProjectionMatrix;
         Validate.isTrue(renderingFrameBuffer == null);
+        Validate.isTrue(MyGameRenderer.client.gameRenderer.mainRenderTarget() != framebuffer);
         renderingFrameBuffer = framebuffer;
-        RenderTarget mcFb = MyGameRenderer.client.gameRenderer.mainRenderTarget();
-        Validate.isTrue(mcFb != framebuffer);
         try {
-            RenderStates.basicProjectionMatrix = null;
-            ((IEMinecraftClient) MyGameRenderer.client).ip_setFrameBuffer(framebuffer);
-            RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
-                framebuffer.getColorTexture(), new Vector4f(0, 0, 0, worldRenderInfo.doRenderSky ? 1 : 0),
-                framebuffer.getDepthTexture(), 0
-            );
-            IPCGlobal.renderer.invokeWorldRendering(worldRenderInfo);
+            SinglePortalView.renderView(worldRenderInfo, framebuffer, framebuffer);
         }
         finally {
-            ((IEMinecraftClient) MyGameRenderer.client).ip_setFrameBuffer(mcFb);
             renderingFrameBuffer = null;
-            RenderStates.basicProjectionMatrix = oldProjection;
         }
     }
     
@@ -73,14 +56,13 @@ public class GuiPortalRendering {
             return;
         }
         
-        Validate.isTrue(!renderingTasks.containsKey(renderTarget));
-        
         RenderTarget mcFB = Minecraft.getInstance().gameRenderer.mainRenderTarget();
         if (renderTarget.width != mcFB.width || renderTarget.height != mcFB.height) {
             renderTarget.resize(mcFB.width, mcFB.height);
             LOGGER.info("Resized Framebuffer for GUI Portal Rendering");
         }
         
+        // The GUI can be extracted again before anything is drawn. The latest request counts.
         renderingTasks.put(renderTarget, worldRenderInfo);
     }
     

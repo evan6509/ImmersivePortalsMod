@@ -4,6 +4,7 @@ import com.mojang.blaze3d.PrimitiveTopology;
 import com.mojang.blaze3d.pipeline.ColorTargetState;
 import com.mojang.blaze3d.pipeline.DepthStencilState;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.resource.CrossFrameResourcePool;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
@@ -17,6 +18,7 @@ import net.minecraft.client.renderer.ProjectionMatrixBuffer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.client.renderer.fog.FogRenderer;
 import net.minecraft.client.renderer.state.LightmapRenderState;
 import net.minecraft.resources.Identifier;
@@ -25,9 +27,12 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector4f;
+import org.jetbrains.annotations.Nullable;
 import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.IPGlobal;
+import qouteall.imm_ptl.core.compat.sodium_compatibility.SodiumInterface;
 import qouteall.imm_ptl.core.ducks.IECamera;
+import qouteall.imm_ptl.core.ducks.IEClientWorld;
 import qouteall.imm_ptl.core.ducks.IEGameRenderer;
 import qouteall.imm_ptl.core.ducks.IEMinecraftClient;
 import qouteall.imm_ptl.core.ducks.IEWorldRenderer;
@@ -72,6 +77,13 @@ public final class SinglePortalView implements AutoCloseable {
     private static int unusedRoots;
     /** View bobbing, hurt and nausea movement of the main camera. */
     private static Matrix4f viewEffects = new Matrix4f();
+    /** The third-person camera is behind a portal; the first frame replaces the whole image. */
+    private static boolean fullScreen;
+    private static final Vector4f[] WHOLE_SCREEN = {
+        // Reversed depth: 1 is the near plane.
+        new Vector4f(-1, -1, 1, 1), new Vector4f(1, -1, 1, 1), new Vector4f(1, 1, 1, 1),
+        new Vector4f(-1, -1, 1, 1), new Vector4f(1, 1, 1, 1), new Vector4f(-1, 1, 1, 1)
+    };
 
     private SinglePortalView nextDepth;
     private boolean extractionConsumed;
@@ -117,7 +129,8 @@ public final class SinglePortalView implements AutoCloseable {
      */
     private static final class RetainedView {
         final PortalViewState state;
-        UUID portal;
+        /** The UUID of the portal, or the output of a GUI view. */
+        Object owner;
         int depth;
         Vec3 cameraPos;
         int lastFrame = -1;
@@ -133,13 +146,24 @@ public final class SinglePortalView implements AutoCloseable {
         }
     }
 
-    private static RetainedView acquireView(ClientLevel world, Portal portal, int depth, Vec3 cameraPos) {
+    private static RetainedView acquireView(ClientLevel world, Object owner, int depth, Vec3 cameraPos) {
         RetainedView chosen = null;
         for (RetainedView candidate : retainedViews) {
             if (candidate.state.world == world && !candidate.active
-                && candidate.depth == depth && portal.getUUID().equals(candidate.portal)) {
+                && candidate.depth == depth && owner.equals(candidate.owner)) {
                 chosen = candidate;
                 break;
+            }
+        }
+        if (chosen == null) {
+            for (RetainedView candidate : retainedViews) {
+                // Either the place that the player just left, or a portal that was seen through another one.
+                if (candidate.state.world == world && !candidate.active && candidate.lastFrame != RenderStates.frameIndex
+                    && (candidate.owner == null || owner.equals(candidate.owner))
+                    && candidate.cameraPos.distanceToSqr(cameraPos) < 16) {
+                    chosen = candidate;
+                    break;
+                }
             }
         }
         if (chosen == null) {
@@ -163,12 +187,47 @@ public final class SinglePortalView implements AutoCloseable {
             chosen = new RetainedView(new PortalViewState(world));
             retainedViews.add(chosen);
         }
-        chosen.portal = portal.getUUID();
+        chosen.owner = owner;
         chosen.depth = depth;
         chosen.cameraPos = cameraPos;
         chosen.lastFrame = RenderStates.frameIndex;
         chosen.lastNanos = System.nanoTime();
         return chosen;
+    }
+
+    /**
+     * The player walks through a portal. The new surroundings were already compiled for the
+     * portal's view, and the old ones will be needed to look back.
+     */
+    public static void onPlayerCrossing(Portal portal, ClientLevel from, Vec3 fromEye, ClientLevel to, Vec3 toEye) {
+        if (SodiumInterface.invoker.isSodiumPresent()) return;
+        // The terrain around the player still fits.
+        if (from == to && fromEye.distanceToSqr(toEye) < 16 * 16) return;
+        RetainedView arrival = null;
+        for (RetainedView candidate : retainedViews) {
+            if (candidate.state.world == to && !candidate.active && candidate.depth == 1
+                && portal.getUUID().equals(candidate.owner) && !candidate.isIdle()) {
+                arrival = candidate;
+                break;
+            }
+        }
+        if (arrival == null) return;
+        swapWithMainRenderer(arrival, fromEye);
+        if (from != to && retainedViews.size() < MAX_RETAINED_VIEWS) {
+            RetainedView departure = new RetainedView(new PortalViewState(from));
+            retainedViews.add(departure);
+            swapWithMainRenderer(departure, fromEye);
+        }
+    }
+
+    private static void swapWithMainRenderer(RetainedView view, Vec3 mainCameraPos) {
+        ClientLevel world = view.state.world;
+        view.state.swapTerrain(ClientWorldLoader.getWorldRenderer(world.dimension()),
+            ((IEClientWorld) world).ip_getLevelExtractor());
+        view.owner = null;
+        view.cameraPos = mainCameraPos;
+        view.lastFrame = -1;
+        view.lastNanos = System.nanoTime();
     }
 
     private static void closeIdleViews() {
@@ -188,10 +247,17 @@ public final class SinglePortalView implements AutoCloseable {
         closeIdleViews();
         automaticPath.clear();
         automaticViewCount = 0;
+        fullScreen = false;
         if (client.level == null || client.player == null
             || IPGlobal.renderMode == IPGlobal.RenderMode.none || IPGlobal.maxPortalLayer <= 0
             || TransformationManager.isIsometricView || IPGlobal.portalRenderLimit <= 0) return;
+        RenderStates.resetPortalCount();
         CameraRenderState camera = extractMainCamera();
+        var crossPortalView = CrossPortalViewRendering.getView();
+        if (crossPortalView != null) {
+            fullScreen = renderView(crossPortalView.info(), crossPortalView.portal().getUUID(), null);
+            if (fullScreen) return;
+        }
         List<Portal> portals = PortalRenderer.getPortalsToRender(camera.viewRotationMatrix, drawnProjection(camera))
             .stream().filter(SinglePortalView::isSupported).limit(MAX_ROOT_VIEWS).toList();
         for (int i = 0; i < portals.size() && automaticViewCount < IPGlobal.portalRenderLimit; i++) {
@@ -209,8 +275,8 @@ public final class SinglePortalView implements AutoCloseable {
     }
 
     /** Draws a view, then the portals inside it from near to far. */
-    private static void drawWithChildren(Portal portal, Runnable draw) {
-        automaticPath.add(portal.getUUID());
+    private static void drawWithChildren(@Nullable Portal portal, Runnable draw) {
+        if (portal != null) automaticPath.add(portal.getUUID());
         automaticViewCount++;
         try {
             draw.run();
@@ -231,7 +297,35 @@ public final class SinglePortalView implements AutoCloseable {
                 }
             }
         }
-        finally { automaticPath.remove(portal.getUUID()); }
+        finally { if (portal != null) automaticPath.remove(portal.getUUID()); }
+    }
+
+    /**
+     * Draws a view that fills its whole image, with the portals visible in it. Without an
+     * output it is kept in the first frame until {@link #compositeFullScreen}.
+     */
+    static boolean renderView(WorldRenderInfo info, Object owner, @Nullable RenderTarget output) {
+        RetainedView retained = acquireView(info.world, owner, 1, info.cameraPos);
+        if (retained == null) return false;
+        SinglePortalView frame = rootFrame(0);
+        SinglePortalView outer = activeFrame;
+        frame.ready = false;
+        frame.extractionConsumed = false;
+        activeFrame = frame;
+        try {
+            frame.opening = WHOLE_SCREEN;
+            if (output == null) frame.target.prepare();
+            frame.drawWorld(info, retained, output != null ? output : frame.target.fb, null, draw -> drawWithChildren(null, draw));
+            return frame.ready;
+        }
+        finally {
+            activeFrame = outer;
+        }
+    }
+
+    /** Called after the hidden world of the player's side was drawn. */
+    public static void compositeFullScreen() {
+        if (fullScreen && instance != null && instance.ready) instance.drawOpening();
     }
 
     /** A fuse view shares depth with the world around it, which needs another composition. */
@@ -287,7 +381,8 @@ public final class SinglePortalView implements AutoCloseable {
      * Bobbing moves the camera by a distance in the main camera's world. That distance grows
      * with the scale of the portals that the view passes through.
      */
-    private static Matrix4f destinationProjection() {
+    private static Matrix4f destinationProjection(WorldRenderInfo info) {
+        if (!info.enableViewBobbing) return new Matrix4f(RenderStates.basicProjectionMatrix);
         float scale = (float) PortalRendering.getExtraModelViewScaling();
         Matrix4f effects = new Matrix4f(viewEffects);
         effects.setTranslation(effects.m30() * scale, effects.m31() * scale, effects.m32() * scale);
@@ -326,10 +421,25 @@ public final class SinglePortalView implements AutoCloseable {
         if (opening.length == 0) return;
         var world = ClientWorldLoader.getWorld(portal.getDestDim());
         var pos = portal.transformPoint(sourceCamera.position());
-        var retained = acquireView(world, portal, PortalRendering.getPortalLayer() + 1, pos);
+        var retained = acquireView(world, portal.getUUID(), PortalRendering.getPortalLayer() + 1, pos);
         if (retained == null) return;
-        view = retained.state;
         target.prepare();
+        drawWorld(new WorldRenderInfo.Builder().setWorld(world).setCameraPos(pos)
+            .setCameraTransformation(portal.getAdditionalCameraTransformation())
+            .setDescription(portal.getDiscriminator())
+            .setRenderDistance(client.options.getEffectiveRenderDistance()).setDoRenderHand(false)
+            .setOverwriteCameraTransformation(false).build(), retained, target.fb, portal, submission);
+    }
+
+    /** @param portal the portal that this view is seen through, which clips everything in front of its exit */
+    private void drawWorld(
+        WorldRenderInfo info, RetainedView retained, RenderTarget output, @Nullable Portal portal,
+        Consumer<Runnable> submission
+    ) {
+        view = retained.state;
+        var world = info.world;
+        var sourceCamera = client.gameRenderer.mainCamera();
+        var sourceDimension = client.level.dimension();
         var oldTarget = client.gameRenderer.mainRenderTarget();
         var oldProjection = RenderSystem.getProjectionMatrixBuffer();
         var oldProjectionType = RenderSystem.getProjectionType();
@@ -350,19 +460,17 @@ public final class SinglePortalView implements AutoCloseable {
             restore.restoreWith(() -> ((IEMinecraftClient) client).ip_setFrameBuffer(oldTarget));
             restore.restoreWith(() -> retained.active = false);
             retained.active = true;
-            PortalRendering.pushPortalLayer(portal);
-            restore.restoreWith(PortalRendering::popPortalLayer);
-            PortalRendering.onBeginPortalWorldRendering();
+            if (portal != null) {
+                PortalRendering.pushPortalLayer(portal);
+                restore.restoreWith(PortalRendering::popPortalLayer);
+                PortalRendering.onBeginPortalWorldRendering();
+            }
             client.gameRenderer.lighting().updateLevel(world.dimensionType().cardinalLightType());
             var destinationRenderer = view.renderer;
             var retainedSections = destinationRenderer.visibleSections();
-            MyGameRenderer.renderWorldNew(new WorldRenderInfo.Builder().setWorld(world).setCameraPos(pos)
-                .setCameraTransformation(portal.getAdditionalCameraTransformation())
-                .setDescription(portal.getDiscriminator())
-                .setRenderDistance(client.options.getEffectiveRenderDistance()).setDoRenderHand(false)
-                .setOverwriteCameraTransformation(false).build(), view, ignored -> {
+            MyGameRenderer.renderWorldNew(info, view, ignored -> {
                 var camera = client.gameRenderer.mainCamera();
-                ((IECamera) camera).ip_copyPortalView(sourceCamera, pos, world);
+                ((IECamera) camera).ip_copyPortalView(sourceCamera, info.cameraPos, world);
                 var renderer = client.levelRenderer;
                 var duck = (IEWorldRenderer) renderer;
                 renderer.visibleSections().addAll(retainedSections);
@@ -376,9 +484,9 @@ public final class SinglePortalView implements AutoCloseable {
                         retainedSections.addAll(renderer.visibleSections());
                     });
                     finish.restoreWith(() -> ((IEMinecraftClient) client).ip_setFrameBuffer(oldTarget));
-                    ((IEMinecraftClient) client).ip_setFrameBuffer(target.fb);
+                    ((IEMinecraftClient) client).ip_setFrameBuffer(output);
                     var state = duck.ip_getLevelRenderState();
-                    if (state == ((IEWorldRenderer) ClientWorldLoader.getWorldRenderer(portal.level().dimension())).ip_getLevelRenderState()) {
+                    if (state == ((IEWorldRenderer) ClientWorldLoader.getWorldRenderer(sourceDimension)).ip_getLevelRenderState()) {
                         throw new IllegalStateException("Portal destination shared outer render state");
                     }
                     var cameraState = state.cameraRenderState;
@@ -387,29 +495,36 @@ public final class SinglePortalView implements AutoCloseable {
                     cameraState.fogType = camera.getFluidInCamera();
                     cameraState.fogData = fog.setupFog(camera, client.options.getEffectiveRenderDistance(),
                         client.getDeltaTracker(), 0, world);
+                    if (!info.hasFog) removeFog(cameraState.fogData);
                     client.levelExtractor.extract(client.getDeltaTracker(), camera,
                         client.getDeltaTracker().getGameTimeDeltaPartialTick(false));
-                    cameraState.projectionMatrix = CameraProjection.clipNearPlane(destinationProjection(),
-                        cameraState.viewRotationMatrix, pos, PortalRendering.getActiveClippingPlane(),
+                    cameraState.projectionMatrix = CameraProjection.clipNearPlane(destinationProjection(info),
+                        cameraState.viewRotationMatrix, info.cameraPos,
+                        portal == null ? null : PortalRendering.getActiveClippingPlane(),
                         RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
                     lightExtractor.tick();
                     lightExtractor.extract(lightState, 1);
                     ((IEGameRenderer) client.gameRenderer).ip_getLightmapTextureManager().render(lightState);
-                    globals.update(target.fb.width, target.fb.height, 0, world.getGameTime(), client.getDeltaTracker(), 0, pos, false);
+                    globals.update(output.width, output.height, 0, world.getGameTime(), client.getDeltaTracker(), 0, info.cameraPos, false);
                     RenderSystem.setProjectionMatrix(projection.getBuffer(new Matrix4f(cameraState.projectionMatrix)), ProjectionType.PERSPECTIVE);
                     fog.updateBuffer(cameraState.fogData);
                     submission.accept(() -> {
                         if (extractionConsumed) throw new IllegalStateException("Portal extraction already drawn");
                         renderer.render(resources, client.getDeltaTracker(), false, cameraState,
                             cameraState.viewRotationMatrix, fog.getBuffer(FogRenderer.FogMode.WORLD),
-                            cameraState.fogData.color, true);
+                            cameraState.fogData.color, info.doRenderSky);
                         extractionConsumed = true;
                     });
                     ready = extractionConsumed;
                 }
             });
-            PortalRendering.onEndPortalWorldRendering();
+            if (portal != null) PortalRendering.onEndPortalWorldRendering();
         }
+    }
+
+    private static void removeFog(FogData fog) {
+        fog.environmentalStart = fog.renderDistanceStart = Float.MAX_VALUE / 2;
+        fog.environmentalEnd = fog.renderDistanceEnd = fog.skyEnd = fog.cloudEnd = Float.MAX_VALUE;
     }
 
     /** Particles, name tags and similar quads face the camera as it appears through the portals. */
@@ -423,7 +538,7 @@ public final class SinglePortalView implements AutoCloseable {
 
     /** Called while the outer world's depth attachment contains its solid terrain. */
     public static void composite() {
-        if (instance == null) return;
+        if (instance == null || fullScreen) return;
         if (instance.ready) instance.drawOpening();
         for (SinglePortalView root : otherRoots) {
             if (root.ready) root.drawOpening();

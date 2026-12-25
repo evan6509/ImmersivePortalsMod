@@ -60,7 +60,9 @@ public class ChunkVisibility {
             cap *= 2;
         }
         
-        int cappedLoadingDistance = Math.min(targetLoadingDistance, cap);
+        // The client draws a chunk only when all chunks around it are loaded. With a radius of 1
+        // only the destination's own chunk would show, and a portal near its edge shows a gap.
+        int cappedLoadingDistance = Math.min(Math.max(2, targetLoadingDistance), cap);
         
         return cappedLoadingDistance;
     }

@@ -1,5 +1,6 @@
 package qouteall.imm_ptl.core.ducks;
 
+import net.minecraft.client.renderer.LevelRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -28,6 +29,9 @@ public interface IEWorldRenderer {
     
     void portal_setChunkInfoList(ObjectArrayList<SectionRenderDispatcher.RenderSection> arg);
     
+    /** Exchanges the terrain meshes and visibility graph with another renderer of the same world. */
+    void ip_swapTerrain(LevelRenderer other);
+
     LevelRenderState ip_getLevelRenderState();
 
     void ip_setLevelRenderState(LevelRenderState state);

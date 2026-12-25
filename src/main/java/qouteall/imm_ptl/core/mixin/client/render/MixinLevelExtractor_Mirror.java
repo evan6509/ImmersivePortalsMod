@@ -1,5 +1,8 @@
 package qouteall.imm_ptl.core.mixin.client.render;
 
+import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import qouteall.imm_ptl.core.ducks.IELevelExtractor;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -25,7 +28,7 @@ import qouteall.imm_ptl.core.render.PortalViewState;
 import qouteall.imm_ptl.core.chunk_loading.ImmPtlClientChunkMap;
 
 @Mixin(LevelExtractor.class)
-public abstract class MixinLevelExtractor_Mirror {
+public abstract class MixinLevelExtractor_Mirror implements IELevelExtractor {
     @Shadow
     @Final
     private LevelRenderState levelRenderState;
@@ -33,6 +36,29 @@ public abstract class MixinLevelExtractor_Mirror {
     @Shadow private ClientLevel level;
     @Shadow private SectionUpdateTracker sectionUpdateTracker;
     @Unique private boolean ip_claimedChunkUpdates;
+    @Shadow private double prevCamRotX;
+    @Shadow private double prevCamRotY;
+    @Shadow private int lastViewDistance;
+    @Shadow private boolean shouldInvalidateCompiledGeometry;
+    @Shadow private boolean shouldResetLevelRenderData;
+
+    @Override
+    public void ip_swapTerrain(LevelExtractor otherExtractor) {
+        MixinLevelExtractor_Mirror other = (MixinLevelExtractor_Mirror) (Object) otherExtractor;
+        var tracker = sectionUpdateTracker;
+        sectionUpdateTracker = other.sectionUpdateTracker;
+        other.sectionUpdateTracker = tracker;
+        // Each list of visible sections was made for the other camera.
+        prevCamRotX = prevCamRotY = other.prevCamRotX = other.prevCamRotY = Double.MIN_VALUE;
+        int distance = lastViewDistance;
+        lastViewDistance = other.lastViewDistance;
+        other.lastViewDistance = distance;
+        boolean invalidate = shouldInvalidateCompiledGeometry, reset = shouldResetLevelRenderData;
+        shouldInvalidateCompiledGeometry = other.shouldInvalidateCompiledGeometry;
+        shouldResetLevelRenderData = other.shouldResetLevelRenderData;
+        other.shouldInvalidateCompiledGeometry = invalidate;
+        other.shouldResetLevelRenderData = reset;
+    }
 
     @WrapOperation(method = "extract", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/multiplayer/ClientChunkCache;flipUpdateTrackingSets()V"))
@@ -72,6 +98,16 @@ public abstract class MixinLevelExtractor_Mirror {
             }
             throw failure;
         }
+    }
+
+    /**
+     * Vanilla lists the visible sections again when the camera turns. The opening of a portal
+     * covers other directions whenever the camera moves, and views change between portals.
+     */
+    @ModifyExpressionValue(method = "extract", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/renderer/SectionOcclusionGraph;consumeFrustumUpdate()Z"))
+    private boolean ip_followPortalOpening(boolean original) {
+        return original || WorldRenderInfo.isRendering();
     }
 
     @Inject(method = "setSectionDirty(IIIZ)V", at = @At("RETURN"))

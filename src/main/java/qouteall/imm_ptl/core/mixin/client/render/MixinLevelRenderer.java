@@ -1,5 +1,8 @@
 package qouteall.imm_ptl.core.mixin.client.render;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.client.renderer.ViewArea;
+import net.minecraft.client.renderer.SectionOcclusionGraph;
 import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -64,6 +67,49 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
     @Final
     @Mutable
     private LevelRenderState levelRenderState;
+
+    @Shadow
+    @Final
+    @Mutable
+    private ObjectArrayList<SectionRenderDispatcher.RenderSection> nearbyVisibleSections;
+
+    @Shadow
+    @Final
+    @Mutable
+    private SectionOcclusionGraph sectionOcclusionGraph;
+
+    @Shadow private ViewArea viewArea;
+    @Shadow private SectionRenderDispatcher sectionRenderDispatcher;
+    @Shadow private BlockPos lastTranslucentSortBlockPos;
+    @Shadow private int translucencyResortIterationIndex;
+
+    @Override
+    public void ip_swapTerrain(LevelRenderer otherRenderer) {
+        // These belong together: the dispatcher reports finished meshes to its graph, and
+        // the graph and both lists refer to sections of the view area.
+        MixinLevelRenderer other = (MixinLevelRenderer) (Object) otherRenderer;
+        var graph = sectionOcclusionGraph;
+        sectionOcclusionGraph = other.sectionOcclusionGraph;
+        other.sectionOcclusionGraph = graph;
+        var area = viewArea;
+        viewArea = other.viewArea;
+        other.viewArea = area;
+        var dispatcher = sectionRenderDispatcher;
+        sectionRenderDispatcher = other.sectionRenderDispatcher;
+        other.sectionRenderDispatcher = dispatcher;
+        var visible = visibleSections;
+        visibleSections = other.visibleSections;
+        other.visibleSections = visible;
+        var nearby = nearbyVisibleSections;
+        nearbyVisibleSections = other.nearbyVisibleSections;
+        other.nearbyVisibleSections = nearby;
+        var sortPos = lastTranslucentSortBlockPos;
+        lastTranslucentSortBlockPos = other.lastTranslucentSortBlockPos;
+        other.lastTranslucentSortBlockPos = sortPos;
+        int sortIndex = translucencyResortIterationIndex;
+        translucencyResortIterationIndex = other.translucencyResortIterationIndex;
+        other.translucencyResortIterationIndex = sortIndex;
+    }
 
     @WrapOperation(method = "lambda$addMainPass$0", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;executeSolid()V"))
     private void ip_portalsBeforeTranslucency(FeatureRenderDispatcher.PreparedFrame frame, Operation<Void> original) {

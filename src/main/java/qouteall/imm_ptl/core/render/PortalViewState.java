@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import qouteall.imm_ptl.core.chunk_loading.ImmPtlClientChunkMap;
+import qouteall.imm_ptl.core.ducks.IELevelExtractor;
 import qouteall.imm_ptl.core.ducks.IEWorldRenderer;
 
 import java.util.ArrayList;
@@ -17,6 +18,8 @@ import java.util.List;
 /** An extraction/draw owner, independent even when two views use the same world. */
 public final class PortalViewState implements AutoCloseable {
     private static final List<PortalViewState> live = new ArrayList<>();
+    /** The game's own section buffers, which live as long as the game. */
+    private static RenderBuffers terrainBuffers;
     public final ClientLevel world;
     public final LevelRenderState state = new LevelRenderState();
     public final RenderBuffers buffers = new RenderBuffers(0);
@@ -28,6 +31,8 @@ public final class PortalViewState implements AutoCloseable {
     public PortalViewState(ClientLevel world) {
         this.world = world;
         Minecraft client = Minecraft.getInstance();
+        // The first view is created while the game renderer still has its own buffers.
+        if (terrainBuffers == null) terrainBuffers = client.gameRenderer.renderBuffers();
         features = new FeatureRenderDispatcher(buffers, client.getModelManager(), client.getAtlasManager(),
             client.font, client.gameRenderer.gameRenderState());
         renderer = new LevelRenderer(client.getEntityRenderDispatcher(), client.getBlockEntityRenderDispatcher(),
@@ -44,6 +49,20 @@ public final class PortalViewState implements AutoCloseable {
         extractor.setLevel(world);
         ((ImmPtlClientChunkMap) world.getChunkSource()).registerView(extractor);
         live.add(this);
+    }
+
+    public static RenderBuffers terrainBuffers(RenderBuffers current) {
+        return live.isEmpty() ? current : terrainBuffers;
+    }
+
+    /**
+     * Exchanges terrain with the main renderer of this world. After the player walks through a
+     * portal, the main camera continues where this view was, with everything already compiled.
+     */
+    public void swapTerrain(LevelRenderer mainRenderer, LevelExtractor mainExtractor) {
+        ((IEWorldRenderer) renderer).ip_swapTerrain(mainRenderer);
+        ((IELevelExtractor) extractor).ip_swapTerrain(mainExtractor);
+        ((ImmPtlClientChunkMap) world.getChunkSource()).swapPendingUpdates(extractor, mainExtractor);
     }
 
     public static List<PortalViewState> liveViews() {

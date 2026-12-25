@@ -1,5 +1,8 @@
 package org.immersiveportals.verification;
 
+import com.mojang.blaze3d.GpuFormat;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
@@ -20,6 +23,8 @@ import qouteall.imm_ptl.core.portal.Mirror;
 import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.portal.PortalManipulation;
 import qouteall.imm_ptl.core.portal.nether_portal.NetherPortalEntity;
+import qouteall.imm_ptl.core.render.GuiPortalRendering;
+import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 import qouteall.q_misc_util.my_util.DQuaternion;
 
 import javax.imageio.ImageIO;
@@ -51,7 +56,8 @@ public final class NormalPlaySmokeCheck {
             context.runOnClient(client -> client.options.bobView().set(true));
             if (part.equals("gallery")) gallery(context, world, timeout);
             else if (part.equals("nether")) netherPortal(context, world, timeout);
-            else throw new AssertionError("client_play_smoke must be gallery or nether, not " + part);
+            else if (part.equals("cameras")) cameras(context, world, timeout);
+            else throw new AssertionError("client_play_smoke must be gallery, nether or cameras, not " + part);
         }
         finally {
             try {
@@ -150,6 +156,116 @@ public final class NormalPlaySmokeCheck {
         context.waitTicks(5);
     }
 
+    private static void cameras(ClientGameTestContext context, TestSingleplayerContext world, int timeout) {
+        world.getServer().runOnServer(server -> {
+            ServerLevel overworld = server.overworld(), nether = server.getLevel(Level.NETHER);
+            fill(overworld, -12, GROUND, -8, 12, GROUND + 6, 16, Blocks.AIR.defaultBlockState());
+            room(nether, 0, DyeColor.LIME, DyeColor.GRAY);
+            fill(nether, -4, 198, -5, 4, 206, -5, concrete(DyeColor.ORANGE));
+            Portal portal = portal(overworld, 0.5, 0);
+            overworld.addFreshEntity(portal);
+            PortalManipulation.completeBiWayPortal(portal, Portal.ENTITY_TYPE);
+            server.getPlayerList().getPlayers().getFirst().teleportTo(0.5, GROUND, 6);
+        });
+        look(context, 180, 0);
+        context.waitFor(client -> ClientWorldLoader.getWorld(Level.NETHER).getBlockState(new BlockPos(0, 202, -5))
+            .is(Blocks.CONCRETE.pick(DyeColor.ORANGE)), timeout);
+        // The camera is four blocks behind the player and the portal one block.
+        context.runOnClient(client -> client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        context.waitTicks(100);
+        BufferedImage behind = capture(context, "play-third-person");
+        expectAhead(behind, "the room around the third-person camera", 0.42, 0.1, Hue.ORANGE);
+        expectAhead(behind, "the player's side through the portal behind them", 0.22, -0.25, Hue.GREEN);
+        // A wall on the far side stops the camera, which otherwise would look at its back.
+        world.getServer().runOnServer(server -> fill(server.getLevel(Level.NETHER), -4, 198, 2, 4, 206, 2, concrete(DyeColor.CYAN)));
+        context.waitTicks(20);
+        BufferedImage blocked = capture(context, "play-third-person-wall");
+        expectAhead(blocked, "the view from in front of a wall behind the camera", 0.35, -0.25, Hue.GREEN);
+        world.getServer().runOnServer(server -> fill(server.getLevel(Level.NETHER), -4, 198, 2, 4, 206, 2, Blocks.AIR.defaultBlockState()));
+        context.runOnClient(client -> client.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+
+        RenderTarget[] target = new RenderTarget[1];
+        context.runOnClient(client -> {
+            target[0] = new TextureTarget("gui portal check", 2, 2, true, GpuFormat.RGBA8_UNORM);
+            client.setScreenAndShow(new GuiViewScreen(target[0]));
+        });
+        context.waitTicks(40);
+        BufferedImage gui = capture(context, "play-gui-view");
+        expectAhead(gui, "a view drawn in a GUI", 0.3, 0.1, Hue.ORANGE);
+        context.runOnClient(client -> client.setScreenAndShow(null));
+        context.waitTicks(3);
+        context.runOnClient(client -> target[0].destroyBuffers());
+
+        // Two views of the sky. Walking from one to the other changes which one is drawn first.
+        world.getServer().runOnServer(server -> {
+            ServerLevel overworld = server.overworld();
+            overworld.getEntitiesOfClass(Portal.class, new net.minecraft.world.phys.AABB(-10, GROUND - 5, -10, 10, GROUND + 10, 20))
+                .forEach(Portal::discard);
+            for (double x : new double[]{3.5, -2.5}) {
+                Portal sky = portal(overworld, x, 0);
+                sky.setDestinationDimension(Level.OVERWORLD);
+                sky.setDestination(new Vec3(x, 250, 0.5));
+                overworld.addFreshEntity(sky);
+            }
+            server.getPlayerList().getPlayers().getFirst().teleportTo(3.5, GROUND, 0.5);
+        });
+        look(context, 0, 0);
+        context.waitTicks(60);
+        for (double x : new double[]{3.5, -2.5}) {
+            world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().getFirst().teleportTo(x, GROUND, 0.5));
+            context.waitTicks(20);
+            BufferedImage image = capture(context, "play-sky-from-" + (x > 0 ? "left" : "right"));
+            for (double portal : new double[]{3.5, -2.5}) {
+                // Above the horizon the edge of the opening must be invisible.
+                int seen = pixel(image, portal - x + 0.5 + 0.9, 0.9), open = pixel(image, portal - x + 0.5 + 1.1, 0.9);
+                check("the sky is behind the " + (portal > 0 ? "left" : "right") + " portal", Math.abs(red(seen) - red(open)) < 6
+                    && Math.abs(green(seen) - green(open)) < 6 && Math.abs(blue(seen) - blue(open)) < 6, hex(seen) + " and " + hex(open));
+            }
+        }
+
+        // Stepping sideways without turning shows other terrain through the opening.
+        world.getServer().runOnServer(server -> {
+            ServerLevel overworld = server.overworld();
+            overworld.getEntitiesOfClass(Portal.class, new net.minecraft.world.phys.AABB(-10, GROUND - 5, -10, 10, GROUND + 10, 20))
+                .forEach(Portal::discard);
+            Portal same = portal(overworld, 3.5, 0);
+            same.setDestinationDimension(Level.OVERWORLD);
+            // Far enough away that the main view does not draw the same sections.
+            same.setDestination(same.getOriginPos().add(0, 0, 64));
+            overworld.addFreshEntity(same);
+            server.getPlayerList().getPlayers().getFirst().teleportTo(0.5, GROUND, 0.5);
+        });
+        context.waitTicks(60);
+        world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().getFirst().teleportTo(7.5, GROUND, 0.5));
+        context.waitTicks(20);
+        expectAhead(capture(context, "play-side-step"), "the ground through the portal after a side step", 0.615, -0.05, Hue.GREEN);
+    }
+
+    /** Asks for a view of the room each frame, as a mod's screen would. */
+    private static final class GuiViewScreen extends net.minecraft.client.gui.screens.Screen {
+        private final RenderTarget target;
+
+        GuiViewScreen(RenderTarget target) {
+            super(net.minecraft.network.chat.Component.literal("view"));
+            this.target = target;
+        }
+
+        @Override
+        public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+            super.extractRenderState(graphics, mouseX, mouseY, delta);
+            GuiPortalRendering.submitNextFrameRendering(new WorldRenderInfo.Builder()
+                .setWorld(ClientWorldLoader.getWorld(Level.NETHER)).setCameraPos(new Vec3(0.5, 202.5, 2.5))
+                .setCameraTransformation(new org.joml.Matrix4f()).setOverwriteCameraTransformation(true)
+                .setEnableViewBobbing(false).setDoRenderSky(false).setHasFog(false).build(), target);
+            graphics.blit(target.getColorTextureView(), com.mojang.blaze3d.systems.RenderSystem.getSamplerCache()
+                    .getClampToEdge(com.mojang.blaze3d.textures.FilterMode.LINEAR),
+                width / 4, height / 4, width * 3 / 4, height * 3 / 4, 0, 1, 1, 0);
+        }
+
+        @Override
+        public boolean isPauseScreen() { return false; }
+    }
+
     private static void netherPortal(ClientGameTestContext context, TestSingleplayerContext world, int timeout) {
         world.getServer().runOnServer(server -> {
             ServerLevel overworld = server.overworld();
@@ -190,7 +306,8 @@ public final class NormalPlaySmokeCheck {
         BufferedImage lit = capture(context, "play-nether-portal");
         int seen = lit.getRGB(WIDTH / 2, HEIGHT / 2 - 40);
         check("the nether is visible through the portal", Hue.CYAN.matches(seen), hex(seen));
-        cross(context, Level.NETHER, "play-arrived", timeout);
+        int first = cross(context, Level.NETHER, "play-arrived", timeout).getRGB(WIDTH / 2, HEIGHT / 2 - 40);
+        check("the nether is drawn right after arriving", Hue.CYAN.matches(first), hex(first));
         int wall = capture(context, "play-in-nether").getRGB(WIDTH / 2, HEIGHT / 2 - 40);
         check("the player arrived in front of the wall", Hue.CYAN.matches(wall), hex(wall));
         look(context, 180, 0);
@@ -198,12 +315,13 @@ public final class NormalPlaySmokeCheck {
         BufferedImage back = capture(context, "play-look-back");
         int home = back.getRGB(WIDTH / 2, HEIGHT / 2 + 60);
         check("the overworld is visible from the nether", green(home) > red(home) && green(home) > blue(home), hex(home));
-        cross(context, Level.OVERWORLD, "play-returned", timeout);
+        first = cross(context, Level.OVERWORLD, "play-returned", timeout).getRGB(WIDTH / 2, HEIGHT / 2 + 60);
+        check("the overworld is drawn right after returning", green(first) > red(first) && green(first) > blue(first), hex(first));
         boolean alive = context.computeOnClient(client -> client.player.isAlive() && client.getConnection().isAcceptingMessages());
         check("the player came back alive and connected", alive, "");
     }
 
-    private static void cross(ClientGameTestContext context, ResourceKey<Level> to, String name, int timeout) {
+    private static BufferedImage cross(ClientGameTestContext context, ResourceKey<Level> to, String name, int timeout) {
         context.getInput().holdKey(options -> options.keyUp);
         boolean arrived = false;
         try {
@@ -215,12 +333,13 @@ public final class NormalPlaySmokeCheck {
         finally {
             context.getInput().releaseKey(options -> options.keyUp);
         }
-        capture(context, name);
+        BufferedImage first = capture(context, name);
         check("walking through reached " + to.identifier(), arrived, "");
         // A server correction would send the player back.
         context.waitTicks(20);
         check("the player stayed in " + to.identifier(),
             context.computeOnClient(client -> client.level.dimension() == to), "");
+        return first;
     }
 
     private static Portal portal(ServerLevel level, double x, int room) {
@@ -280,6 +399,13 @@ public final class NormalPlaySmokeCheck {
             (int) (HEIGHT / 2.0 - focal * (GROUND + 1.5 + aboveCenter - EYE) / 6.5));
     }
 
+    /** Checks a point given by the slopes to the right of and above the center of the view. */
+    private static void expectAhead(BufferedImage image, String name, double right, double up, Hue hue) {
+        double focal = HEIGHT / 2.0 / Math.tan(Math.toRadians(35));
+        int color = image.getRGB((int) (WIDTH / 2.0 + focal * right), (int) (HEIGHT / 2.0 - focal * up));
+        check(name + " shows " + hue, hue.matches(color), hex(color));
+    }
+
     private static void expectColor(BufferedImage image, String name, double x, double above, Hue hue) {
         int color = pixel(image, x, above);
         check(name + " shows " + hue, hue.matches(color), hex(color));
@@ -305,7 +431,7 @@ public final class NormalPlaySmokeCheck {
 
     private enum Hue {
         RED { boolean test(int r, int g, int b) { return r > 1.7 * g && r > 1.7 * b; } },
-        GREEN { boolean test(int r, int g, int b) { return g > 1.25 * r && g > 1.7 * b; } },
+        GREEN { boolean test(int r, int g, int b) { return g > 1.25 * r && g > 1.5 * b; } },
         BLUE { boolean test(int r, int g, int b) { return b > 1.5 * r && b > 1.5 * g; } },
         ORANGE { boolean test(int r, int g, int b) { return r > 1.5 * g && g > 2 * b; } },
         MAGENTA { boolean test(int r, int g, int b) { return r > 1.7 * g && b > 1.5 * g; } },

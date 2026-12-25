@@ -32,7 +32,6 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.IPCGlobal;
@@ -41,7 +40,6 @@ import qouteall.imm_ptl.core.ducks.IEGameRenderer;
 import qouteall.imm_ptl.core.miscellaneous.IPVanillaCopy;
 import qouteall.imm_ptl.core.portal.animation.ClientPortalAnimationManagement;
 import qouteall.imm_ptl.core.portal.animation.StableClientTimer;
-import qouteall.imm_ptl.core.render.CrossPortalViewRendering;
 import qouteall.imm_ptl.core.render.GuiPortalRendering;
 import qouteall.imm_ptl.core.render.MyRenderHelper;
 import qouteall.imm_ptl.core.render.SinglePortalView;
@@ -186,24 +184,6 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         }
     }
     
-    //special rendering in third person view
-    @Redirect(
-        method = "render",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/GameRenderer;renderLevel(Lnet/minecraft/client/DeltaTracker;)V"
-        )
-    )
-    private void redirectRenderingWorld(
-        GameRenderer gameRenderer, DeltaTracker deltaTracker
-    ) {
-        if (CrossPortalViewRendering.renderCrossPortalView()) {
-            return;
-        }
-        
-        gameRenderer.renderLevel(deltaTracker);
-    }
-    
     @Inject(method = "renderLevel", at = @At("TAIL"))
     private void onRenderCenterEnded(
         DeltaTracker deltaTracker, CallbackInfo ci
@@ -227,6 +207,9 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
             instance, allocator, deltaTracker, renderBlockOutline, camera, modelView,
             fog, fogColor, renderSky && (!WorldRenderInfo.isRendering() || WorldRenderInfo.getTopRenderInfo().doRenderSky)
         );
+        if (!WorldRenderInfo.isRendering()) {
+            SinglePortalView.compositeFullScreen();
+        }
         
         IPCGlobal.renderer.onBeforeHandRendering(new Matrix4f(modelView));
     }
