@@ -5,8 +5,8 @@ numbering and priorities. It was updated when the GitHub rendering line (`4af241
 local audit line (`89ee041`) were combined, and it describes the combined code.
 
 A passing check covers only the scenario it runs. Runtime checks here used an isolated
-headless client with software OpenGL (Mesa llvmpipe); they say nothing about a real graphics
-card, Vulkan, or a real multiplayer server. The history of the individual checks is in
+headless client with software OpenGL (Mesa llvmpipe). The portal views (8, 9, 23, 24) also
+passed on an NVIDIA card with OpenGL and Vulkan. No check covers several players on a server. The history of the individual checks is in
 `git show 89ee041:AUDIT_REPAIRS.md`.
 
 ## Findings and repairs

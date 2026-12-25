@@ -7,17 +7,61 @@ import net.minecraft.client.renderer.RenderBuffers;
 import net.minecraft.client.renderer.SectionBufferBuilderPack;
 import net.minecraft.client.renderer.SectionBufferBuilderPool;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
+import net.minecraft.TracingExecutor;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import qouteall.imm_ptl.core.render.PortalViewState;
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+
 @Mixin(SectionRenderDispatcher.class)
-public class MixinSectionRenderDispatcher {
+public abstract class MixinSectionRenderDispatcher {
+    /** Dispatchers with a queued task that found no free buffer in the shared pool. */
+    @Unique private static final Queue<Runnable> ip_waitingForBuffer = new ConcurrentLinkedQueue<>();
+
+    @Shadow @Final private SectionBufferBuilderPool bufferPool;
+    @Shadow @Final private TracingExecutor executor;
+
+    @Shadow protected abstract void runTask();
+
+    /**
+     * Vanilla puts the task back and lets the dispatcher's next finished task continue with it.
+     * All buffers may be in use by other dispatchers though, whose tasks only continue their own queue.
+     */
+    @Inject(method = "runTask", at = @At(value = "INVOKE", shift = At.Shift.AFTER,
+        target = "Lnet/minecraft/client/renderer/chunk/SectionTaskDynamicQueue;add(Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection$SectionTask;)V"))
+    private void ip_waitForBuffer(CallbackInfo ci) {
+        ip_waitingForBuffer.add(() -> executor.execute(this::runTask));
+        // The last buffer may have been released before this dispatcher was listed.
+        if (bufferPool.getFreeBufferCount() > 0) ip_continueWaiting();
+    }
+
+    @Inject(method = "runTask", at = @At(value = "INVOKE", shift = At.Shift.AFTER,
+        target = "Lnet/minecraft/client/renderer/SectionBufferBuilderPool;release(Lnet/minecraft/client/renderer/SectionBufferBuilderPack;)V"))
+    private void ip_bufferReleased(CallbackInfo ci) {
+        ip_continueWaiting();
+    }
+
+    @Unique
+    private static void ip_continueWaiting() {
+        // One that is still without a buffer lists itself again.
+        for (int i = ip_waitingForBuffer.size(); i > 0; i--) {
+            Runnable waiting = ip_waitingForBuffer.poll();
+            if (waiting == null) return;
+            waiting.run();
+        }
+    }
+
     /**
      * Terrain can move from a portal view to the renderer of the player's world, so it must not
-     * depend on buffers that are closed together with the view. Vanilla's pool is thread-safe
-     * and has a buffer for every worker thread, however many dispatchers use it.
+     * depend on buffers that are closed together with the view. Vanilla's pool is thread-safe.
      */
     @WrapOperation(method = "<init>", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/renderer/RenderBuffers;sectionBufferPool()Lnet/minecraft/client/renderer/SectionBufferBuilderPool;"))

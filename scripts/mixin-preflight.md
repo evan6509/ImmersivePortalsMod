@@ -437,3 +437,13 @@ glass in front of a portal and an open screen. `nether` lights a frame, walks th
 returns. `cameras` checks third person behind a portal, a GUI view, two sky portals whose
 order changes, and a side step in front of a portal. Each writes `normal-play-report.txt` and
 `play-*.png`; look at the images as well, because the checks sample only a few pixels.
+
+`-Pclient_play_smoke=terrain` measures instead of checking: it times complete frames in a
+natural world with zero to five portals and writes `terrain-report.txt` (OpenGL only).
+`-Pclient_section_buffers=1` leaves one buffer for building terrain, so that the main view and
+the portal views have to wait for each other; `gallery` must still finish.
+
+These run on a real card under Xvfb as well. Vulkan needs only the game argument
+`--graphicsBackend vulkan` and a driver that matches the loaded kernel module. OpenGL needs
+VirtualGL's EGL back end (`VGL_DISPLAY=egl`) and, on NVIDIA, `__GL_THREADED_OPTIMIZATIONS=0`;
+otherwise VirtualGL often fails while the game closes its window.

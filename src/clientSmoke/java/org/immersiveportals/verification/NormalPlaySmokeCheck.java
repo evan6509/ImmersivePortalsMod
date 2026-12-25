@@ -49,7 +49,7 @@ public final class NormalPlaySmokeCheck {
 
     public static void runIfEnabled(ClientGameTestContext context, TestSingleplayerContext world, int timeout) {
         String part = System.getProperty("immptl.clientSmoke.play", "");
-        if (part.isEmpty()) return;
+        if (part.isEmpty() || part.equals("terrain")) return; // {@link TerrainFrameTimeCheck}
         report.clear();
         failures.clear();
         try {
@@ -57,7 +57,7 @@ public final class NormalPlaySmokeCheck {
             if (part.equals("gallery")) gallery(context, world, timeout);
             else if (part.equals("nether")) netherPortal(context, world, timeout);
             else if (part.equals("cameras")) cameras(context, world, timeout);
-            else throw new AssertionError("client_play_smoke must be gallery, nether or cameras, not " + part);
+            else throw new AssertionError("client_play_smoke must be gallery, nether, cameras or terrain, not " + part);
         }
         finally {
             try {

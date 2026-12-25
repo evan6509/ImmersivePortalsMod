@@ -106,6 +106,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
         SecondaryRenderScopeSmokeCheck.Session renderScopeSession = null;
         ClientDimensionSwitchSmokeCheck.Session teleportSession = null;
 
+        TerrainFrameTimeCheck.runIfEnabled(context, TIMEOUT);
         // The official builder uses a flat preset, seed 1, no structures or mobs,
         // and disabled time/weather progression. It starts an integrated server.
         try (TestSingleplayerContext world = context.worldBuilder()

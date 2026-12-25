@@ -128,6 +128,7 @@ if (project.hasProperty('client_smoke')) {
                 property 'immptl.clientSmoke.dropWatchBlockEntity', project.hasProperty('client_drop_watch_block_entity').toString()
                 property 'immptl.clientSmoke.dropWatchEntityData', project.hasProperty('client_drop_watch_entity_data').toString()
                 property 'immptl.clientSmoke.play', project.findProperty('client_play_smoke') ?: ''
+                if (project.hasProperty('client_section_buffers')) property 'immptl.clientSmoke.sectionBuffers', project.property('client_section_buffers').toString()
                 property 'immptl.clientSmoke.portal', project.hasProperty('client_portal_smoke').toString()
                 property 'immptl.clientSmoke.sameDimension', project.hasProperty('client_same_dimension_smoke').toString()
                 property 'immptl.clientSmoke.deeper', project.hasProperty('client_deeper_smoke').toString()
