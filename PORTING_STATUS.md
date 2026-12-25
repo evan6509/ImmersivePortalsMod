@@ -35,16 +35,23 @@ not tested.
 - Recovery after an exception while a view is extracted, drawn or allocated, up to three deep.
 - Audit repairs marked as runtime-verified in `AUDIT_REPAIRS.md`.
 
-Frame rate in natural terrain on that card with OpenGL, 1920x1080, view distance 12, with
-other programs running (`-Pclient_play_smoke=terrain`, median of complete frames):
+**Sodium** 0.9.1 for 26.2 works with portals, and its support is in the default build. With it
+installed, all checks marked **GPU** ran with software OpenGL; normal play, the
+nether round trip and the camera views also ran on the card with OpenGL and Vulkan. Older Sodium
+versions are refused. The recovery checks after an exception mostly test vanilla's terrain lists,
+which Sodium replaces, and were not repeated.
 
-| Scene | Frames per second | Video memory used by the views |
-|---|---|---|
-| no portal | 144 | – |
-| one portal | 108 | about 150 MB |
-| two portals, one to the nether | 100 | about 250 MB |
-| five portals | 75 | about 650 MB |
-| portals removed again | 145 | mostly returned |
+Frame rate in natural terrain on that card with OpenGL, 1920x1080, view distance 12, with
+other programs running (`-Pclient_play_smoke=terrain`, median of complete frames, one run each,
+so differences of about 10% mean little):
+
+| Scene | Without Sodium | With Sodium | Video memory used by the views |
+|---|---|---|---|
+| no portal | 147 | 176 | – |
+| one portal | 176 | 156 | about 150 MB |
+| two portals, one to the nether | 176 | 159 | 250 to 360 MB |
+| five portals | 129 | 119 | 650 to 890 MB |
+| portals removed again | 156 | 196 | mostly returned |
 
 ## Remaining work, in order
 
@@ -57,7 +64,6 @@ other programs running (`-Pclient_play_smoke=terrain`, median of complete frames
 4. Fabulous transparency, resizing the window with portals in view, and the rare failure
    cases of the retained-view replay (`client_target_resize_failure_smoke` is a draft that
    its own test setup blocks).
-5. Optional Sodium, Iris and GravityChanger support. Portal views do not call the Iris view
-   hooks yet, and none of the three was run with portals. The game still recommends Sodium to
-   NVIDIA users in a chat message, which is premature until that works.
+5. Optional Iris and GravityChanger support. Portal views do not call the Iris view hooks yet,
+   and neither was run with portals.
 6. Graphics cards from other makers.

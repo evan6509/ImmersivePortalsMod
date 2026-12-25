@@ -14,7 +14,6 @@ import qouteall.imm_ptl.core.compat.IPModInfoChecking;
 import qouteall.imm_ptl.core.compat.iris_compatibility.IrisInterface;
 import qouteall.imm_ptl.core.compat.iris_compatibility.ReflectiveIrisInvoker;
 import qouteall.imm_ptl.core.compat.sodium_compatibility.SodiumInterface;
-import qouteall.imm_ptl.core.compat.sodium_compatibility.ReflectiveSodiumInvoker;
 import qouteall.imm_ptl.core.portal.BreakableMirror;
 import qouteall.imm_ptl.core.portal.EndPortalEntity;
 import qouteall.imm_ptl.core.portal.LoadingIndicatorEntity;
@@ -79,14 +78,10 @@ public class IPModEntryClient implements ClientModInitializer {
                     Class.forName("qouteall.imm_ptl.core.compat.sodium_compatibility.SodiumInterfaceOnPresent")
                         .getDeclaredConstructor().newInstance();
             }
-            catch (Exception e) {
-                try {
-                    SodiumInterface.invoker = new ReflectiveSodiumInvoker();
-                    Helper.log("Using Sodium chunk-readiness compatibility without optional optimization mixins");
-                }
-                catch (ReflectiveOperationException failure) {
-                    throw new IllegalStateException("Unsupported Sodium chunk-tracker API", failure);
-                }
+            catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(
+                    "This build of Immersive Portals does not contain its Sodium support (enable_sodium)", e
+                );
             }
             
             // Sodium compat is pretty ok now. No warning needed.

@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import qouteall.imm_ptl.core.compat.iris_compatibility.IrisInterface;
 import qouteall.imm_ptl.core.ducks.IEFrustum;
+import qouteall.q_misc_util.my_util.BoxPredicateF;
 import qouteall.imm_ptl.core.render.FrustumCuller;
 
 @Mixin(Frustum.class)
@@ -123,6 +124,11 @@ public class MixinFrustum implements IEFrustum {
         return portal_frustumCuller != null && portal_frustumCuller.canDetermineInvisibleWithCameraCoord(
             minX, minY, minZ, maxX, maxY, maxZ
         );
+    }
+    
+    @Override
+    public BoxPredicateF ip_getOutsideOpeningTest() {
+        return portal_frustumCuller == null ? null : portal_frustumCuller.getCanDetermineInvisibleFunc();
     }
     
     @Override

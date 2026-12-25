@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import qouteall.imm_ptl.core.chunk_loading.ImmPtlClientChunkMap;
+import qouteall.imm_ptl.core.compat.sodium_compatibility.SodiumInterface;
 import qouteall.imm_ptl.core.ducks.IELevelExtractor;
 import qouteall.imm_ptl.core.ducks.IEWorldRenderer;
 
@@ -61,6 +62,7 @@ public final class PortalViewState implements AutoCloseable {
      */
     public void swapTerrain(LevelRenderer mainRenderer, LevelExtractor mainExtractor) {
         ((IEWorldRenderer) renderer).ip_swapTerrain(mainRenderer);
+        SodiumInterface.invoker.swapTerrain(renderer, mainRenderer);
         ((IELevelExtractor) extractor).ip_swapTerrain(mainExtractor);
         ((ImmPtlClientChunkMap) world.getChunkSource()).swapPendingUpdates(extractor, mainExtractor);
     }
@@ -70,6 +72,8 @@ public final class PortalViewState implements AutoCloseable {
     }
 
     public static void sectionDirty(LevelExtractor source, ClientLevel world, int x, int y, int z) {
+        // Sodium's renderers inform each other.
+        if (SodiumInterface.invoker.isSodiumPresent()) return;
         for (PortalViewState view : live) {
             if (view.world == world && view.extractor != source) view.extractor.setSectionDirty(x, y, z);
         }

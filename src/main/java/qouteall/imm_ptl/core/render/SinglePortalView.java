@@ -30,7 +30,6 @@ import org.joml.Vector4f;
 import org.jetbrains.annotations.Nullable;
 import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.IPGlobal;
-import qouteall.imm_ptl.core.compat.sodium_compatibility.SodiumInterface;
 import qouteall.imm_ptl.core.ducks.IECamera;
 import qouteall.imm_ptl.core.ducks.IEClientWorld;
 import qouteall.imm_ptl.core.ducks.IEGameRenderer;
@@ -200,7 +199,6 @@ public final class SinglePortalView implements AutoCloseable {
      * portal's view, and the old ones will be needed to look back.
      */
     public static void onPlayerCrossing(Portal portal, ClientLevel from, Vec3 fromEye, ClientLevel to, Vec3 toEye) {
-        if (SodiumInterface.invoker.isSodiumPresent()) return;
         // The terrain around the player still fits.
         if (from == to && fromEye.distanceToSqr(toEye) < 16 * 16) return;
         RetainedView arrival = null;

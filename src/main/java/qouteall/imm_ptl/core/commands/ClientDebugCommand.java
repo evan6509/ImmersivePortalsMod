@@ -550,11 +550,6 @@ public class ClientDebugCommand {
         );
         registerSwitchCommand(
             builder,
-            "super_advanced_frustum_culling",
-            cond -> IPCGlobal.useSuperAdvancedFrustumCulling = cond
-        );
-        registerSwitchCommand(
-            builder,
             "cross_portal_entity_rendering",
             cond -> IPGlobal.correctCrossPortalEntityRendering = cond
         );

@@ -123,7 +123,10 @@ public final class MixinApplicationPreflight {
                 configName = definition.get("config").getAsString();
             }
             JsonObject config = readJson(resources.resolve(configName));
-            if ((!config.has("required") || !config.get("required").getAsBoolean())
+            // These are only applied, and only required, while the mod they integrate with is present.
+            boolean needsOtherMod = config.has("plugin")
+                && config.get("plugin").getAsString().equals("qouteall.imm_ptl.core.compat.IPCompatMixinPlugin");
+            if ((needsOtherMod || !config.has("required") || !config.get("required").getAsBoolean())
                 && !Boolean.getBoolean("immptl.mixinAudit.includeOptional")) {
                 continue;
             }

@@ -75,9 +75,12 @@ sourceSets {
 
 // Loom's main run classpath must contain each enabled optional output as well
 // as its mod classpath group, otherwise its declared mixin resource is missing.
-if (project.enable_sodium.equals('true')) sourceSets.main.runtimeClasspath += sourceSets.sodium.output
-if (project.enable_iris.equals('true')) sourceSets.main.runtimeClasspath += sourceSets.iris.output
-if (project.enable_gravity_changer.equals('true')) sourceSets.main.runtimeClasspath += sourceSets.gravityChanger.output
+// The verification source sets copied that classpath above, so they need it too.
+[sourceSets.main, sourceSets.mixinAudit, sourceSets.clientSmoke, sourceSets.loopbackServerSmoke].each {
+    if (project.enable_sodium.equals('true')) it.runtimeClasspath += sourceSets.sodium.output
+    if (project.enable_iris.equals('true')) it.runtimeClasspath += sourceSets.iris.output
+    if (project.enable_gravity_changer.equals('true')) it.runtimeClasspath += sourceSets.gravityChanger.output
+}
 
 loom {
     mods {
@@ -415,9 +418,12 @@ tasks.register('checkGravityCollisionMath', JavaExec) {
 ['server', 'client'].each { side ->
     def originalRun = tasks.named("run${side.capitalize()}")
     def auditSourceSets = [sourceSets.main]
-    if (project.enable_sodium.equals('true')) auditSourceSets.add(sourceSets.sodium)
-    if (project.enable_iris.equals('true')) auditSourceSets.add(sourceSets.iris)
-    if (project.enable_gravity_changer.equals('true')) auditSourceSets.add(sourceSets.gravityChanger)
+    // The targets of the optional hooks only exist while their mods are present.
+    if (project.hasProperty('compat_preflight')) {
+        if (project.enable_sodium.equals('true')) auditSourceSets.add(sourceSets.sodium)
+        if (project.enable_iris.equals('true')) auditSourceSets.add(sourceSets.iris)
+        if (project.enable_gravity_changer.equals('true')) auditSourceSets.add(sourceSets.gravityChanger)
+    }
     tasks.register("check${side.capitalize()}Mixins", JavaExec) {
         group = 'verification'
         description = "Apply required ${side} mixins through Knot without starting Minecraft."

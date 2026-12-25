@@ -3,7 +3,7 @@ package org.immersiveportals.verification;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.InactivityFpsLimit;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -28,7 +28,7 @@ import java.util.UUID;
  * has no limit to pass, because they depend on the machine.
  */
 public final class TerrainFrameTimeCheck {
-    private static final int WIDTH = 1920, HEIGHT = 1080, VIEW_DISTANCE = 12, FRAMES = 200;
+    private static final int WIDTH = 1920, HEIGHT = 1080, VIEW_DISTANCE = 12, TICKS = 200;
     private static final int NVX_AVAILABLE_VIDEO_MEMORY = 0x9049;
     private static final List<String> report = new ArrayList<>();
     private static final List<Long> frames = new ArrayList<>();
@@ -59,8 +59,13 @@ public final class TerrainFrameTimeCheck {
         boolean clientAdjusts = IPGlobal.enableClientPerformanceAdjustment, serverAdjusts = IPGlobal.enableServerPerformanceAdjustment;
         // The test client draws one frame per tick, which would count as a slow machine and load less.
         IPGlobal.enableClientPerformanceAdjustment = IPGlobal.enableServerPerformanceAdjustment = false;
+        InactivityFpsLimit oldLimit = context.computeOnClient(client -> client.options.inactivityFpsLimit().get());
         context.getInput().resizeWindow(WIDTH, HEIGHT);
-        context.runOnClient(client -> client.options.renderDistance().set(VIEW_DISTANCE));
+        context.runOnClient(client -> {
+            client.options.renderDistance().set(VIEW_DISTANCE);
+            // Otherwise the later scenes run at 30 frames per second, and the card slows down.
+            client.options.inactivityFpsLimit().set(InactivityFpsLimit.MINIMIZED);
+        });
         try (TestSingleplayerContext world = context.worldBuilder().setUseConsistentSettings(false)
             .adjustSettings(settings -> { settings.setName("ImmPtl Terrain Smoke"); settings.setSeed("1"); }).create()) {
             context.waitFor(client -> client.level != null && client.player != null && client.gui.screen() == null, timeout);
@@ -80,6 +85,8 @@ public final class TerrainFrameTimeCheck {
                 player.teleportTo(ground.getX() + 0.5, ground.getY(), ground.getZ() + 0.5);
                 return new Vec3(ground.getX() + 0.5, ground.getY(), ground.getZ() + 0.5);
             });
+            // The first seconds are slower, until the code that draws is compiled.
+            turn(context);
             measure(context, "no portal", "terrain-none", timeout);
             List<UUID> created = new ArrayList<>();
             add(world, created, stand, 0, Level.OVERWORLD, 1000);
@@ -99,7 +106,10 @@ public final class TerrainFrameTimeCheck {
             IPGlobal.enableClientPerformanceAdjustment = clientAdjusts;
             IPGlobal.enableServerPerformanceAdjustment = serverAdjusts;
             context.getInput().resizeWindow(oldSize[0], oldSize[1]);
-            context.runOnClient(client -> client.options.renderDistance().set(oldDistance));
+            context.runOnClient(client -> {
+                client.options.renderDistance().set(oldDistance);
+                client.options.inactivityFpsLimit().set(oldLimit);
+            });
             try { Files.write(output().resolve("terrain-report.txt"), report); }
             catch (IOException e) { throw new AssertionError(e); }
         }
@@ -152,11 +162,7 @@ public final class TerrainFrameTimeCheck {
         context.waitFor(client -> client.levelRenderer.hasRenderedAllSections(), timeout);
         context.takeScreenshot(TestScreenshotOptions.of(image).disableCounterPrefix().withDestinationDir(output()).withSize(WIDTH, HEIGHT));
         context.runOnClient(client -> { frames.clear(); frameStart = 0; measuring = true; });
-        for (int tick = 0; tick < FRAMES; tick++) {
-            // Turning makes the game list the visible terrain again, as in real play.
-            look(context, (float) (20 * Math.sin(tick / 12.0)));
-            context.waitTick();
-        }
+        turn(context);
         String line = context.computeOnClient(client -> {
             measuring = false;
             if (frames.isEmpty()) throw new AssertionError("no frame was measured");
@@ -171,6 +177,14 @@ public final class TerrainFrameTimeCheck {
         });
         report.add(line);
         System.out.println("ImmPtl frame time: " + line);
+    }
+
+    /** Turning makes the game list the visible terrain again, as in real play. */
+    private static void turn(ClientGameTestContext context) {
+        for (int tick = 0; tick < TICKS; tick++) {
+            look(context, (float) (20 * Math.sin(tick / 12.0)));
+            context.waitTick();
+        }
     }
 
     private static void look(ClientGameTestContext context, float yaw) {

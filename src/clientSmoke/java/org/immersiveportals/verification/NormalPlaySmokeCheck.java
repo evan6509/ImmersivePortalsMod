@@ -129,6 +129,17 @@ public final class NormalPlaySmokeCheck {
         expectColor(capture(context, "play-screen"), "turned portal behind an open screen", 3.5, 0, Hue.BLUE);
         context.runOnClient(client -> client.setScreenAndShow(null));
 
+        // Two views show the world where these blocks change, and the main camera does not.
+        world.getServer().runOnServer(server -> {
+            ServerLevel nether = server.getLevel(Level.NETHER);
+            fill(nether, 45, 198, -4, 45, 206, 4, concrete(DyeColor.ORANGE));
+            fill(nether, 116, 198, 5, 124, 206, 5, concrete(DyeColor.LIME));
+        });
+        context.waitTicks(20);
+        BufferedImage changed = capture(context, "play-changed-blocks");
+        expectColor(changed, "wall changed behind the turned portal", 3.5, 0, Hue.ORANGE);
+        expectColor(changed, "wall changed behind the round portal", -2.5, 0, Hue.GREEN);
+
         // A portal onto its own position must continue the scene exactly, also while bobbing.
         world.getServer().runOnServer(server -> {
             portals.forEach(id -> server.overworld().getEntity(id).discard());

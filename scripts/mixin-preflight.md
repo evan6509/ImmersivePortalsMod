@@ -170,6 +170,10 @@ whether their mixins apply; an `APPLIED` target row means the target class was
 defined successfully through Knot, not that a plugin selected every listed
 mixin. Dependencies can execute `preLaunch` callbacks during Knot setup.
 
+Add `-Pclient_sodium_smoke` to any client smoke run to repeat it with Sodium 0.9.1. The checks of
+vanilla's section lists and terrain buffers (replay, allocation, `client_section_buffers`) do not
+apply there, because Sodium replaces both.
+
 For optional integrations without opening the game, run:
 
 ```sh

@@ -42,7 +42,7 @@ No CI, no linters, no formatters, no pre-commit hooks.
 | Core | `IPModEntry` (mod init, RequiemCompat, entity/block reg) | `qouteall.imm_ptl.core` |
 | Peripheral | `PeripheralModEntry` (blocks, items, tabs, chunk gen, biome src) | `qouteall.imm_ptl.peripheral` |
 | Misc Util | `MiscUtilModEntry` (RPC, networking, dim ID init) | `qouteall.q_misc_util` |
-| Sodium compat | `src/sodium/` | compiled only when `enable_sodium=true` |
+| Sodium compat | `src/sodium/` | compiled only when `enable_sodium=true` (the default) |
 | Iris compat | `src/iris/` | compiled only when `enable_iris=true` |
 | GravityChanger compat | `src/gravityChanger/` | compiled only when `enable_gravity_changer=true` |
 
@@ -58,7 +58,7 @@ Server: `IPModEntryDedicatedServer` | ModMenu: `IPModMenuConfigEntry`.
 | `imm_ptl_peripheral.mixins.json` | yes | `IPPeripheralMixinPlugin` | 10 + 8 |
 | `imm_ptl_fabric.mixins.json` | yes | none | 2 + 2 |
 | `imm_ptl_compat.mixins.json` | **no** | `IPCompatMixinPlugin` | 0 (legacy, plugin-gated) |
-| `imm_ptl_sodium.mixins.json` | **no** | `IPCompatMixinPlugin` | 0 + 2 (FlawlessFrames and occlusion hooks; packaged when `enable_sodium=true`) |
+| `imm_ptl_sodium.mixins.json` | with Sodium | `IPCompatMixinPlugin` | 0 + 5 (one Sodium renderer per view; packaged when `enable_sodium=true`, the default) |
 | `imm_ptl_iris.mixins.json` | **no** | `IPCompatMixinPlugin` | 0 + 0 (core adapter supplies view/pipeline integration; packaged when `enable_iris=true`) |
 | `q_misc_util.mixins.json` | yes | none | 3 + 2 |
 
@@ -66,7 +66,7 @@ Access widener: `src/main/resources/imm_ptl.accesswidener`.
 
 ## Optional dependencies
 
-Enable in `gradle.properties`:
+Enable in `gradle.properties` (Sodium is on by default; it is only needed at compile time):
 
 | Flag | Dependency |
 |---|---|
@@ -74,7 +74,7 @@ Enable in `gradle.properties`:
 | `enable_iris=true` | `maven.modrinth:iris:1.11.2+26.2-fabric` |
 | `enable_gravity_changer=true` | `maven.modrinth:gravity-changer-unofficial-port:1.5.0-beta.1-mc26.2` |
 
-`dimlib` and the old qouteall JitPack `gravity_changer` dependency are removed. Vanilla loads the five bundled alternate-dimension definitions; GravityChanger integration targets the unofficial 26.2 port's current attribute API. Iris 1.11.1 rejects Sodium 0.9.1; the corrected Iris 1.11.2 combination passed ordinary-world runs, including Complementary Unbound r5.8.1, before the launch restriction. GravityChanger's movement and pose injection collisions are fixed with `WrapOperation` and pass all-mod no-game preflight; the live rerun remains deferred. Optional compilation, transformation, and ordinary-world shader loading do not establish portal rendering. See `AUDIT_REPAIRS.md` for the verification boundaries.
+`dimlib` and the old qouteall JitPack `gravity_changer` dependency are removed. Vanilla loads the five bundled alternate-dimension definitions; GravityChanger integration targets the unofficial 26.2 port's current attribute API. Iris 1.11.1 rejects Sodium 0.9.1; the corrected Iris 1.11.2 combination passed ordinary-world runs, including Complementary Unbound r5.8.1, before the launch restriction. GravityChanger's movement and pose injection collisions are fixed with `WrapOperation` and pass all-mod no-game preflight; the live rerun remains deferred. Portals were run with Sodium 0.9.1, but not with Iris or GravityChanger. Optional compilation, transformation, and ordinary-world shader loading do not establish portal rendering. See `AUDIT_REPAIRS.md` for the verification boundaries.
 
 ## Key conventions
 

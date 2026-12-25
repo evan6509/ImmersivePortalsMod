@@ -131,7 +131,6 @@ public class MyGameRenderer {
         var gameRenderState = client.gameRenderer.gameRenderState();
         var entityDispatcher = client.getEntityRenderDispatcher();
         var blockEntityDispatcher = client.getBlockEntityRenderDispatcher();
-        var sodiumInvoker = SodiumInterface.invoker;
         var irisInvoker = IrisInterface.invoker;
 
         // Snapshot before changing any owner. A scope may itself be nested inside
@@ -197,7 +196,9 @@ public class MyGameRenderer {
             restoration.restoreWith(() -> ((IEGameRenderState) gameRenderState)
                 .ip_setLevelRenderState(oldLevelRenderState));
 
-            if (!enablePortalCaveCulling || !PortalRendering.shouldEnableSodiumCaveCulling()) {
+            // Sodium finds nothing from a camera inside solid blocks, where a view's camera can be.
+            if (!enablePortalCaveCulling || SodiumInterface.invoker.isSodiumPresent()
+                || !PortalRendering.shouldEnableSodiumCaveCulling()) {
                 client.smartCull = false;
             }
             ieClient.ip_setWorldRenderer(worldRenderer);
@@ -251,12 +252,6 @@ public class MyGameRenderer {
                 // A cold renderer retains its owned terrain buffers. If its lazy
                 // dispatcher is created here, it must not retain a borrowed pool.
             }
-
-            Object newSodiumContext = sodiumInvoker.createNewContext(renderDistance);
-            sodiumInvoker.switchContextWithCurrentWorldRenderer(newSodiumContext);
-            // This must run while the destination renderer is still installed.
-            restoration.restoreWith(() -> sodiumInvoker
-                .switchContextWithCurrentWorldRenderer(newSodiumContext));
 
             restoration.restoreWith(() -> IERenderSystem.ip_setModelViewStack(oldModelViewStack));
             IERenderSystem.ip_setModelViewStack(new Matrix4fStack(16));
