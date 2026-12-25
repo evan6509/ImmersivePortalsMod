@@ -12,6 +12,9 @@ public interface IEGameRenderer {
 
     void ip_setLightmapTextureManager(Lightmap manager);
     
+    /** The hurt, bobbing and nausea movement that renderLevel multiplies into the projection. */
+    org.joml.Matrix4f ip_getViewEffects(net.minecraft.client.renderer.state.level.CameraRenderState camera, float worldPartialTicks);
+
     boolean ip_getDoRenderHand();
     
     void ip_setCamera(Camera camera);

@@ -10,9 +10,17 @@ final class PortalOpeningClipping {
     private PortalOpeningClipping() {}
 
     static Vector4f[] clip(Vector4f[] perimeter, boolean zeroToOne) {
+        return clip(perimeter, zeroToOne, false);
+    }
+
+    /**
+     * @param clampNear Keep geometry between the camera and the near plane by flattening it onto
+     *                  that plane, so an opening does not vanish while the camera passes through it.
+     */
+    static Vector4f[] clip(Vector4f[] perimeter, boolean zeroToOne, boolean clampNear) {
         List<Vector4f> polygon = new ArrayList<>(List.of(perimeter));
         for (Vector4f vertex : polygon) if (!vertex.isFinite()) return new Vector4f[0];
-        for (int plane = 0; plane < 6 && !polygon.isEmpty(); plane++) {
+        for (int plane = 0; plane < (clampNear ? 5 : 6) && !polygon.isEmpty(); plane++) {
             var retained = new ArrayList<Vector4f>();
             Vector4f previous = polygon.getLast();
             float previousDistance = distance(previous, plane, zeroToOne);
@@ -36,6 +44,7 @@ final class PortalOpeningClipping {
             Vector4f divided = new Vector4f(v).div(v.w);
             if (!divided.isFinite()) return new Vector4f[0];
             divided.w = 1;
+            if (clampNear) divided.z = Math.min(divided.z, 1);
             polygon.set(i, divided);
         }
         return polygon.toArray(Vector4f[]::new);

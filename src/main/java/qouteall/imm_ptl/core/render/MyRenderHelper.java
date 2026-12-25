@@ -218,7 +218,8 @@ public class MyRenderHelper {
         }
         
         ClientWorldLoader.getClientWorlds().forEach(world -> {
-            if (!RenderStates.isDimensionRendered(world.dimension())) {
+            // The game only updates the light of the player's world.
+            if (world != client.level) {
                 world.getChunkSource().getLightEngine().runLightUpdates();
             }
         });

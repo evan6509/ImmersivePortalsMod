@@ -81,11 +81,16 @@ public abstract class PortalRenderer {
     public abstract boolean replaceFrameBufferClearing();
     
     protected List<Portal> getPortalsToRender(Matrix4f modelView) {
+        return getPortalsToRender(modelView,
+            client.gameRenderer.gameRenderState().levelRenderState.cameraRenderState.projectionMatrix);
+    }
+    
+    /**
+     * @return The portals of the current world visible to the current camera, nearest first.
+     */
+    public static List<Portal> getPortalsToRender(Matrix4f modelView, Matrix4f projection) {
         Supplier<Frustum> frustumSupplier = Helper.cached(() -> {
-            Frustum frustum = new Frustum(
-                modelView,
-                client.gameRenderer.gameRenderState().levelRenderState.cameraRenderState.projectionMatrix
-            );
+            Frustum frustum = new Frustum(modelView, projection);
             
             Vec3 cameraPos = client.gameRenderer.mainCamera().position();
             frustum.prepare(cameraPos.x, cameraPos.y, cameraPos.z);

@@ -17,9 +17,12 @@ import net.minecraft.client.renderer.Lightmap;
 import net.minecraft.client.renderer.ScreenEffectRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.util.Mth;
 import net.minecraft.util.profiling.Profiler;
+import net.minecraft.world.effect.MobEffects;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -35,6 +38,7 @@ import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.IPCGlobal;
 import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.ducks.IEGameRenderer;
+import qouteall.imm_ptl.core.miscellaneous.IPVanillaCopy;
 import qouteall.imm_ptl.core.portal.animation.ClientPortalAnimationManagement;
 import qouteall.imm_ptl.core.portal.animation.StableClientTimer;
 import qouteall.imm_ptl.core.render.CrossPortalViewRendering;
@@ -64,6 +68,50 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     @Inject(method = "extract", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LightmapRenderStateExtractor;extract(Lnet/minecraft/client/renderer/state/LightmapRenderState;F)V"))
     private void ip_extractPortal(DeltaTracker delta, boolean advance, CallbackInfo ci) {
         SinglePortalView.beforeExtraction();
+    }
+
+    @Shadow
+    private void bobHurt(CameraRenderState camera, PoseStack poseStack) {
+        throw new AssertionError();
+    }
+
+    @Shadow
+    private void bobView(CameraRenderState camera, PoseStack poseStack) {
+        throw new AssertionError();
+    }
+
+    @Shadow
+    private float spinningEffectTime;
+
+    @Shadow
+    private float spinningEffectSpeed;
+
+    /** {@link GameRenderer#renderLevel} */
+    @IPVanillaCopy
+    @Override
+    public Matrix4f ip_getViewEffects(CameraRenderState camera, float worldPartialTicks) {
+        var options = ((GameRenderer) (Object) this).gameRenderState().optionsRenderState;
+        PoseStack bobStack = new PoseStack();
+        bobHurt(camera, bobStack);
+        if (options.bobView) {
+            bobView(camera, bobStack);
+        }
+        Matrix4f result = new Matrix4f(bobStack.last().pose());
+        float portalIntensity = Mth.lerp(
+            worldPartialTicks, minecraft.player.oPortalEffectIntensity, minecraft.player.portalEffectIntensity);
+        float nauseaIntensity = minecraft.player.getEffectBlendFactor(MobEffects.NAUSEA, worldPartialTicks);
+        float intensity = Math.max(portalIntensity, nauseaIntensity)
+            * (options.screenEffectScale * options.screenEffectScale);
+        if (intensity > 0) {
+            float skew = 5 / (intensity * intensity + 5) - intensity * 0.04f;
+            skew *= skew;
+            Vector3f axis = new Vector3f(0, Mth.SQRT_OF_TWO / 2, Mth.SQRT_OF_TWO / 2);
+            float angle = (spinningEffectTime + worldPartialTicks * spinningEffectSpeed) * (float) (Math.PI / 180);
+            result.rotate(angle, axis);
+            result.scale(1 / skew, 1, 1);
+            result.rotate(-angle, axis);
+        }
+        return result;
     }
 
     @Inject(method = "close", at = @At("HEAD"))
@@ -180,7 +228,6 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
             fog, fogColor, renderSky && (!WorldRenderInfo.isRendering() || WorldRenderInfo.getTopRenderInfo().doRenderSky)
         );
         
-        SinglePortalView.composite();
         IPCGlobal.renderer.onBeforeHandRendering(new Matrix4f(modelView));
     }
 

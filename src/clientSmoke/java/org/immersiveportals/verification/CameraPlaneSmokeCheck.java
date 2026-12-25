@@ -194,10 +194,9 @@ public final class CameraPlaneSmokeCheck {
         if (!portal.getUUID().equals(portalId) || !Boolean.TRUE.equals(PortalViewSmokeCheck.readField(owner, "ready"))) return;
         if (frame != owner || !Boolean.TRUE.equals(PortalViewSmokeCheck.readField(owner, "extractionConsumed")))
             throw new AssertionError("camera-plane destination draw was not consumed");
-        @SuppressWarnings("unchecked") var views = (Map<net.minecraft.client.multiplayer.ClientLevel, PortalViewState>) PortalViewSmokeCheck.readField(owner, "views");
-        var view = views.get(ClientWorldLoader.getWorld(Level.NETHER));
+        var view = (PortalViewState) PortalViewSmokeCheck.readField(owner, "view");
         var c = Minecraft.getInstance();
-        if (view == null || view.world == c.level || view.renderer == c.levelRenderer || view.extractor == c.levelExtractor
+        if (view == null || view.world != ClientWorldLoader.getWorld(Level.NETHER) || view.world == c.level || view.renderer == c.levelRenderer || view.extractor == c.levelExtractor
             || PortalViewSmokeCheck.readField(view.extractor, "level") != view.world || !PortalViewState.liveViews().contains(view))
             throw new AssertionError("camera-plane destination did not use real independent world/renderer/extractor");
         if (!retained.contains(view)) retained.add(view);

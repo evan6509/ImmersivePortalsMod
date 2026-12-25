@@ -186,6 +186,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     "world or received marker changed during GPU capture");
             });
             teleportSession = ClientDimensionSwitchSmokeCheck.runIfEnabled(context, world, TIMEOUT);
+            NormalPlaySmokeCheck.runIfEnabled(context, world, TIMEOUT);
             PortalViewSmokeCheck.runIfEnabled(context, world, TIMEOUT);
             RedirectedLightSmokeCheck.runIfEnabled(context, world, TIMEOUT);
             PortalTraversalSmokeCheck.runIfEnabled(context, world, TIMEOUT);

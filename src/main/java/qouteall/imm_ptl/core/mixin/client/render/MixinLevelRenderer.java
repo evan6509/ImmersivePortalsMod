@@ -19,6 +19,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import qouteall.imm_ptl.core.ducks.IEWorldRenderer;
 import qouteall.imm_ptl.core.render.CrossPortalEntityRenderer;
+import qouteall.imm_ptl.core.render.SinglePortalView;
+import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 import qouteall.imm_ptl.core.IPCGlobal;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -65,9 +67,11 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
 
     @WrapOperation(method = "lambda$addMainPass$0", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;executeSolid()V"))
     private void ip_portalsBeforeTranslucency(FeatureRenderDispatcher.PreparedFrame frame, Operation<Void> original) {
-        // Each portal depth owns its feature dispatcher, so the parent frame
-        // remains prepared while its destination is extracted and drawn.
         original.call(frame);
+        if (!WorldRenderInfo.isRendering()) {
+            // Water, glass and particles in front of a portal must blend over its view.
+            SinglePortalView.composite();
+        }
         IPCGlobal.renderer.onBeforeTranslucentRendering(new Matrix4f(RenderSystem.getModelViewStack()));
     }
 

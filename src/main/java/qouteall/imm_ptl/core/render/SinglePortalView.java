@@ -20,7 +20,10 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.fog.FogRenderer;
 import net.minecraft.client.renderer.state.LightmapRenderState;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector4f;
 import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.IPGlobal;
@@ -28,37 +31,53 @@ import qouteall.imm_ptl.core.ducks.IECamera;
 import qouteall.imm_ptl.core.ducks.IEGameRenderer;
 import qouteall.imm_ptl.core.ducks.IEMinecraftClient;
 import qouteall.imm_ptl.core.ducks.IEWorldRenderer;
-import qouteall.imm_ptl.core.portal.Mirror;
 import qouteall.imm_ptl.core.portal.Portal;
-import qouteall.imm_ptl.core.portal.shape.RectangularPortalShape;
 import qouteall.imm_ptl.core.render.renderer.PortalRenderer;
+import qouteall.imm_ptl.core.render.context_management.PortalRendering;
+import qouteall.imm_ptl.core.render.context_management.RenderStates;
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.function.Consumer;
-import java.util.IdentityHashMap;
-import java.util.Map;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.multiplayer.ClientLevel;
 
 /**
- * Translation-only view owners retained per active depth. Destination extraction and drawing
- * finish before outer extraction starts. Every view has independent extracted
- * particle and chunk outputs, including while its parent's draw is pending.
+ * Draws the world behind each visible portal into its own target, and composes that target
+ * through the portal's opening. The views of the main camera are drawn before the outer
+ * extraction starts, and composed after the outer solid terrain. Portals inside a view are
+ * drawn and composed right after that view, one depth at a time.
  */
 public final class SinglePortalView implements AutoCloseable {
+    /** Each portal seen by the main camera keeps a window-sized target until composition. */
+    private static final int MAX_ROOT_VIEWS = 8;
+    /** Every retained view holds its own terrain buffers. */
+    private static final int MAX_RETAINED_VIEWS = 16;
+    private static final long IDLE_VIEW_NANOS = 10_000_000_000L;
+
+    /** The frame of the first portal; it also owns the frames of deeper portals. */
     private static SinglePortalView instance;
+    /** Frames of the other portals visible to the main camera. */
+    private static final List<SinglePortalView> otherRoots = new ArrayList<>();
+    private static final List<RetainedView> retainedViews = new ArrayList<>();
     private static SinglePortalView activeFrame;
     private static final Set<UUID> automaticPath = new HashSet<>();
     private static int automaticViewCount;
+    private static int rootIndex;
+    private static int unusedRoots;
+    /** View bobbing, hurt and nausea movement of the main camera. */
+    private static Matrix4f viewEffects = new Matrix4f();
+
     private SinglePortalView nextDepth;
     private boolean extractionConsumed;
     private final Minecraft client = Minecraft.getInstance();
     private final SecondaryFrameBuffer target = new SecondaryFrameBuffer();
-    private final Map<ClientLevel, PortalViewState> views = new IdentityHashMap<>();
+    private PortalViewState view;
     private final CrossFrameResourcePool resources = new CrossFrameResourcePool(3);
     private final ProjectionMatrixBuffer projection = new ProjectionMatrixBuffer("portal view");
     private final GlobalSettingsUniform globals = new GlobalSettingsUniform();
@@ -66,6 +85,7 @@ public final class SinglePortalView implements AutoCloseable {
     private final LightmapRenderState lightState = new LightmapRenderState();
     private final LightmapRenderStateExtractor lightExtractor = new LightmapRenderStateExtractor(client.gameRenderer, client);
     private final StagedVertexBuffer geometry = new StagedVertexBuffer(() -> "Portal opening", 4096);
+    /** Triangle list in device coordinates. */
     private Vector4f[] opening;
     private boolean ready;
     private static final RenderPipeline COMPOSITE = RenderPipelines.register(RenderPipeline.builder()
@@ -91,72 +111,139 @@ public final class SinglePortalView implements AutoCloseable {
         }
     }
 
+    /**
+     * Terrain meshes and visibility belong to one camera path. A view therefore stays with its
+     * portal while that portal is visible, and moves to another portal once it is idle.
+     */
+    private static final class RetainedView {
+        final PortalViewState state;
+        UUID portal;
+        int depth;
+        Vec3 cameraPos;
+        int lastFrame = -1;
+        long lastNanos;
+        boolean active;
+
+        RetainedView(PortalViewState state) {
+            this.state = state;
+        }
+
+        boolean isIdle() {
+            return !active && lastFrame < RenderStates.frameIndex - 1;
+        }
+    }
+
+    private static RetainedView acquireView(ClientLevel world, Portal portal, int depth, Vec3 cameraPos) {
+        RetainedView chosen = null;
+        for (RetainedView candidate : retainedViews) {
+            if (candidate.state.world == world && !candidate.active
+                && candidate.depth == depth && portal.getUUID().equals(candidate.portal)) {
+                chosen = candidate;
+                break;
+            }
+        }
+        if (chosen == null) {
+            for (RetainedView candidate : retainedViews) {
+                if (candidate.state.world == world && candidate.isIdle() && (chosen == null
+                    || candidate.cameraPos.distanceToSqr(cameraPos) < chosen.cameraPos.distanceToSqr(cameraPos))) {
+                    chosen = candidate;
+                }
+            }
+        }
+        if (chosen == null) {
+            // Portals that the player sees directly take precedence over portals inside portals.
+            int reserved = depth > 1 ? unusedRoots : 0;
+            if (retainedViews.size() + reserved >= MAX_RETAINED_VIEWS) {
+                RetainedView oldest = retainedViews.stream().filter(RetainedView::isIdle)
+                    .min(java.util.Comparator.comparingInt(v -> v.lastFrame)).orElse(null);
+                if (oldest == null) return null;
+                retainedViews.remove(oldest);
+                oldest.state.close();
+            }
+            chosen = new RetainedView(new PortalViewState(world));
+            retainedViews.add(chosen);
+        }
+        chosen.portal = portal.getUUID();
+        chosen.depth = depth;
+        chosen.cameraPos = cameraPos;
+        chosen.lastFrame = RenderStates.frameIndex;
+        chosen.lastNanos = System.nanoTime();
+        return chosen;
+    }
+
+    private static void closeIdleViews() {
+        long now = System.nanoTime();
+        for (RetainedView candidate : List.copyOf(retainedViews)) {
+            if (!candidate.active && now - candidate.lastNanos > IDLE_VIEW_NANOS) {
+                retainedViews.remove(candidate);
+                candidate.state.close();
+            }
+        }
+    }
+
     public static void beforeExtraction() {
         Minecraft client = Minecraft.getInstance();
         if (instance != null) instance.ready = false;
-        if (client.level == null || client.player == null || client.gui.screen() != null
-            || IPGlobal.renderMode != IPGlobal.RenderMode.normal || IPGlobal.maxPortalLayer <= 0
-            || TransformationManager.isIsometricView || IPGlobal.portalRenderLimit <= 0) return;
-        Portal portal = null;
-        for (var entity : client.level.entitiesForRendering()) {
-            if (entity instanceof Portal p && eligible(p, client)) { portal = p; break; }
-        }
-        if (portal == null) return;
-        if (instance == null) instance = new SinglePortalView();
+        for (SinglePortalView root : otherRoots) root.ready = false;
+        closeIdleViews();
         automaticPath.clear();
         automaticViewCount = 0;
-        Portal root = portal;
-        renderDestination(root, draw -> drawWithChildren(root, draw));
+        if (client.level == null || client.player == null
+            || IPGlobal.renderMode == IPGlobal.RenderMode.none || IPGlobal.maxPortalLayer <= 0
+            || TransformationManager.isIsometricView || IPGlobal.portalRenderLimit <= 0) return;
+        CameraRenderState camera = extractMainCamera();
+        List<Portal> portals = PortalRenderer.getPortalsToRender(camera.viewRotationMatrix, drawnProjection(camera))
+            .stream().filter(SinglePortalView::isSupported).limit(MAX_ROOT_VIEWS).toList();
+        for (int i = 0; i < portals.size() && automaticViewCount < IPGlobal.portalRenderLimit; i++) {
+            Portal root = portals.get(i);
+            rootIndex = i;
+            unusedRoots = portals.size() - i - 1;
+            try {
+                renderDestination(root, draw -> drawWithChildren(root, draw));
+            }
+            finally {
+                rootIndex = 0;
+                unusedRoots = 0;
+            }
+        }
     }
 
-    /** Rectangular children consumed in order after drawing their parent. */
+    /** Draws a view, then the portals inside it from near to far. */
     private static void drawWithChildren(Portal portal, Runnable draw) {
         automaticPath.add(portal.getUUID());
         automaticViewCount++;
         try {
             draw.run();
             SinglePortalView parent = activeFrame;
-            if (parent.nextDepth != null) parent.nextDepth.ready = false;
-            if (automaticPath.size() >= IPGlobal.maxPortalLayer || automaticViewCount >= IPGlobal.portalRenderLimit) return;
-            var client = Minecraft.getInstance();
-            var candidates = new java.util.ArrayList<Portal>();
-            for (var entity : client.level.entitiesForRendering()) {
-                if (entity instanceof Portal child && !automaticPath.contains(child.getUUID()) && eligible(child, client)) candidates.add(child);
-            }
-            candidates.sort(java.util.Comparator.comparingDouble(child -> child.getDistanceToNearestPointInPortal(client.gameRenderer.mainCamera().position())));
-            for (Portal child : candidates) {
+            SinglePortalView child = parent.childFrame(false);
+            if (child != null) child.ready = false;
+            if (automaticPath.size() >= PortalRendering.getMaxPortalLayer() || automaticViewCount >= IPGlobal.portalRenderLimit) return;
+            var camera = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
+            for (Portal inner : PortalRenderer.getPortalsToRender(camera.viewRotationMatrix, camera.projectionMatrix)) {
                 if (automaticViewCount >= IPGlobal.portalRenderLimit) break;
-                renderDestination(child, childDraw -> drawWithChildren(child, childDraw));
-                if (parent.nextDepth != null && parent.nextDepth.ready) {
+                if (automaticPath.contains(inner.getUUID()) || !isSupported(inner)) continue;
+                renderDestination(inner, childDraw -> drawWithChildren(inner, childDraw));
+                child = parent.childFrame(false);
+                if (child != null && child.ready) {
                     // Child scopes restored the parent target, uniforms and owners.
                     // Sample the child at the same screen pixel through its aperture.
-                    parent.nextDepth.drawOpening();
+                    child.drawOpening();
                 }
             }
         }
         finally { automaticPath.remove(portal.getUUID()); }
     }
 
-    private static boolean eligible(Portal p, Minecraft client) {
-        return p.isPortalValid() && p.isVisible()
-            && PortalRenderer.PORTAL_RENDERING_PREDICATE.invoker().test(p) && !(p instanceof Mirror) && !p.hasScaling()
-            && p.getPortalShape() instanceof RectangularPortalShape
-            && p.getRotation() == null && !p.isFuseView()
-            && p.getWidth() > 0 && p.getHeight() > 0
-            && p.isRoughlyVisibleTo(client.gameRenderer.mainCamera().position())
-            && p.getDistanceToNearestPointInPortal(client.gameRenderer.mainCamera().position()) < 64;
+    /** A fuse view shares depth with the world around it, which needs another composition. */
+    private static boolean isSupported(Portal portal) {
+        return portal.isPortalValid() && !portal.isFuseView();
     }
 
     /** Scoped destination draw; the caller may decorate submission with profiling or failure handling. */
     public static void renderDestination(Portal portal, Consumer<Runnable> submission) {
         SinglePortalView parent = activeFrame;
-        if (!eligible(portal, Minecraft.getInstance())) throw new IllegalArgumentException("Unsupported portal view");
-        if (instance == null) instance = new SinglePortalView();
-        SinglePortalView frame = instance;
-        if (parent != null) {
-            if (parent.nextDepth == null) parent.nextDepth = new SinglePortalView();
-            frame = parent.nextDepth;
-        }
+        if (!isSupported(portal)) throw new IllegalArgumentException("Unsupported portal view");
+        SinglePortalView frame = parent != null ? parent.childFrame(true) : rootFrame(rootIndex);
         frame.extractionConsumed = false;
         activeFrame = frame;
         try {
@@ -167,49 +254,113 @@ public final class SinglePortalView implements AutoCloseable {
         }
     }
 
+    private static SinglePortalView rootFrame(int index) {
+        if (instance == null) instance = new SinglePortalView();
+        if (index == 0) return instance;
+        while (otherRoots.size() < index) otherRoots.add(new SinglePortalView());
+        return otherRoots.get(index - 1);
+    }
+
+    private SinglePortalView childFrame(boolean create) {
+        // Children are composed before the next root is drawn, so roots can share their frames.
+        SinglePortalView owner = otherRoots.contains(this) ? instance : this;
+        if (owner.nextDepth == null && create) owner.nextDepth = new SinglePortalView();
+        return owner.nextDepth;
+    }
+
+    private static CameraRenderState extractMainCamera() {
+        Minecraft client = Minecraft.getInstance();
+        var camera = client.gameRenderer.mainCamera();
+        var state = new CameraRenderState();
+        camera.extractRenderState(state, camera.getCameraEntityPartialTicks(client.getDeltaTracker()));
+        viewEffects = ((IEGameRenderer) client.gameRenderer)
+            .ip_getViewEffects(state, client.getDeltaTracker().getGameTimeDeltaPartialTick(false));
+        return state;
+    }
+
+    /** The projection used to rasterize the main camera's world. */
+    private static Matrix4f drawnProjection(CameraRenderState mainCamera) {
+        return new Matrix4f(mainCamera.projectionMatrix).mul(viewEffects);
+    }
+
+    /**
+     * Bobbing moves the camera by a distance in the main camera's world. That distance grows
+     * with the scale of the portals that the view passes through.
+     */
+    private static Matrix4f destinationProjection() {
+        float scale = (float) PortalRendering.getExtraModelViewScaling();
+        Matrix4f effects = new Matrix4f(viewEffects);
+        effects.setTranslation(effects.m30() * scale, effects.m31() * scale, effects.m32() * scale);
+        return new Matrix4f(RenderStates.basicProjectionMatrix).mul(effects);
+    }
+
+    private static Vector4f[] projectOpening(Portal portal, Vec3 cameraPos, Matrix4f mvp, boolean nested) {
+        boolean zeroToOne = RenderSystem.getDevice().getDeviceInfo().isZZeroToOne();
+        var triangles = new ArrayList<Vector4f>();
+        portal.renderViewAreaMesh(portal.getOriginPos().subtract(cameraPos), (x0, y0, z0, x1, y1, z1, x2, y2, z2) -> {
+            Vector4f[] corners = {
+                mvp.transform(new Vector4f((float) x0, (float) y0, (float) z0, 1)),
+                mvp.transform(new Vector4f((float) x1, (float) y1, (float) z1, 1)),
+                mvp.transform(new Vector4f((float) x2, (float) y2, (float) z2, 1))
+            };
+            // The near plane of a nested view is its parent's exit, which really hides geometry.
+            Vector4f[] polygon = PortalOpeningClipping.clip(corners, zeroToOne, !nested);
+            for (int i = 1; i + 1 < polygon.length; i++) {
+                triangles.add(polygon[0]);
+                triangles.add(polygon[i]);
+                triangles.add(polygon[i + 1]);
+            }
+        });
+        return triangles.toArray(Vector4f[]::new);
+    }
+
     private void extractAndDraw(Portal portal, Consumer<Runnable> submission, boolean nested) {
         ready = false;
         var sourceCamera = client.gameRenderer.mainCamera();
-        var cameraState = new CameraRenderState();
-        sourceCamera.extractRenderState(cameraState, 1);
-        if (!cameraState.cullFrustum.isVisible(portal.getThinBoundingBox())) return;
         // The parent terrain was drawn with an oblique near plane. Its aperture
         // must use that exact depth projection, rather than the fresh vanilla one.
-        var sourceState = nested ? client.gameRenderer.gameRenderState().levelRenderState.cameraRenderState : cameraState;
-        Matrix4f mvp = new Matrix4f(sourceState.projectionMatrix).mul(sourceState.viewRotationMatrix);
-        var vertices = portal.getFourVerticesLocal(0);
-        var perimeter = new Vector4f[4];
-        // Portal vertices use a grid order; clipping needs their perimeter.
-        int[] order = {0, 1, 3, 2};
-        for (int i = 0; i < 4; i++) {
-            var relative = portal.position().add(vertices[order[i]]).subtract(sourceCamera.position());
-            perimeter[i] = mvp.transform(new Vector4f((float) relative.x, (float) relative.y, (float) relative.z, 1));
-        }
-        opening = PortalOpeningClipping.clip(perimeter, RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
-        if (opening.length < 3) return;
+        var sourceState = nested ? client.gameRenderer.gameRenderState().levelRenderState.cameraRenderState : extractMainCamera();
+        Matrix4f mvp = (nested ? new Matrix4f(sourceState.projectionMatrix) : drawnProjection(sourceState))
+            .mul(sourceState.viewRotationMatrix);
+        opening = projectOpening(portal, sourceCamera.position(), mvp, nested);
+        if (opening.length == 0) return;
+        var world = ClientWorldLoader.getWorld(portal.getDestDim());
+        var pos = portal.transformPoint(sourceCamera.position());
+        var retained = acquireView(world, portal, PortalRendering.getPortalLayer() + 1, pos);
+        if (retained == null) return;
+        view = retained.state;
         target.prepare();
         var oldTarget = client.gameRenderer.mainRenderTarget();
         var oldProjection = RenderSystem.getProjectionMatrixBuffer();
         var oldProjectionType = RenderSystem.getProjectionType();
         var oldGlobals = RenderSystem.getGlobalSettingsUniform();
         var oldFog = RenderSystem.getShaderFog();
+        var oldLights = RenderSystem.getShaderLights();
+        var oldLighting = client.level.dimensionType().cardinalLightType();
         var oldColorOverride = RenderSystem.outputColorTextureOverride;
         var oldDepthOverride = RenderSystem.outputDepthTextureOverride;
         try (var restore = new MyGameRenderer.RestorationScope()) {
             restore.restoreWith(() -> RenderSystem.outputDepthTextureOverride = oldDepthOverride);
             restore.restoreWith(() -> RenderSystem.outputColorTextureOverride = oldColorOverride);
+            restore.restoreWith(() -> RenderSystem.setShaderLights(oldLights));
+            restore.restoreWith(() -> client.gameRenderer.lighting().updateLevel(oldLighting));
             restore.restoreWith(() -> RenderSystem.setShaderFog(oldFog));
             restore.restoreWith(() -> RenderSystem.setGlobalSettingsUniform(oldGlobals));
             restore.restoreWith(() -> RenderSystem.setProjectionMatrix(oldProjection, oldProjectionType));
             restore.restoreWith(() -> ((IEMinecraftClient) client).ip_setFrameBuffer(oldTarget));
-            var world = ClientWorldLoader.getWorld(portal.getDestDim());
-            var pos = portal.transformPoint(sourceCamera.position());
-            var view = views.computeIfAbsent(world, PortalViewState::new);
+            restore.restoreWith(() -> retained.active = false);
+            retained.active = true;
+            PortalRendering.pushPortalLayer(portal);
+            restore.restoreWith(PortalRendering::popPortalLayer);
+            PortalRendering.onBeginPortalWorldRendering();
+            client.gameRenderer.lighting().updateLevel(world.dimensionType().cardinalLightType());
             var destinationRenderer = view.renderer;
             var retainedSections = destinationRenderer.visibleSections();
             MyGameRenderer.renderWorldNew(new WorldRenderInfo.Builder().setWorld(world).setCameraPos(pos)
+                .setCameraTransformation(portal.getAdditionalCameraTransformation())
+                .setDescription(portal.getDiscriminator())
                 .setRenderDistance(client.options.getEffectiveRenderDistance()).setDoRenderHand(false)
-                .setEnableViewBobbing(false).setOverwriteCameraTransformation(false).build(), view, ignored -> {
+                .setOverwriteCameraTransformation(false).build(), view, ignored -> {
                 var camera = client.gameRenderer.mainCamera();
                 ((IECamera) camera).ip_copyPortalView(sourceCamera, pos, world);
                 var renderer = client.levelRenderer;
@@ -230,52 +381,59 @@ public final class SinglePortalView implements AutoCloseable {
                     if (state == ((IEWorldRenderer) ClientWorldLoader.getWorldRenderer(portal.level().dimension())).ip_getLevelRenderState()) {
                         throw new IllegalStateException("Portal destination shared outer render state");
                     }
-                    camera.extractRenderState(state.cameraRenderState, 1);
-                    state.cameraRenderState.fogType = camera.getFluidInCamera();
-                    state.cameraRenderState.fogData = fog.setupFog(camera, client.options.getEffectiveRenderDistance(),
+                    var cameraState = state.cameraRenderState;
+                    camera.extractRenderState(cameraState, 1);
+                    faceTransformedView((IECamera) camera, cameraState);
+                    cameraState.fogType = camera.getFluidInCamera();
+                    cameraState.fogData = fog.setupFog(camera, client.options.getEffectiveRenderDistance(),
                         client.getDeltaTracker(), 0, world);
                     client.levelExtractor.extract(client.getDeltaTracker(), camera,
                         client.getDeltaTracker().getGameTimeDeltaPartialTick(false));
-                    var keepNormal = portal.getNormal().scale(-1);
-                    var exitOffset = portal.getDestPos().subtract(pos);
-                    var normalInView = state.cameraRenderState.viewRotationMatrix.transformDirection(keepNormal.toVector3f());
-                    var exitPlane = new Vector4f(normalInView, (float) -keepNormal.dot(exitOffset));
-                    state.cameraRenderState.projectionMatrix = CameraProjection.withPortalNearPlane(
-                        state.cameraRenderState.projectionMatrix, exitPlane, RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
+                    cameraState.projectionMatrix = CameraProjection.clipNearPlane(destinationProjection(),
+                        cameraState.viewRotationMatrix, pos, PortalRendering.getActiveClippingPlane(),
+                        RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
                     lightExtractor.tick();
                     lightExtractor.extract(lightState, 1);
                     ((IEGameRenderer) client.gameRenderer).ip_getLightmapTextureManager().render(lightState);
                     globals.update(target.fb.width, target.fb.height, 0, world.getGameTime(), client.getDeltaTracker(), 0, pos, false);
-                    RenderSystem.setProjectionMatrix(projection.getBuffer(new Matrix4f(state.cameraRenderState.projectionMatrix)), ProjectionType.PERSPECTIVE);
-                    fog.updateBuffer(state.cameraRenderState.fogData);
+                    RenderSystem.setProjectionMatrix(projection.getBuffer(new Matrix4f(cameraState.projectionMatrix)), ProjectionType.PERSPECTIVE);
+                    fog.updateBuffer(cameraState.fogData);
                     submission.accept(() -> {
                         if (extractionConsumed) throw new IllegalStateException("Portal extraction already drawn");
-                        renderer.render(resources, client.getDeltaTracker(), false, state.cameraRenderState,
-                            state.cameraRenderState.viewRotationMatrix, fog.getBuffer(FogRenderer.FogMode.WORLD),
-                            state.cameraRenderState.fogData.color, true);
+                        renderer.render(resources, client.getDeltaTracker(), false, cameraState,
+                            cameraState.viewRotationMatrix, fog.getBuffer(FogRenderer.FogMode.WORLD),
+                            cameraState.fogData.color, true);
                         extractionConsumed = true;
                     });
                     ready = extractionConsumed;
                 }
             });
+            PortalRendering.onEndPortalWorldRendering();
         }
     }
 
-    /** Called while the outer world's depth attachment still contains terrain depth. */
+    /** Particles, name tags and similar quads face the camera as it appears through the portals. */
+    private static void faceTransformedView(IECamera camera, CameraRenderState state) {
+        Matrix3f toWorld = new Matrix3f(state.viewRotationMatrix).invert();
+        // A mirror image has no rotation; flip one axis and let the view mirror the quad back.
+        if (toWorld.determinant() < 0) toWorld.scale(-1, 1, 1);
+        camera.ip_setBillboardOrientation(new Quaternionf().setFromUnnormalized(toWorld));
+        state.orientation.setFromUnnormalized(toWorld);
+    }
+
+    /** Called while the outer world's depth attachment contains its solid terrain. */
     public static void composite() {
-        if (instance != null && instance.ready) instance.drawOpening();
+        if (instance == null) return;
+        if (instance.ready) instance.drawOpening();
+        for (SinglePortalView root : otherRoots) {
+            if (root.ready) root.drawOpening();
+        }
     }
 
     private void drawOpening() {
         var draw = geometry.appendDraw(DefaultVertexFormat.POSITION, PrimitiveTopology.TRIANGLES, null);
         var writer = geometry.getVertexBuilder(draw);
-        // A clipped convex rectangle can have more than four vertices.
-        for (int i = 1; i + 1 < opening.length; i++) {
-            for (int index : new int[]{0, i, i + 1}) {
-                Vector4f v = opening[index];
-                writer.addVertex(v.x, v.y, v.z);
-            }
-        }
+        for (Vector4f v : opening) writer.addVertex(v.x, v.y, v.z);
         try {
             geometry.upload();
             var info = geometry.getExecuteInfo(draw);
@@ -294,21 +452,32 @@ public final class SinglePortalView implements AutoCloseable {
     }
 
     public static void cleanUp() {
-        SinglePortalView previous = instance;
+        List<AutoCloseable> closing = new ArrayList<>(otherRoots);
+        if (instance != null) closing.add(instance);
+        for (RetainedView retained : retainedViews) closing.add(retained.state);
         instance = null;
-        if (previous != null) previous.close();
+        otherRoots.clear();
+        retainedViews.clear();
+        try (var scope = new MyGameRenderer.RestorationScope()) {
+            for (AutoCloseable owner : closing) {
+                scope.restoreWith(() -> {
+                    try { owner.close(); }
+                    catch (RuntimeException e) { throw e; }
+                    catch (Exception e) { throw new IllegalStateException(e); }
+                });
+            }
+        }
     }
 
     public static void disposeWorld(ClientLevel world) {
-        if (instance == null) return;
-        instance.disposeViewWorld(world);
-    }
-
-    private void disposeViewWorld(ClientLevel world) {
-        ready = false;
-        var view = views.remove(world);
-        if (view != null) view.close();
-        if (nextDepth != null) nextDepth.disposeViewWorld(world);
+        for (SinglePortalView frame = instance; frame != null; frame = frame.nextDepth) frame.ready = false;
+        for (SinglePortalView root : otherRoots) root.ready = false;
+        for (RetainedView retained : List.copyOf(retainedViews)) {
+            if (retained.state.world == world) {
+                retainedViews.remove(retained);
+                retained.state.close();
+            }
+        }
     }
 
     @Override public void close() {
@@ -316,8 +485,7 @@ public final class SinglePortalView implements AutoCloseable {
             nextDepth.close();
             nextDepth = null;
         }
-        for (PortalViewState view : views.values()) view.close();
-        views.clear();
+        view = null;
         resources.close();
         projection.close();
         globals.close();

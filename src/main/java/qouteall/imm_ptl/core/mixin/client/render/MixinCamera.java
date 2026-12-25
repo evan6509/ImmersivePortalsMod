@@ -70,13 +70,34 @@ public abstract class MixinCamera implements IECamera {
         hudFov = snapshot.hudFov;
         var window = net.minecraft.client.Minecraft.getInstance().getWindow();
         projection.setupPerspective(0.05f, depthFar, fov, window.getWidth(), window.getHeight());
-        cullFrustum = new Frustum(source.getCullFrustum());
+        // The stacked portal transformations rotate or mirror the culled area as well.
+        cullFrustum = new Frustum(TransformationManager.processTransformation(
+            (Camera) (Object) this, getViewRotationMatrix(new Matrix4f())), createProjectionMatrixForCulling());
         cullFrustum.prepare(pos.x, pos.y, pos.z);
         ((Camera) (Object) this).attributeProbe().tick(world, pos);
     }
 
     @Shadow
     public abstract Matrix4f getViewRotationMatrix(Matrix4f destination);
+
+    @Shadow
+    private Matrix4f createProjectionMatrixForCulling() {
+        throw new AssertionError();
+    }
+
+    @Shadow @Final private org.joml.Quaternionf rotation;
+    @Shadow private float xRot;
+    @Shadow private float yRot;
+
+    @Override
+    public void ip_setBillboardOrientation(org.joml.Quaternionf orientation) {
+        // Fill vanilla's matrix cache first; it is derived from the rotation replaced below.
+        getViewRotationMatrix(new Matrix4f());
+        rotation.set(orientation);
+        org.joml.Vector3f forward = rotation.transform(new org.joml.Vector3f(0, 0, -1));
+        xRot = (float) Math.toDegrees(-Math.asin(Math.clamp(forward.y, -1f, 1f)));
+        yRot = (float) Math.toDegrees(Math.atan2(-forward.x, forward.z));
+    }
 
     @Unique
     private boolean ip_hasAdditionalViewTransform() {
