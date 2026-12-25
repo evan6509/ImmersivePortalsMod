@@ -8,7 +8,8 @@
     "main": ["org.immersiveportals.verification.InitialChunkAttachmentSmokeCheck"],
     "fabric-client-gametest": [
       "org.immersiveportals.verification.ClientStartupSmokeTest",
-      "org.immersiveportals.verification.ClientWorldSmokeTest"
+      "org.immersiveportals.verification.ClientWorldSmokeTest",
+      "org.immersiveportals.verification.ClientLoopbackSmokeTest"
     ]
   },
   "depends": {
@@ -17,5 +18,8 @@
     "java": ">=25",
     "immersive_portals": "*",
     "fabric-client-gametest-api-v1": "*"
-  }
+  },
+  "mixins": [
+    "immptl_client_smoke.mixins.json"
+  ]
 }

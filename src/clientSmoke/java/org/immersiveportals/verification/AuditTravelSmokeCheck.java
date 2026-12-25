@@ -329,6 +329,9 @@ public final class AuditTravelSmokeCheck {
         var remote = ClientWorldLoader.getWorld(Level.NETHER);
         Entity vehicle = new ArmorStand(remote, 128, 80, 128);
         Entity passenger = EntityTypes.CHICKEN.create(remote, EntitySpawnReason.COMMAND);
+        // 26.2 clients receive entity IDs from the server; local construction leaves them unset.
+        vehicle.setId(-910_001);
+        passenger.setId(-910_002);
         expect(passenger != null && passenger.startRiding(vehicle, true, false), "could not assemble client riding fixture");
         var packet = new ClientboundSetPassengersPacket(vehicle);
         passenger.stopRiding();

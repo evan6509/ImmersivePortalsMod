@@ -14,7 +14,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.Lightmap;
-import net.minecraft.client.renderer.ProjectionMatrixBuffer;
 import net.minecraft.client.renderer.ScreenEffectRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -41,7 +40,7 @@ import qouteall.imm_ptl.core.portal.animation.StableClientTimer;
 import qouteall.imm_ptl.core.render.CrossPortalViewRendering;
 import qouteall.imm_ptl.core.render.GuiPortalRendering;
 import qouteall.imm_ptl.core.render.MyRenderHelper;
-import qouteall.imm_ptl.core.render.RenderViewResources;
+import qouteall.imm_ptl.core.render.SinglePortalView;
 import qouteall.imm_ptl.core.render.context_management.RenderStates;
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 import qouteall.imm_ptl.core.render.renderer.PortalRenderer;
@@ -62,6 +61,16 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     @Final
     private Minecraft minecraft;
     
+    @Inject(method = "extract", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LightmapRenderStateExtractor;extract(Lnet/minecraft/client/renderer/state/LightmapRenderState;F)V"))
+    private void ip_extractPortal(DeltaTracker delta, boolean advance, CallbackInfo ci) {
+        SinglePortalView.beforeExtraction();
+    }
+
+    @Inject(method = "close", at = @At("HEAD"))
+    private void ip_closePortalView(CallbackInfo ci) {
+        SinglePortalView.cleanUp();
+    }
+
     @Override
     public void ip_prepareFrame(DeltaTracker deltaTracker, boolean renderWorldIn) {
         Profiler.get().push("ip_pre_total_render");
@@ -171,13 +180,8 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
             fog, fogColor, renderSky && (!WorldRenderInfo.isRendering() || WorldRenderInfo.getTopRenderInfo().doRenderSky)
         );
         
+        SinglePortalView.composite();
         IPCGlobal.renderer.onBeforeHandRendering(new Matrix4f(modelView));
-    }
-
-    @WrapOperation(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ProjectionMatrixBuffer;getBuffer(Lorg/joml/Matrix4f;)Lcom/mojang/blaze3d/buffers/GpuBufferSlice;", ordinal = 0))
-    private GpuBufferSlice ip_captureDrawProjection(ProjectionMatrixBuffer buffer, Matrix4f projection, Operation<GpuBufferSlice> original) {
-        RenderViewResources.recordProjection(projection);
-        return original.call(buffer, projection);
     }
 
     @WrapWithCondition(method = "renderLevel", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/CommandEncoder;clearDepthTexture(Lcom/mojang/blaze3d/textures/GpuTexture;D)V"))
@@ -193,7 +197,9 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     //resize all world renderers when resizing window
     @Inject(method = "Lnet/minecraft/client/renderer/GameRenderer;resize(II)V", at = @At("RETURN"))
     private void onOnResized(int int_1, int int_2, CallbackInfo ci) {
-        RenderViewResources.resize(int_1, int_2);
+        for (var view : qouteall.imm_ptl.core.render.PortalViewState.liveViews()) {
+            view.renderer.resize(int_1, int_2);
+        }
         if (ClientWorldLoader.getIsInitialized()) {
             ClientWorldLoader.WORLD_RENDERER_MAP.values().stream()
                 .filter(

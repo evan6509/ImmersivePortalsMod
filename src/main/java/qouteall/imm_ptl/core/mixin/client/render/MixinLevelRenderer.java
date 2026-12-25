@@ -34,6 +34,20 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
     @Final
     private EntityRenderDispatcher entityRenderDispatcher;
 
+    @Shadow @Final @Mutable
+    private net.minecraft.client.renderer.feature.FeatureRenderDispatcher featureRenderDispatcher;
+
+    @Override
+    public net.minecraft.client.renderer.feature.FeatureRenderDispatcher ip_getFeatureDispatcher() {
+        return featureRenderDispatcher;
+    }
+
+    @Override
+    public void ip_setFeatureDispatcher(net.minecraft.client.renderer.feature.FeatureRenderDispatcher dispatcher) {
+        featureRenderDispatcher = dispatcher;
+    }
+
+
     @Shadow
     @Final
     @Mutable

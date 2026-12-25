@@ -225,13 +225,13 @@ public final class ClientDimensionSwitchSmokeCheck {
         return markerPos;
     }
 
-    private static Owners owners(Minecraft client) {
+    static Owners owners(Minecraft client) {
         return new Owners(client.level, client.levelRenderer, client.levelExtractor,
             ((IEWorldRenderer) client.levelRenderer).ip_getLevelRenderState(),
             ((IEGameRenderer) client.gameRenderer).ip_getLightmapTextureManager());
     }
 
-    private static void assertActiveOwners(Minecraft client, Owners owners) {
+    static void assertActiveOwners(Minecraft client, Owners owners) {
         expect(client.level == owners.world() && client.player != null && client.player.level() == owners.world()
             && client.levelRenderer == owners.renderer() && client.levelExtractor == owners.extractor(),
             "physical world/player/renderer/extractor ownership disagrees");

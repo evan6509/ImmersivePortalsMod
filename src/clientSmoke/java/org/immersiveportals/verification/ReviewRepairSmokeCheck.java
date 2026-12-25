@@ -29,6 +29,7 @@ import java.util.Map;
 /** Review regressions checked on the disposable integrated world's server and client threads. */
 public final class ReviewRepairSmokeCheck {
     public static void runIfEnabled(MinecraftServer server, ServerPlayer player) {
+        DimStackRejectionSmokeCheck.runIfEnabled(server, player);
         if (!Boolean.getBoolean("immptl.clientSmoke.pr_repairs")) return;
         for (ServerLevel level : server.getAllLevels()) {
             expect(McHelper.getMinSectionY(level) == level.getMinSectionY(),

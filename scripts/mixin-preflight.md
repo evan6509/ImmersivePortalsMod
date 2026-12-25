@@ -1,7 +1,152 @@
 # Required mixin application checks
 
-The user is playing Minecraft and has prohibited additional instances. Use the
-standalone checks below; defer all game-launch commands until that constraint is lifted.
+Phase20 camera-plane verification uses the separate additive
+`-I scripts/camera-plane-smoke.gradle -Pclient_camera_plane_smoke` wiring with the
+client/portal flags and validated guard/config preflight. Its two clientSmoke-only
+mixins observe the automatic opening path and invoke the separate game regression;
+they are excluded from normal preflights and published artifacts. Require the
+camera-plane report, original opening/removal PNGs and clipping/disconnect markers.
+The independent source-geometry oracle retains the original cyan/magenta predicates
+and strict thresholds; see runtime-traversal-light.md and the separate Phase20
+evidence report. The init also registers the data-only
+`checkPortalOpeningClipping` task for both device depth ranges. Keep all accepted
+variants through Phase17 enabled separately, Phase18 resize disabled and Phase19
+source-only. The Phase18 tracker/build/harness draft remains byte-identical.
+This bounded crossing does not complete general clipping or the renderer/full port.
+
+The phase17 `-Pclient_partial_target_allocation_smoke` variant requires the
+cross-world nested, portal/client-smoke flags and validated guard/config preflight.
+Require `partialTargetAllocation=true`, `partial-target-allocation-report.txt`,
+original `partial-allocation-{baseline,failed-frame,recovered}.png` captures and
+both partial-allocation/disconnect markers. The real initial child TextureTarget
+construction throws once after its actual depth texture/view are staged in the
+provisional receiver, before color allocation and long-lived fb adoption. Require
+unchanged sentinel and entry owners, exactly-once acquired-resource close/native
+deletion, empty actual FBO membership, zero GL/debug errors, main target alive,
+normal baseline disposal and same-view automatic recovery with >=1,000 blue pixels
+inside the existing x[400,560),y[190,350) aperture; failed frames allow <=100.
+Keep every earlier variant, including phases12–16 as separate checks. The scoped
+five-minute full-task budget is retained. The phase17 report records actual
+RED/GREEN and gates. These observers stay clientSmoke-only and excluded from
+artifacts. Unreturned device-internal/unadopted-return resources, arbitrary resize
+and disposal faults, broader renderer ownership and full-port milestones remain
+open.
+
+The phase16 `-Pclient_added_empty_smoke` variant requires the cross-world nested,
+portal/client-smoke flags and validated guard/config preflight. Require
+`addedEmptyReplay=true`, `added-empty-replay-report.txt`, original native
+`added-empty-*.png` captures and replay/disconnect markers. Clear the diagnostic
+right-half wall AND lantern backing from section (2,12,0), then establish exactly
+one real visible cyan block and nonempty graph classification. One ordinary server
+last-block removal must produce actual all-air server/client occupancy, the normal
+client emptiness callback and the actual view subscription's singleton addition.
+Throw immediately AFTER the real claim/flip, before extraction completion/draw.
+The same owner's next automatic extraction and graph.update must synchronously
+consume that exact addition with one sent/received AIR packet and no second block
+or chunk packet, recovery invalidation/reload/cleanup or direct extraction.
+EmptySections membership removes nonempty classification; it does not immediately
+delete an existing octree node. Observe actual empty compiled-mesh publication
+separately: its first following ordinary draw must have <=20 cyan, with the fixed
+80-tick settle and >=100 marker/reuse checks retained. Focused/full values are
+830 baseline/first-old-mesh draw/reuse and0 after publication/removal. Real RED is
+stale graph classification despite the independent dirty mesh clearing pixels.
+The source-corrected unchanged-production baseline and eight-line per-extractor
+fix are recorded in the phase16 report. All22 full runtime variants pass; keep
+phases12–15 and every earlier case separately enabled. Use the prior accepted
+five-minute combined-task budget; no assertion/threshold change or suite retry
+occurred here. All observers are clientSmoke-only and excluded from artifacts.
+Other extraction/rendering/lifecycle and full-port milestones remain incomplete.
+
+The phase15 `-Pclient_chunk_removal_smoke` variant requires the cross-world nested,
+portal/client-smoke flags and validated guard/config preflight. Require
+`chunkRemovalReplay=true`, `chunk-removal-replay-report.txt`, original native
+`chunk-removal-*.png` captures and its replay/disconnect markers. A real watched
+marker chunk (81,0) must first be loaded in the actual destination cache and live
+depth2 graph and visible in the game frame. Ordinary server retarget/watch expiry
+must send the real forget packet through its actual drop handler. Throw only AFTER
+the matching extractor’s real removedLoadedChunks claim/flip, before extraction
+completion/draw. Exact unwind must restore all entry owners. With one target
+forget/arrival, its next automatic extraction and graph.update must synchronously
+remove graph membership; retain the 80-tick settled check and normal reuse/expiry.
+Retargeting moves the camera: pixel absence alone is not this removal oracle.
+Production graph-membership RED, focused/full GREEN and the minimal per-extractor
+replay are recorded in the separate phase15 evidence report. Keep phase12 dirty,
+phase13 removed-empty, phase14 arrival and every earlier variant separate/enabled.
+The full suite passes all 21 booleans. Its first four-minute task timeout is
+preserved; use the report’s scoped five-minute task timeout init for the combined
+suite. Test sources, pixel thresholds and recovery bounds are unchanged between
+attempts. All observers are clientSmoke-only and excluded from shipped artifacts.
+Added-empty failure replay and the broad renderer/full port remain incomplete.
+
+The phase14 `-Pclient_chunk_arrival_smoke` variant requires the cross-world nested,
+portal and client-smoke flags plus the validated guard/config preflight. Require
+`chunkArrivalReplay=true`, `chunk-arrival-replay-report.txt`, native
+`chunk-arrival-*.png` and arrival/disconnect markers. The existing server-owned
+Nether child uses zero-duration destination animation and ordinary portal sync to
+retarget a distant Overworld chunk (65,0), previously absent from client cache and
+the live depth 2 graph. Its server-prepared cyan wall arrives through normal
+portal watches and the real chunk packet handler. Throw immediately AFTER the
+actual per-extractor arrival claim/flip, before dirty-section claims or child draw.
+The next ordinary extraction must replay arrivals to the same owner; the actual
+graph consumer and later terrain publication must show cyan with no second target
+packet, recovery invalidation, reload or cleanup. Real RED remains cyan=0 after
+80 ordinary ticks; focused GREEN settles at 2,703, with first pixels in recovery
+frame 4. Normal watch expiry/reuse/expiry clears/restores/clears the marker. The
+first focused attempt failed its retained exact camera assertion during normal
+10-tick portal animation; the zero-duration server fixture repeats both RED and
+GREEN without relaxing camera or image checks. Keep phase12 dirty replay, phase13
+removed-empty replay and every earlier variant separately enabled in the full
+serial gate. The full guarded integrated suite passes all 20 variants; exact
+serial-gate disposition is in the phase14 evidence report. Only
+claimed addedLoadedChunks failure rollback is added. Chunk-removal and added-empty
+failure replay, other particle/renderer contracts and the full port remain open.
+All new observers are clientSmoke-only and excluded from shipped artifacts.
+
+The phase13 variant adds `-Pclient_chunk_set_smoke` with the cross-world nested,
+portal and client-smoke flags and the validated guard/config preflight. Require
+`chunkSetReplay=true`, `chunk-set-replay-report.txt`, fresh native `chunk-set-*.png`
+images, membership-replay and disconnect markers. Keep every earlier variant,
+including the separate phase11 particles and phase12 section-dirty replay, in the
+serial full gate. The live destination section (2,12,0) must first be truly empty
+and excluded by the real graph. Normal FOV changes rebuild the preparatory graph;
+FOV is restored before arming. One ordinary server first-block packet generates
+the actual removed-empty entry; throw AFTER the real extraction claim/flip,
+before any section rebuild claim or destination draw. The same owner's next
+automatic extraction must replay it with no duplicate/replacement packet or
+recovery invalidation/reload/cleanup. The normal graph consumer and later terrain
+publication must show cyan; removal/reuse/removal must clear stale pixels.
+Production RED and focused GREEN are documented in the separate phase13 report,
+which records final gate disposition. The full guarded integrated suite passes
+all 19 variants, including the distinct phase11 and phase12 regressions. This tests empty-membership removals only;
+chunk arrival/removal and added-empty failure replay and the full port remain open.
+Observers are clientSmoke-only and excluded from shipped artifacts.
+
+The phase12 `-Pclient_chunk_event_smoke` variant requires the cross-world nested,
+portal and client-smoke flags plus validated guard/config preflight. Require
+`chunkEventReplay=true`, `chunk-event-replay-report.txt`, fresh native failure/
+recovery/removal images and replay/disconnect markers. It throws after the real
+dirty-section claim inside nested extraction for one ordinary watched block packet.
+The next same-owner automatic extraction must replay its rebuild with no second
+packet. Production RED and the targeted dirty-state restoration fix are documented
+in the runtime guide and phase12 report. Compilation/mixin definition alone cannot
+establish this contract. All new observers are clientSmoke-only and excluded from
+shipped artifacts; chunk arrival/emptiness replay and the full port remain open.
+
+The phase11 nonempty cross-world particle regression is a clientSmoke-only runtime
+variant: `-Pclient_cross_world_particle_smoke` requires the portal flag and validated
+guard/config preflight. Require `crossWorldParticles=true`, its separate report,
+fresh particle/native game captures and isolation/disconnect-cleanup markers.
+The observers follow ordinary watched level events into real particle creation,
+normal engine group handoff, actual depth-specific extraction/submission and
+automatic composition. They are excluded from shipped artifacts and these required
+mixin checks. See the runtime guide and phase11 evidence report for exact scope;
+no general `sendParticles` delivery, special particle/entity or full-port claim.
+
+Current network boundary: all Minecraft JVM commands in this guide, including
+settings-only init, require the validated guard from `smoke-network.gradle`,
+disposable Internet-metadata disables and offline test providers. See the phase-4
+section of [runtime-traversal-light.md](runtime-traversal-light.md) for required
+arguments. Historical unguarded examples below are not safe current invocations.
 
 Run `./gradlew checkServerMixins checkClientMixins` with Java 25. Add `--offline`
 when the Minecraft, Fabric, Loom, and library dependencies are already cached.
@@ -190,3 +335,97 @@ and disconnect follow. Require `ImmPtl secondary render scope restoration smoke
 passed`, its cleanup marker and `secondary-render-scope-report.txt`. This proves
 owner restoration only; no nested extraction or portal draw is performed. Reload,
 render-scope and teleport flags can be combined in one isolated world run.
+
+For the bounded default-renderer portal view, add `-Pclient_portal_smoke` to the
+world command. With no desktop display, use:
+
+```sh
+xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew --no-daemon --offline \
+  -Pclient_smoke -Pclient_portal_smoke -Pclient_reload_smoke \
+  -Pclient_render_scope_smoke -Pclient_teleport_smoke runClientWorldSmoke
+```
+
+The fixture runs after the existing first-send attachment check, which needs an
+unvisited Nether chunk. It streams a server-created rectangular portal and a
+Nether-only magenta wall, with a lime decoy before the exit plane and lights in
+front of the marker. It requires destination extraction owners/camera/sky type,
+scoped GPU target and owner restoration on success and failures immediately
+before/after drawing. Frame-separated failure cases respect GPU ring reuse.
+`portal-view.png` must contain at least 10,000 marker pixels inside the fixture's
+opening bounds and at most 100 outside. Removing the portal must leave at most
+100 marker pixels in `portal-removed.png`. Require the positive portal marker,
+`portalView=true` in `world-report.txt`, and `portal-view-report.txt` under
+`build/client-world-smoke/output/`. Inspect both frames; a passing build alone is
+not portal-rendering evidence. All worlds/captures/classes remain in ignored
+build output; verification sources are excluded from published JARs.
+
+This path supports one translation-only, unscaled rectangle in
+normal mode. It consumes destination extraction/drawing before outer extraction,
+uses an independent feature dispatcher/staged buffers and target, and composites
+through portal geometry with reversed-Z depth. This avoids needing recursive
+stencil operations. Add `-Pclient_same_dimension_smoke` to check a view into the
+same world using its own renderer/extractor/state and chunk-update buffers. The
+fixture changes an already compiled magenta wall to cyan through ordinary server
+updates, checks full geometry invalidation and (with `-Pclient_reload_smoke`) real
+reload, and verifies removal and disconnect disposal. Require
+`sameDimensionView=true`, `same-dimension-view-report.txt`, and the fresh
+`same-dimension-{view,updated,invalidated,removed}.png` frames. Inspect the images;
+the invalidated frame includes resource reload only when that flag is enabled.
+Per-view chunk arrivals/emptiness and dirty/full invalidations are forwarded
+independently; outputs are still consumed sequentially before outer extraction.
+Rotations, camera-plane intersections,
+recursion, translucent foreground composition, other skyboxes and optional
+renderers/backends remain separate work. API signatures were checked in generated
+26.2 sources (`genSources`) and the official
+[Fabric 26.2 rendering guide](https://docs.fabricmc.net/develop/rendering/world).
+
+
+For controlled integrated portal traversal and delayed redirected block lighting,
+add `-Pclient_traversal_smoke -Pclient_light_smoke` to the world command. See
+[runtime-traversal-light.md](runtime-traversal-light.md) for exact commands,
+negative-control RED/GREEN evidence, reports, counts and coverage boundaries.
+Both flags can be combined with all variants above. They do not establish remote
+multiplayer, dedicated-server world loading, or full-port completion.
+
+
+For phase-5 cross-world nesting, add `-Pclient_cross_world_nested_smoke` with
+`-Pclient_portal_smoke` and the validated guard/offline arguments. Require actual
+Overworld -> Nether -> Overworld child composition, cap/removal/reuse images,
+`crossWorldNested=true`, `cross-world-nested-report.txt` and both cross-world
+composition/cleanup markers. See [runtime-traversal-light.md](runtime-traversal-light.md)
+for the sensitivity-control RED and exact scope. The old same-world nested flag
+remains enabled independently in the full gate. This does not establish arbitrary
+recursion, optional compatibility or full-port completion.
+
+The bounded third-aperture follow-on adds `-Pclient_deeper_smoke`, requiring the
+cross-world flag, `thirdAperture=true` and `deeper-portal-report.txt`. The runtime
+guide documents its actual composition RED/GREEN and narrower three-aperture scope.
+
+
+For two disjoint children in one actual parent view, add
+`-Pclient_sibling_smoke` with the portal flag and validated guard/config arguments.
+Require `siblingComposition=true`, `sibling-composition-report.txt`, the sibling
+composition marker, and fresh cap/removal/replacement `siblings-*.png` frames.
+See [runtime-traversal-light.md](runtime-traversal-light.md) for the exact bounded
+contract and actual-run-directory config assertions. Keep every prior runtime
+variant in the final combined gate; full-port completion remains open.
+
+For actual three-depth exception restoration, add
+`-Pclient_third_depth_failure_smoke -Pclient_deeper_smoke` with the cross-world and
+portal prerequisites and validated guard/config arguments. Require
+`thirdDepthFailure=true`, `third-depth-failure-report.txt`, the restoration and
+disconnect GPU-cleanup markers, and fresh failure/recovery frames. The runtime
+guide documents the real automatic grandchild draw/finalization injection and
+its validation-only scope. These observers exist only in `clientSmoke`; the
+ordinary required-mixin preflight does not execute this game contract.
+
+
+For an exception inside actual third-depth extraction, add
+`-Pclient_third_depth_extract_smoke` with the deeper/cross-world/portal prerequisites
+and validated guard/config arguments. Require `thirdDepthExtract=true`,
+`third-depth-extract-report.txt`, extraction restoration and disconnect markers,
+and fresh `third-extract-{unwound,recovered}.png`. The runtime guide describes the
+internal AFTER-particle injection, exact sentinel propagation, owned-resource
+cleanup and fresh automatic recovery. Keep the phase8 after-draw/finalizer flag
+separately enabled. These clientSmoke-only mixins are excluded from normal runs,
+required-mixin preflight and shipped artifacts. Full-port completion remains open.

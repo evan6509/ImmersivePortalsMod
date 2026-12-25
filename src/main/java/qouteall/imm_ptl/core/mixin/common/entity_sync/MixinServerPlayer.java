@@ -30,7 +30,9 @@ public abstract class MixinServerPlayer extends Player implements IEServerPlayer
     
     @Override
     public void ip_stopRidingWithoutTeleportRequest() {
-        super.stopRiding();
+        // stopRiding() dismounts through teleportTo(), which sends a position request in the
+        // old dimension, and ServerPlayer.removeVehicle() tells the client to dismount.
+        super.removeVehicle();
     }
     
     @Override

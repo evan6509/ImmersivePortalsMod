@@ -122,9 +122,7 @@ public final class WorldRendererResources {
         for (LevelRenderer renderer : ClientWorldLoader.WORLD_RENDERER_MAP.values()) {
             add(result, seen, renderer);
         }
-        for (RenderViewResources.View view : RenderViewResources.activeViews()) {
-            add(result, seen, view.renderer);
-        }
+        for (PortalViewState view : PortalViewState.liveViews()) add(result, seen, view.renderer);
         return result;
     }
 
@@ -137,9 +135,7 @@ public final class WorldRendererResources {
                 add(result, seen, ((IEClientWorld) world).ip_getLevelExtractor());
             }
         }
-        for (RenderViewResources.View view : RenderViewResources.activeViews()) {
-            add(result, seen, view.extractor);
-        }
+        for (PortalViewState view : PortalViewState.liveViews()) add(result, seen, view.extractor);
         return result;
     }
 

@@ -1,0 +1,27 @@
+// Additive verification wiring: preserve the separate, blocked Phase18 draft.
+gradle.projectsEvaluated {
+    def p = gradle.rootProject
+    assert !p.hasProperty('client_target_resize_failure_smoke')
+    p.tasks.register('checkPortalOpeningClipping', JavaExec) {
+        group = 'verification'
+        dependsOn 'classes', 'mixinAuditClasses'
+        classpath = p.sourceSets.mixinAudit.runtimeClasspath
+        mainClass = 'qouteall.imm_ptl.core.render.PortalOpeningClippingCheck'
+        timeout = java.time.Duration.ofMinutes(1)
+    }
+    if (p.hasProperty('client_smoke')) {
+        p.tasks.named('processClientSmokeResources') {
+            doLast {
+                def metadata = new File(destinationDir, 'fabric.mod.json')
+                def value = new groovy.json.JsonSlurper().parse(metadata)
+                value.mixins = (value.mixins + ['immptl_camera_plane_smoke.mixins.json']).unique()
+                metadata.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(value))
+            }
+        }
+        if (p.hasProperty('client_camera_plane_smoke')) {
+            assert p.hasProperty('client_portal_smoke')
+            p.extensions.getByName('loom').runs.getByName('clientWorldSmoke')
+                .property('immptl.clientSmoke.cameraPlane', 'true')
+        }
+    }
+}

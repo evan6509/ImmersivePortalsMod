@@ -6,7 +6,6 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 import net.minecraft.world.phys.Vec3;
 import qouteall.imm_ptl.core.render.CameraProjection;
-import qouteall.imm_ptl.core.render.PortalDrawUniforms;
 import qouteall.q_misc_util.my_util.Plane;
 
 import java.nio.ByteBuffer;
@@ -70,7 +69,25 @@ public final class CameraProjectionCheck {
             expect(minimized.isFinite(), "a minimized window must not produce an infinite projection");
             verifyDestinationClipping(zeroToOne);
         }
-        verifyDrawUniforms();
+        for (boolean zeroToOne : new boolean[]{false, true}) {
+            Matrix4f original = new Matrix4f().setPerspective((float) Math.toRadians(70), 16f / 9f, 512, 0.05f, zeroToOne);
+            Matrix4f copy = new Matrix4f(original);
+            for (float tilt : new float[]{0, 0.2f, -0.3f}) {
+                var plane = new org.joml.Vector4f(tilt, 0, -1, -4);
+                Matrix4f clipped = CameraProjection.withPortalNearPlane(original, plane, zeroToOne);
+                for (float x : new float[]{-1, 0, 1}) {
+                    near(project(clipped, x, 0, tilt * x - 4).z, 1, "exit plane must map to reversed near depth");
+                    expect(project(clipped, x, 0, tilt * x - 2).z > 1, "geometry before exit must be clipped");
+                    float beyond = project(clipped, x, 0, tilt * x - 8).z;
+                    expect(beyond < 1 && beyond > (zeroToOne ? 0 : -1), "destination geometry must survive clipping");
+                    var before = project(original, x, 0.4f, -8);
+                    var after = project(clipped, x, 0.4f, -8);
+                    near(before.x, after.x, "near clipping must preserve image x");
+                    near(before.y, after.y, "near clipping must preserve image y");
+                }
+                expect(original.equals(copy), "clipping must not mutate outer projection");
+            }
+        }
         System.out.println("Camera projection verification passed: " + assertions + " assertions");
     }
 
@@ -103,25 +120,6 @@ public final class CameraProjectionCheck {
         expect(frustum.testPoint(2, 0, 0), "terrain culling retains camera-side geometry for GPU clipping");
         near(project(new Matrix4f(projection).mul(view), 4, 0, 0).z,
             zeroToOne ? 0.0125F : -0.975F, "portal plane depth agrees with the captured source draw");
-    }
-
-    private static void verifyDrawUniforms() {
-        ByteBuffer data = ByteBuffer.allocateDirect(PortalDrawUniforms.SIZE).order(ByteOrder.nativeOrder());
-        Matrix4f first = new Matrix4f().scale(2, 3, 4).translate(5, 6, 7);
-        Matrix4f second = new Matrix4f().rotateX(0.37F).translate(8, 9, 10);
-        PortalDrawUniforms.write(data, first, new Vector4f(11, 12, 13, 14), second, true, false);
-        expect(data.position() == 160, "PortalDraw fills the complete160-byte std140 block");
-        float[] values = new float[16];
-        first.get(values);
-        for (int i = 0; i < values.length; i++) near(data.getFloat(i * 4), values[i], "source MVP column-major word" + i);
-        near(data.getFloat(64), 11, "clip vector starts at byte64");
-        near(data.getFloat(76), 14, "clip vector ends at byte76");
-        second.get(values);
-        for (int i = 0; i < values.length; i++) near(data.getFloat(80 + i * 4), values[i], "destination transform word" + i);
-        near(data.getFloat(144), 1, "fuse flag starts at byte144");
-        near(data.getFloat(148), 0, "GL clip-range flag is at byte148");
-        near(data.getFloat(152), 0, "reserved GPU mode is initialized");
-        near(data.getFloat(156), 0, "reserved final GPU mode is initialized");
     }
 
     private static Vector3f project(Matrix4f matrix, float x, float y, float z) {

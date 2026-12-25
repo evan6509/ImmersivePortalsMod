@@ -25,7 +25,8 @@ import qouteall.imm_ptl.core.chunk_loading.ChunkLoader;
 import qouteall.imm_ptl.core.chunk_loading.DimensionalChunkPos;
 import qouteall.imm_ptl.core.render.GuiPortalRendering;
 import qouteall.imm_ptl.core.render.MyRenderHelper;
-import qouteall.imm_ptl.core.render.PortalGpuRenderer;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.FilterMode;
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 import qouteall.q_misc_util.api.McRemoteProcedureCall;
 import qouteall.q_misc_util.my_util.DQuaternion;
@@ -187,7 +188,7 @@ public class ExampleGuiPortalRendering {
             
             // Draw the framebuffer
             guiGraphics.blit(
-                frameBuffer.getColorTextureView(), PortalGpuRenderer.sampler(),
+                frameBuffer.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR),
                 (int) (width * 0.2f), (int) (height * 0.2f),
                 (int) (width * 0.6f), (int) (height * 0.6f),
                 0, 1, 1, 0

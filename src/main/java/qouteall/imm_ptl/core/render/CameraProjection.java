@@ -12,6 +12,21 @@ public final class CameraProjection {
 
     private CameraProjection() {}
 
+    /** Replace the near plane of a reversed-Z projection, preserving lateral bounds. */
+    public static Matrix4f withPortalNearPlane(Matrix4f input, Vector4f plane, boolean zeroToOne) {
+        Vector4f farCorner = new Matrix4f(input).invert().transform(new Vector4f(
+            plane.x >= 0 ? 1 : -1, plane.y >= 0 ? 1 : -1, zeroToOne ? 0 : -1, 1));
+        float denominator = plane.dot(farCorner);
+        if (!Float.isFinite(denominator) || denominator <= 1.0e-6f) {
+            throw new IllegalArgumentException("Portal exit plane does not intersect the view frustum");
+        }
+        Vector4f scaled = new Vector4f(plane).mul((zeroToOne ? 1 : 2) / denominator);
+        // Reversed near clipping is w-z >= 0. Set row 2 = row 3 - plane,
+        // scaled so the opposite far corner retains the device's clear depth.
+        return new Matrix4f(input).m02(input.m03() - scaled.x).m12(input.m13() - scaled.y)
+            .m22(input.m23() - scaled.z).m32(input.m33() - scaled.w);
+    }
+
     public static Matrix4f isometric(
         float windowWidth, float windowHeight, float viewLength, boolean zeroToOne
     ) {

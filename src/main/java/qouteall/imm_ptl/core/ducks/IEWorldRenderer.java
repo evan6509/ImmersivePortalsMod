@@ -9,6 +9,9 @@ import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.world.entity.Entity;
 
 public interface IEWorldRenderer {
+    net.minecraft.client.renderer.feature.FeatureRenderDispatcher ip_getFeatureDispatcher();
+    void ip_setFeatureDispatcher(net.minecraft.client.renderer.feature.FeatureRenderDispatcher dispatcher);
+
     void ip_myRenderEntity(
         Entity entity,
         double cameraX,

@@ -26,4 +26,10 @@ public class MixinGameRenderState implements IEGameRenderState {
         levelRenderState = Objects.requireNonNull(state);
     }
 
+    @Inject(method = "useShaderTransparency", at = @At("HEAD"), cancellable = true)
+    private void onUseShaderTransparency(CallbackInfoReturnable<Boolean> cir) {
+        if (WorldRenderInfo.isRendering()) {
+            cir.setReturnValue(false);
+        }
+    }
 }

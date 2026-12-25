@@ -1,7 +1,6 @@
 package qouteall.imm_ptl.core.render;
 
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Camera;
@@ -38,7 +37,6 @@ import qouteall.imm_ptl.core.ducks.IEWorldRenderer;
 import qouteall.imm_ptl.core.miscellaneous.IPVanillaCopy;
 import qouteall.imm_ptl.core.mixin.client.render.IERenderSystem;
 import qouteall.imm_ptl.core.mixin.client.render.IESectionRenderDispatcher;
-import qouteall.imm_ptl.core.mixin.client.accessor.IEGameRenderer_Accessor;
 import qouteall.imm_ptl.core.render.context_management.DimensionRenderHelper;
 import qouteall.imm_ptl.core.render.context_management.FogRendererContext;
 import qouteall.imm_ptl.core.render.context_management.PortalRendering;
@@ -90,6 +88,16 @@ public class MyGameRenderer {
         WorldRenderInfo worldRenderInfo,
         Consumer<Runnable> invokeWrapper
     ) {
+        renderWorldNew(worldRenderInfo, null, invokeWrapper);
+    }
+
+    public static void renderWorldNew(
+        WorldRenderInfo worldRenderInfo, PortalViewState view,
+        Consumer<Runnable> invokeWrapper
+    ) {
+        if (view != null && view.world != worldRenderInfo.world) {
+            throw new IllegalArgumentException("View belongs to another world");
+        }
         try (RenderInfoScope ignored = new RenderInfoScope(worldRenderInfo)) {
             switchAndRenderTheWorld(
                 worldRenderInfo.world,
@@ -97,7 +105,8 @@ public class MyGameRenderer {
                 worldRenderInfo.cameraPos,
                 invokeWrapper,
                 worldRenderInfo.renderDistance,
-                worldRenderInfo.doRenderHand
+                worldRenderInfo.doRenderHand,
+                view
             );
         }
     }
@@ -108,10 +117,11 @@ public class MyGameRenderer {
         Vec3 lastTickCameraPos,
         Consumer<Runnable> invokeWrapper,
         int renderDistance,
-        boolean doRenderHand
+        boolean doRenderHand,
+        PortalViewState view
     ) {
         ResourceKey<Level> newDimension = newWorld.dimension();
-        LevelRenderer worldRenderer = ClientWorldLoader.getWorldRenderer(newDimension);
+        LevelRenderer worldRenderer = view == null ? ClientWorldLoader.getWorldRenderer(newDimension) : view.renderer;
         DimensionRenderHelper helper =
             ClientWorldLoader.getDimensionRenderHelper(newDimension);
         IEGameRenderer ieGameRenderer = (IEGameRenderer) client.gameRenderer;
@@ -152,7 +162,7 @@ public class MyGameRenderer {
         Matrix4fStack oldModelViewStack = IERenderSystem.ip_getModelViewStack();
         Vec3 oldFogColor = FogRendererContext.getCurrentFogColor();
         Object irisPipeline = irisInvoker.getPipeline(worldRenderer);
-        LevelExtractor newLevelExtractor = ((IEClientWorld) newWorld).ip_getLevelExtractor();
+        LevelExtractor newLevelExtractor = view == null ? ((IEClientWorld) newWorld).ip_getLevelExtractor() : view.extractor;
         if (newLevelExtractor == null) {
             throw new IllegalStateException("Destination world has no level extractor");
         }
@@ -194,7 +204,7 @@ public class MyGameRenderer {
             client.level = newWorld;
             ieClient.ip_setLevelExtractor(newLevelExtractor);
             ((IEGameRenderState) gameRenderState).ip_setLevelRenderState(newLevelRenderState);
-            ieGameRenderer.ip_setLightmapTextureManager(helper.lightmapTexture);
+            ieGameRenderer.ip_setLightmapTextureManager(view == null ? helper.lightmapTexture : view.lightmap);
             player.noPhysics = true;
             ieParticleManager.ip_setWorld(newWorld);
             ieGameRenderer.ip_setCamera(newCamera);
@@ -219,9 +229,9 @@ public class MyGameRenderer {
             FogRendererContext.swappingManager.pushSwapping(newDimension);
             restoration.restoreWith(FogRendererContext.swappingManager::popSwapping);
 
-            RenderBuffers newRenderBuffers = IPGlobal.useSecondaryEntityVertexConsumer
+            RenderBuffers newRenderBuffers = view != null ? view.buffers : IPGlobal.useSecondaryEntityVertexConsumer
                 ? acquireRenderBuffersObject() : null;
-            if (newRenderBuffers != null) {
+            if (newRenderBuffers != null && view == null) {
                 restoration.restoreWith(() -> returnRenderBuffersObject(newRenderBuffers));
             }
             restoration.restoreWith(() -> ieClient.ip_setRenderBuffers(oldClientRenderBuffers));
@@ -254,91 +264,11 @@ public class MyGameRenderer {
 
             invokeWrapper.accept(() -> {
                 try (var zone = Profiler.get().zone("render_portal_content")) {
-                    renderExtractedView(newWorld);
+                    client.gameRenderer.renderLevel(client.getDeltaTracker());
                 }
             });
         }
         CHelper.checkGlError();
-    }
-
-    private static void renderExtractedView(ClientLevel world) {
-        RenderViewResources.View view = RenderViewResources.acquire(world, WorldRenderInfo.getRenderingLayer());
-        var renderer = client.gameRenderer;
-        var ieRenderer = (IEGameRenderer) renderer;
-        var ieClient = (IEMinecraftClient) client;
-        var gameState = (IEGameRenderState) renderer.gameRenderState();
-        var oldRenderer = client.levelRenderer;
-        var oldExtractor = client.levelExtractor;
-        var oldState = renderer.gameRenderState().levelRenderState;
-        var oldBuffers = renderer.renderBuffers();
-        var oldCamera = renderer.mainCamera();
-        var oldLightmap = ieRenderer.ip_getLightmapTextureManager();
-        var oldProjection = RenderViewResources.projection();
-        var accessor = (IEGameRenderer_Accessor) renderer;
-        var oldFogRenderer = accessor.ip_getFogRenderer();
-        var oldProjectionBuffer = accessor.ip_getLevelProjectionBuffer();
-        var oldFeatures = renderer.featureRenderDispatcher();
-        var oldLighting = renderer.lighting();
-        var oldGpuProjection = RenderSystem.getProjectionMatrixBuffer();
-        var oldProjectionType = RenderSystem.getProjectionType();
-        var oldGpuFog = RenderSystem.getShaderFog();
-        var oldGpuLights = RenderSystem.getShaderLights();
-        var delta = client.getDeltaTracker();
-        try (RestorationScope restore = new RestorationScope()) {
-            restore.restoreWith(() -> RenderViewResources.recordProjection(oldProjection));
-            restore.restoreWith(() -> RenderSystem.setProjectionMatrix(oldGpuProjection, oldProjectionType));
-            restore.restoreWith(() -> RenderSystem.setShaderFog(oldGpuFog));
-            restore.restoreWith(() -> RenderSystem.setShaderLights(oldGpuLights));
-            restore.restoreWith(() -> accessor.ip_setFogRenderer(oldFogRenderer));
-            restore.restoreWith(() -> accessor.ip_setLevelProjectionBuffer(oldProjectionBuffer));
-            restore.restoreWith(() -> accessor.ip_setFeatureRenderDispatcher(oldFeatures));
-            restore.restoreWith(() -> accessor.ip_setLighting(oldLighting));
-            restore.restoreWith(() -> ieRenderer.ip_setLightmapTextureManager(oldLightmap));
-            restore.restoreWith(() -> ieRenderer.ip_setCamera(oldCamera));
-            restore.restoreWith(() -> ieClient.ip_setRenderBuffers(oldBuffers));
-            restore.restoreWith(() -> gameState.ip_setLevelRenderState(oldState));
-            restore.restoreWith(() -> ieClient.ip_setLevelExtractor(oldExtractor));
-            restore.restoreWith(() -> ieClient.ip_setWorldRenderer(oldRenderer));
-            ieClient.ip_setWorldRenderer(view.renderer);
-            accessor.ip_setFogRenderer(view.fog);
-            accessor.ip_setLevelProjectionBuffer(view.projectionBuffer);
-            accessor.ip_setFeatureRenderDispatcher(view.features);
-            accessor.ip_setLighting(view.lighting);
-            ieClient.ip_setLevelExtractor(view.extractor);
-            gameState.ip_setLevelRenderState(view.state);
-            ieClient.ip_setRenderBuffers(view.buffers);
-            ieRenderer.ip_setCamera(view.camera);
-            ieRenderer.ip_setLightmapTextureManager(view.lightmap);
-            Object irisContext = IrisInterface.invoker.beginView(world, view.renderer);
-            restore.restoreWith(() -> IrisInterface.invoker.endView(irisContext));
-            var ieCamera = (IECamera) view.camera;
-            ieCamera.ip_resetState(WorldRenderInfo.getCameraPos(), world);
-            ieCamera.portal_setFocusedEntity(oldCamera.entity());
-            ieCamera.ip_setCameraY(((IECamera) oldCamera).ip_getCameraY(), ((IECamera) oldCamera).ip_getLastCameraY());
-            view.camera.update(delta);
-            view.camera.attributeProbe().tick(world, view.camera.position());
-            float partial = delta.getGameTimeDeltaPartialTick(false);
-            ((IEGameRenderer_Accessor) renderer).ip_extractCamera(delta, partial, view.camera.getCameraEntityPartialTicks(delta));
-            view.captureChunks();
-            view.discoverVisibleSections();
-            view.extractor.extract(delta, view.camera, partial);
-            view.discoverVisibleSections();
-            if (Boolean.getBoolean("immptl.clientSmoke.audit_render") && PortalGpuRenderer.drawCount % 30 == 0) {
-                org.slf4j.LoggerFactory.getLogger("PortalGpuAudit").info(
-                    "View camera={} visible={} compiled={} dirty={} chunks={} cameraState={} projection={}",
-                    view.camera.position(), view.renderer.visibleSections().size(),
-                    view.renderer.visibleSections().stream().filter(section -> section.getSectionMesh().hasRenderableLayers()).count(),
-                    view.state.sectionUpdateRenderStates.size(), view.addedChunks.size(), view.state.cameraRenderState.pos, view.state.cameraRenderState.projectionMatrix);
-            }
-            view.lightExtractor.tick();
-            view.lightExtractor.extract(view.lightState, partial);
-            view.lightmap.render(view.lightState);
-            restore.restoreWith(view.buffers::endFrame);
-            restore.restoreWith(view.fog::endFrame);
-            restore.restoreWith(view.renderer::endFrame);
-            renderer.renderLevel(delta);
-            RenderViewResources.completedView(new org.joml.Matrix4f(RenderViewResources.projection()).mul(view.state.cameraRenderState.viewRotationMatrix), view.camera.position());
-        }
     }
 
     private static final class RenderInfoScope implements AutoCloseable {
@@ -353,10 +283,10 @@ public class MyGameRenderer {
     }
 
     /** Restores in reverse order and retains all recovery failures as suppressed exceptions. */
-    private static final class RestorationScope implements AutoCloseable {
+    static final class RestorationScope implements AutoCloseable {
         private final Stack<Runnable> restorations = new Stack<>();
 
-        private void restoreWith(Runnable action) {
+        void restoreWith(Runnable action) {
             restorations.push(action);
         }
 

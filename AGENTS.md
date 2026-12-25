@@ -4,19 +4,16 @@ Minecraft Fabric mod being ported to **Minecraft 26.2**. Creates see-through por
 
 Mod ID `immersive_portals` (aliases: `iportal`, `imm_ptl_core`, `immersive_portals_core`).
 
-## Current status (October 12, 2026)
+## Current status
 
-Core portal rendering now uses destination extraction, independent resources per active view/depth, GPU portal geometry, and offscreen texture-mask composition. `RendererUsingStencil`, `RendererUsingFrameBuffer`, and `RendererDebug` share this GPU path; the normal renderer no longer enables legacy main-target stencil. Entity projections, overlays, clipping, fog/lightmaps, GUI views, and resource cleanup have current implementations. Runtime verification is still in progress; source implementation and compilation do not establish every rendering scene or mod combination.
+Read [PORTING_STATUS.md](PORTING_STATUS.md) first: it lists what works, with evidence, and the
+remaining work in order. [AUDIT_REPAIRS.md](AUDIT_REPAIRS.md) tracks the 26 audit findings.
 
-The default build includes reflective Sodium chunk-readiness, Iris view-pipeline, and attribute-based GravityChanger adapters. Optional source sets remain disabled by default; they now compile against corrected 26.2 dependencies. Sodium's optional config contains two optimization hooks, and Iris's optional mixin config is empty. Built-in alternate dimensions load through bundled vanilla dimension definitions.
+Portal rendering is `SinglePortalView` (choosing, extracting, drawing and composing views) on
+top of `PortalViewState` (the renderer, extractor and buffers owned by one view).
 
-Checkpoint `61b2125` passed a clean default `build -x test` and JAR inspection: verification helpers/stale ` 2` resources are excluded, while all five dimension definitions, portal shaders, and core adapters are included. Default strict mixin preflight passed 66/66 server and 118/118 client targets. All optional source sets compile; all-mod compatibility preflight passed 66/66 server and 120/120 client targets, including both Sodium hooks. Compatibility preflight validates actual injection `require` counts; Iris's alternate optional selectors require disabling debug `expect` checks in that mode. Default preflight retains strict debug checks.
-
-See [AUDIT_REPAIRS.md](AUDIT_REPAIRS.md) for all 26 audit repairs and exact standalone-check results, and [PORTING_STATUS.md](PORTING_STATUS.md) for implementation/history. In particular, GPU portal scenes, shader packs with portals, recursive/split/mirrored/GUI views, Fabulous/Vulkan, mounted round trips, remote multiplayer, and dedicated-world gameplay require separate evidence.
-
-**Current user constraint:** the user is playing Minecraft and has prohibited launching another Minecraft instance. Do not launch a client, server, or game smoke task while this restriction is active. Continue source/documentation and non-launch checks; defer game launches until the user indicates playing has ended or explicitly permits another instance. The launch commands below are references, not authorization to run them now.
-
-The latest integrated GPU fixture failed: its destination readback contained End sky without the marker, and the source screenshot had no portal rectangle. A hidden LWJGL probe of the exact shaders passed (1,196 purple pixels at 64×64, uniform block 160 bytes, GL error 0); a second hidden probe through the actual vanilla GPU framework also drew 1,196 pixels. Neither initialized a Minecraft client/world or opened a visible window. The integrated composition failure remains unresolved. The corrected nested riding fixture and receiving-world client retry checks also need runtime reruns, deferred under the user constraint. Do not claim that all audit findings or portal rendering are verified repaired.
+Run game tests only as isolated headless clients (`xvfb-run`, own run directory), one at a
+time. Do not open a visible game window or touch the user's worlds or servers without asking.
 
 ## Build
 
@@ -57,7 +54,7 @@ Server: `IPModEntryDedicatedServer` | ModMenu: `IPModMenuConfigEntry`.
 
 | Config | Required | Plugin | Declared mixins (common + client) |
 |---|---|---|---|
-| `imm_ptl.mixins.json` | yes | `IPMixinPlugin` | 72 + 64 |
+| `imm_ptl.mixins.json` | yes | `IPMixinPlugin` | 72 + 63 |
 | `imm_ptl_peripheral.mixins.json` | yes | `IPPeripheralMixinPlugin` | 10 + 8 |
 | `imm_ptl_fabric.mixins.json` | yes | none | 2 + 2 |
 | `imm_ptl_compat.mixins.json` | **no** | `IPCompatMixinPlugin` | 0 (legacy, plugin-gated) |
@@ -122,9 +119,8 @@ These phases describe the earlier compilation migration. Current implementation 
 - Mixins: `MixinLevelRenderer`, `MixinLevelRenderer_Clouds`, `MixinSectionBufferBuilderPack` removed from config (obsolete)
 
 ### Runtime implementation (October 12)
-- `RenderViewResources` owns per-depth state, extractor, renderer, camera, feature dispatcher, buffers, fog, and lightmap resources.
-- `MyGameRenderer` extracts the destination view before drawing and restores the outer owners through scoped cleanup.
-- `PortalGpuRenderer` and the framebuffer renderer upload portal geometry and compose the destination texture; normal/debug modes use this path without main-target stencil conversion.
+- `PortalViewState` owns the renderer, extractor, buffers and lightmap of one view; `SinglePortalView` extracts, draws and composes views.
+- `MyGameRenderer` switches the active world and restores the outer owners through scoped cleanup.
 - Cross-portal entity projections/overlays use current submission collectors, with clipping adapters; GUI portal views share secondary extraction/rendering.
 - Current Sodium/Iris/GravityChanger adapters replace the obsolete integration classes. Legacy `ShaderCodeTransformation` is not the mechanism used by the new core renderer.
 - Remaining work is tracked as concrete runtime coverage in `AUDIT_REPAIRS.md`; do not equate the new implementation or successful compilation with complete gameplay/graphics compatibility.

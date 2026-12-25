@@ -40,6 +40,52 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         if (!Boolean.getBoolean("immptl.clientSmoke.world")) return;
+        if (Boolean.getBoolean("immptl.clientSmoke.targetResizeFailure") && !Boolean.getBoolean("immptl.clientSmoke.crossWorldNested")) {
+            throw new AssertionError("target resize failure requires ordinary cross-world fixture");
+        }
+        if (Boolean.getBoolean("immptl.clientSmoke.partialTargetAllocation") && !Boolean.getBoolean("immptl.clientSmoke.crossWorldNested")) {
+            throw new AssertionError("partial target allocation requires ordinary cross-world fixture");
+        }
+        if (Boolean.getBoolean("immptl.clientSmoke.addedEmptyReplay") && !Boolean.getBoolean("immptl.clientSmoke.crossWorldNested")) {
+            throw new AssertionError("added-empty replay requires ordinary cross-world fixture");
+        }
+        if (Boolean.getBoolean("immptl.clientSmoke.chunkRemovalReplay") && !Boolean.getBoolean("immptl.clientSmoke.crossWorldNested")) {
+            throw new AssertionError("chunk-removal replay requires the ordinary cross-world nested fixture");
+        }
+        if (Boolean.getBoolean("immptl.clientSmoke.chunkArrivalReplay") && !Boolean.getBoolean("immptl.clientSmoke.crossWorldNested")) {
+            throw new AssertionError("chunk-arrival replay requires the ordinary cross-world nested fixture");
+        }
+        if (Boolean.getBoolean("immptl.clientSmoke.chunkSetReplay") && !Boolean.getBoolean("immptl.clientSmoke.crossWorldNested")) {
+            throw new AssertionError("chunk-set replay requires the ordinary cross-world nested fixture");
+        }
+        if (Boolean.getBoolean("immptl.clientSmoke.chunkEventReplay") && !Boolean.getBoolean("immptl.clientSmoke.crossWorldNested")) {
+            throw new AssertionError("chunk-event replay requires the ordinary cross-world nested fixture");
+        }
+        if (Boolean.getBoolean("immptl.clientSmoke.crossWorldParticles") && !Boolean.getBoolean("immptl.clientSmoke.portal")) {
+            throw new AssertionError("cross-world particle smoke requires client_portal_smoke");
+        }
+        if (Boolean.getBoolean("immptl.clientSmoke.thirdDepthFailure") && !Boolean.getBoolean("immptl.clientSmoke.deeper")) {
+            throw new AssertionError("third-depth failure smoke requires client_deeper_smoke");
+        }
+        if (Boolean.getBoolean("immptl.clientSmoke.siblings") && !Boolean.getBoolean("immptl.clientSmoke.portal")) {
+            throw new AssertionError("sibling smoke requires client_portal_smoke");
+        }
+        if (Boolean.getBoolean("immptl.clientSmoke.overlap") && !Boolean.getBoolean("immptl.clientSmoke.portal")) {
+            throw new AssertionError("overlap smoke requires client_portal_smoke");
+        }
+        if (Boolean.getBoolean("immptl.clientSmoke.deeper") && !Boolean.getBoolean("immptl.clientSmoke.crossWorldNested")) {
+            throw new AssertionError("third aperture smoke requires client_cross_world_nested_smoke");
+        }
+        if (Boolean.getBoolean("immptl.clientSmoke.crossWorldNested") && !Boolean.getBoolean("immptl.clientSmoke.portal")) {
+            throw new AssertionError("cross-world nested smoke requires client_portal_smoke");
+        }
+        if (Boolean.getBoolean("immptl.clientSmoke.nestedOwners") && !Boolean.getBoolean("immptl.clientSmoke.sameDimension")) {
+            throw new AssertionError("nested owner smoke requires client_same_dimension_smoke");
+        }
+        if (Boolean.getBoolean("immptl.clientSmoke.watchData")
+            && !Boolean.getBoolean("immptl.clientSmoke.traversal")) {
+            throw new AssertionError("portal-watch data smoke requires client_traversal_smoke");
+        }
         context.waitFor(client -> client.isGameLoadFinished() && client.gui.overlay() == null);
         if (context.computeOnClient(client -> client.gui.screen() instanceof IPortalInitialScreen)) {
             for (int page = 0; page < 4; page++) {
@@ -59,7 +105,6 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
         RendererReloadSmokeCheck.Session reloadSession = null;
         SecondaryRenderScopeSmokeCheck.Session renderScopeSession = null;
         ClientDimensionSwitchSmokeCheck.Session teleportSession = null;
-        AuditRenderSmokeCheck.Session auditRenderSession = null;
 
         // The official builder uses a flat preset, seed 1, no structures or mobs,
         // and disabled time/weather progression. It starts an integrated server.
@@ -141,7 +186,9 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     "world or received marker changed during GPU capture");
             });
             teleportSession = ClientDimensionSwitchSmokeCheck.runIfEnabled(context, world, TIMEOUT);
-            auditRenderSession = AuditRenderSmokeCheck.runIfEnabled(context, world, TIMEOUT);
+            PortalViewSmokeCheck.runIfEnabled(context, world, TIMEOUT);
+            RedirectedLightSmokeCheck.runIfEnabled(context, world, TIMEOUT);
+            PortalTraversalSmokeCheck.runIfEnabled(context, world, TIMEOUT);
         }
 
         // close() waits for the integrated server to stop and returns to TitleScreen.
@@ -149,7 +196,19 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
         RendererReloadSmokeCheck.assertCleanedUp(context, reloadSession);
         SecondaryRenderScopeSmokeCheck.assertCleanedUp(context, renderScopeSession);
         ClientDimensionSwitchSmokeCheck.assertCleanedUp(context, teleportSession);
-        AuditRenderSmokeCheck.assertCleanedUp(context, auditRenderSession);
+        PortalViewSmokeCheck.assertCleanedUp(context);
+        NestedPostDrawSmokeCheck.assertCleanedUp(context);
+        CrossWorldNestedSmokeCheck.assertCleanedUp(context);
+        CrossWorldParticleSmokeCheck.assertCleanedUp(context);
+        ChunkEventReplaySmokeCheck.assertCleanedUp(context);
+        ChunkSetReplaySmokeCheck.assertCleanedUp(context);
+        ChunkArrivalReplaySmokeCheck.assertCleanedUp(context);
+        ChunkRemovalReplaySmokeCheck.assertCleanedUp(context);
+        AddedEmptyReplaySmokeCheck.assertCleanedUp(context);
+        PartialTargetAllocationSmokeCheck.assertCleanedUp(context);
+        TargetResizeFailureSmokeCheck.assertCleanedUp(context);
+        ThirdDepthFailureSmokeCheck.assertCleanedUp(context);
+        ThirdDepthExtractSmokeCheck.assertCleanedUp(context);
         context.runOnClient(client -> {
             expect(client.level == null && client.player == null && client.getSingleplayerServer() == null,
                 "integrated-world disconnect did not finish");
@@ -176,11 +235,31 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     + "renderWaitTicks=" + renderWait + "\n"
                     + "resourceReload=" + (reloadSession != null) + "\n"
                     + "reloadWaitTicks=" + (reloadSession == null ? 0 : reloadSession.reloadWaitTicks()) + "\n"
+                    + "portalView=" + Boolean.getBoolean("immptl.clientSmoke.portal") + "\n"
+                    + "sameDimensionView=" + Boolean.getBoolean("immptl.clientSmoke.sameDimension") + "\n"
+                    + "thirdAperture=" + Boolean.getBoolean("immptl.clientSmoke.deeper") + "\n"
+                    + "thirdDepthFailure=" + Boolean.getBoolean("immptl.clientSmoke.thirdDepthFailure") + "\n"
+                    + "thirdDepthExtract=" + Boolean.getBoolean("immptl.clientSmoke.thirdDepthExtract") + "\n"
+                    + "siblingComposition=" + Boolean.getBoolean("immptl.clientSmoke.siblings") + "\n"
+                    + "overlapComposition=" + Boolean.getBoolean("immptl.clientSmoke.overlap") + "\n"
+                    + "crossWorldNested=" + Boolean.getBoolean("immptl.clientSmoke.crossWorldNested") + "\n"
+                    + "crossWorldParticles=" + Boolean.getBoolean("immptl.clientSmoke.crossWorldParticles") + "\n"
+                    + "targetResizeFailure=" + Boolean.getBoolean("immptl.clientSmoke.targetResizeFailure") + "\n"
+                    + "partialTargetAllocation=" + Boolean.getBoolean("immptl.clientSmoke.partialTargetAllocation") + "\n"
+                    + "addedEmptyReplay=" + Boolean.getBoolean("immptl.clientSmoke.addedEmptyReplay") + "\n"
+                    + "chunkRemovalReplay=" + Boolean.getBoolean("immptl.clientSmoke.chunkRemovalReplay") + "\n"
+                    + "chunkArrivalReplay=" + Boolean.getBoolean("immptl.clientSmoke.chunkArrivalReplay") + "\n"
+                    + "chunkSetReplay=" + Boolean.getBoolean("immptl.clientSmoke.chunkSetReplay") + "\n"
+                    + "chunkEventReplay=" + Boolean.getBoolean("immptl.clientSmoke.chunkEventReplay") + "\n"
+                    + "nestedPostDrawOwners=" + Boolean.getBoolean("immptl.clientSmoke.nestedOwners") + "\n"
+                    + "portalTraversal=" + Boolean.getBoolean("immptl.clientSmoke.traversal") + "\n"
+                    + "portalWatchData=" + Boolean.getBoolean("immptl.clientSmoke.watchData") + "\n"
+                    + "queuedRedirectedLight=" + Boolean.getBoolean("immptl.clientSmoke.light") + "\n"
                     + "forcedDimensionSwitch=" + (teleportSession != null) + "\n"
                     + "secondaryRenderScope=" + (renderScopeSession != null) + "\n"
                     + "pullRequestRepairs=" + Boolean.getBoolean("immptl.clientSmoke.pr_repairs") + "\n"
                     + "auditRepairs=" + Boolean.getBoolean("immptl.clientSmoke.audit_repairs") + "\n"
-                    + "scope=world startup/cleanup and selected reload/correction checks; portal views and portal traversal untested\n");
+                    + "scope=world startup/cleanup and selected reload/correction checks; see individual reports for enabled portal view/traversal/lighting checks; remote multiplayer untested\n");
         }
         catch (IOException e) {
             throw new AssertionError("Could not write world smoke report", e);
