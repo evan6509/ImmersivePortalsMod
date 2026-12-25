@@ -123,7 +123,8 @@ public final class PartialTargetAllocationSmokeCheck {
 
     /** AFTER depth-view field adoption into the temporary constructor receiver; fb is still null. */
     public static void afterDepthPair(RenderTarget target) {
-        if (!active || !armed || !chain.equals(expected)) return;
+        // A new view also creates a renderer, whose own targets are not under test.
+        if (!active || !armed || allocating != target || !chain.equals(expected)) return;
         armed = false; injections++;
         var client = Minecraft.getInstance();
         failedFrame = read(SinglePortalView.class, "activeFrame");
@@ -161,7 +162,7 @@ public final class PartialTargetAllocationSmokeCheck {
         catch (RuntimeException | Error error) { thrown = error; throw error; }
         finally {
             restored(before);
-            require(thrown == sentinel, "partial allocation sentinel not preserved at depth " + chain.size());
+            if (thrown != sentinel) throw new AssertionError("partial allocation sentinel not preserved at depth " + chain.size(), thrown);
             events.add("UNWIND depth=" + chain.size() + "; 25 owners and extended state restored; active=" + id(read(SinglePortalView.class, "activeFrame")));
             chain.removeLast();
         }

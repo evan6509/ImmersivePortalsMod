@@ -28,6 +28,9 @@ llvmpipe). It is not evidence for a real graphics card or for Vulkan.
 - Third person with the camera behind a portal, and world views inside a GUI.
 - Crossing in a boat, including a rotated return portal.
 - Block, light, sign and entity updates through a portal; renderer reload; cleanup.
+- A separate dedicated server with one client over local TCP: joining, a block change seen
+  through a portal, walking through, disconnecting.
+- Recovery after an exception while a view is extracted, drawn or allocated, up to three deep.
 - Audit repairs marked as runtime-verified in `AUDIT_REPAIRS.md`.
 
 ## Remaining work, in order

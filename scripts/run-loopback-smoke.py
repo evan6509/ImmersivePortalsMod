@@ -148,8 +148,11 @@ def main():
             handle.close()
         snapshot = subprocess.check_output(['ss', '-ltnp'], text=True)
         (smoke / 'listeners-final.txt').write_text(snapshot)
-        process_rows = subprocess.check_output(['ps', '-eo', 'pid,ppid,comm,args'], text=True).splitlines()
-        minecraft = [row for row in process_rows if len(row.split()) >= 3 and row.split()[2] in ('java', 'Xvfb')]
+        # Each side was started in its own session; other Java programs on this machine are not ours.
+        sessions = {str(process.pid) for process in processes.values()}
+        process_rows = subprocess.check_output(['ps', '-eo', 'pid,sid,comm,args'], text=True).splitlines()
+        minecraft = [row for row in process_rows if len(row.split()) >= 3
+                     and row.split()[1] in sessions and row.split()[2] in ('java', 'Xvfb')]
         cleanup = dict(port=port, listenerRemaining=any(f':{port} ' in line for line in snapshot.splitlines()),
                        javaXvfbProcesses=minecraft, cleanupErrors=cleanup_errors,
                        failure=repr(failure) if failure else None, seconds=round(time.monotonic()-started, 2))

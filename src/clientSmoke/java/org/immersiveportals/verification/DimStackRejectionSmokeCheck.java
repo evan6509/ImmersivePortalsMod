@@ -47,7 +47,8 @@ public final class DimStackRejectionSmokeCheck {
             expect(GlobalPortalStorage.get(level).data.isEmpty()
                 && GlobalPortalStorage.get(level).bedrockReplacement == null, "fixture has existing global state");
         }
-        expect(DimStackManagement.bedrockReplacementMap.isEmpty(), "fixture has existing bedrock map");
+        // A world without a replacement is listed with null.
+        expect(DimStackManagement.bedrockReplacementMap.values().stream().allMatch(java.util.Objects::isNull), "fixture has existing bedrock map");
         boolean allow = server.getWorldData().isAllowCommands();
         boolean allowAll = server.getPlayerList().isAllowCommandsForAllPlayers();
         Map<String, Object> evidence = new LinkedHashMap<>();
