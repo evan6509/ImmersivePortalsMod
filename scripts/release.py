@@ -30,7 +30,15 @@ def filename(target, release):
     return f"immersive-portals-mc{target}-{release}.jar"
 
 
-def validate_jar(path, target, release):
+def check_dependencies(meta, embedded, properties):
+    # Compare with the prepared project in the build job, before artifact upload.
+    props = dict(line.split("=", 1) for line in properties.splitlines() if "=" in line)
+    for key, prop in (("fabricloader", "loader_version"), ("fabric-api", "fabric_version")):
+        require(meta["depends"][key] == ">=" + props[prop], f"Wrong {key} minimum")
+    require(embedded["cloth-config"] == props["cloth_config_version"], "Wrong Cloth Config version")
+
+
+def validate_jar(path, target, release, properties=None):
     require(path.name == filename(target, release), f"Wrong artifact name: {path}")
     with ZipFile(path) as jar:
         names = set(jar.namelist())
@@ -63,12 +71,16 @@ def validate_jar(path, target, release):
         shaders = "assets/immersive_portals/shaders/core/portal_composite."
         require(b"gl_FragDepth" in jar.read(shaders + "fsh") and b"FUSE_VIEW" in jar.read(shaders + "vsh"),
                 "Missing fuse shaders")
-        embedded = set()
+        embedded = {}
         for entry in meta.get("jars", []):
             with ZipFile(io.BytesIO(jar.read(entry["file"]))) as nested:
                 require(nested.testzip() is None, f"Corrupt nested JAR: {entry}")
-                embedded.add(json.loads(nested.read("fabric.mod.json"))["id"])
+                info = json.loads(nested.read("fabric.mod.json"))
+                require(info["id"] not in embedded, f"Duplicate bundled mod in {path}")
+                embedded[info["id"]] = info["version"]
         require("cloth-config" in embedded, f"Missing bundled Cloth Config in {path}")
+        if properties is not None:
+            check_dependencies(meta, embedded, properties)
         require("imm_ptl_sodium.mixins.json" in meta["mixins"], f"Missing Sodium adapter in {path}")
     return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -170,8 +182,9 @@ def main():
         print(release)
     elif args.command == "check":
         require(args.target, "--target required")
-        path = ROOT / "build" / "targets" / args.target / "build" / "libs" / filename(args.target, release)
-        print(path, validate_jar(path, args.target, release))
+        project = ROOT / "build" / "targets" / args.target
+        path = project / "build" / "libs" / filename(args.target, release)
+        print(path, validate_jar(path, args.target, release, (project / "gradle.properties").read_text()))
     else:
         files = validate_set(args.directory, release)
         if args.command == "publish":

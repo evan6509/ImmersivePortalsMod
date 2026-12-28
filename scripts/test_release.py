@@ -144,6 +144,15 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, message):
                 release.validate_jar(path, target, VERSION)
 
+    def test_pins_match_compiled_dependencies(self):
+        props = "loader_version=0.19.3\nfabric_version=0.154.2+26.2\ncloth_config_version=26.2.155"
+        meta = {"depends": {"fabricloader": ">=0.19.3", "fabric-api": ">=0.154.2+26.2"}}
+        bundled = {"cloth-config": "26.2.155"}
+        release.check_dependencies(meta, bundled, props)
+        for pin in ("0.19.3", "0.154.2+26.2", "26.2.155"):
+            with self.subTest(pin=pin), self.assertRaisesRegex(ValueError, "Wrong"):
+                release.check_dependencies(meta, bundled, props.replace(pin, "0.0.0"))
+
     def test_publication_requires_master_push(self):
         for event, ref in [("pull_request", "refs/heads/master"), ("push", "refs/heads/codex/development")]:
             with patch.dict(os.environ, GITHUB_EVENT_NAME=event, GITHUB_REF=ref, GITHUB_RUN_NUMBER="123"), \
