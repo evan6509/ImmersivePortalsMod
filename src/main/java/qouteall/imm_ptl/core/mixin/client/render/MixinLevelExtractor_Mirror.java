@@ -60,6 +60,13 @@ public abstract class MixinLevelExtractor_Mirror implements IELevelExtractor {
         other.shouldResetLevelRenderData = reset;
     }
 
+    @ModifyExpressionValue(method = "extract", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/core/SectionPos;of(Lnet/minecraft/core/Position;)Lnet/minecraft/core/SectionPos;"))
+    private SectionPos ip_boxUpdateCenter(SectionPos original) {
+        var center = PortalRendering.boxTerrainCenter();
+        return center == null ? original : SectionPos.of(center);
+    }
+
     @WrapOperation(method = "extract", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/multiplayer/ClientChunkCache;flipUpdateTrackingSets()V"))
     private void ip_claimChunkUpdates(ClientChunkCache cache, Operation<Void> original) {

@@ -150,6 +150,15 @@ public final class RectangularPortalShape implements PortalShape {
         final double w = Math.min(portalState.width(), 23333);
         final double h = Math.min(portalState.height(), 23333);
         
+        if (isGlobalPortal) {
+            // Stack connectors span the world. Keep the bounded mesh near the
+            // camera even millions of blocks from the connector's origin.
+            Vec3 x = portalState.getAxisW(), y = portalState.getAxisH();
+            double dx = (portalState.width() - w) / 2, dy = (portalState.height() - h) / 2;
+            portalOriginRelativeToCamera = portalOriginRelativeToCamera
+                .subtract(x.scale(Math.clamp(portalOriginRelativeToCamera.dot(x), -dx, dx)))
+                .subtract(y.scale(Math.clamp(portalOriginRelativeToCamera.dot(y), -dy, dy)));
+        }
         Vec3 localXAxis = portalState.getAxisW().scale(w / 2);
         Vec3 localYAxis = portalState.getAxisH().scale(h / 2);
         

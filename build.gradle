@@ -9,7 +9,7 @@ version = project.mod_version
 group = project.maven_group
 
 base {
-    archivesName = project.archives_base_name
+    archivesName = "${project.archives_base_name}-mc${project.minecraft_version}"
 }
 
 repositories {
@@ -123,6 +123,7 @@ if (project.hasProperty('client_smoke')) {
                 inherit clientSmoke
                 runDirectory.set(project.layout.buildDirectory.dir(project.hasProperty('client_shader_smoke')
                     ? 'client-world-smoke/shader-run' : 'client-world-smoke/run'))
+                if (project.hasProperty('client_vulkan_smoke')) programArgs '--graphicsBackend', 'vulkan'
                 property 'immptl.clientSmoke.world', 'true'
                 property 'immptl.clientSmoke.light', project.hasProperty('client_light_smoke').toString()
                 property 'immptl.clientSmoke.traversal', project.hasProperty('client_traversal_smoke').toString()
@@ -265,17 +266,30 @@ dependencies {
 
 processResources {
     inputs.property "version", project.version
+    inputs.property "minecraft_version", project.minecraft_version
+    inputs.property "loader_version", project.loader_version
+    inputs.property "fabric_version", project.fabric_version
     inputs.property "enable_sodium", project.enable_sodium
     inputs.property "enable_iris", project.enable_iris
     inputs.property "enable_gravity_changer", project.enable_gravity_changer
 
     filesMatching("fabric.mod.json") {
         expand(
-            "version": project.version
+            "version": project.version,
+            "minecraft_version": project.minecraft_version,
+            "loader_version": project.loader_version,
+            "fabric_version": project.fabric_version
         )
         filter { line ->
             line.replace('"__IMMPTL_MIXINS__"', buildMixinArray())
         }
+    }
+}
+
+[processClientSmokeResources, processLoopbackServerSmokeResources].each { task ->
+    task.inputs.property "minecraft_version", project.minecraft_version
+    task.filesMatching("fabric.mod.json") {
+        expand("minecraft_version": project.minecraft_version)
     }
 }
 

@@ -420,14 +420,9 @@ public final class BoxPortalShape implements PortalShape {
         float hy = (float) ((innerSectionRange.hInclusive.y() + 1) * 16 - cameraPos.y);
         float hz = (float) ((innerSectionRange.hInclusive.z() + 1) * 16 - cameraPos.z);
         
-        return (minX, minY, minZ, maxX, maxY, maxZ) -> {
-            float midX = (minX + maxX) / 2;
-            float midY = (minY + maxY) / 2;
-            float midZ = (minZ + maxZ) / 2;
-            
-            return !(midX > lx && midX < hx &&
-                midY > ly && midY < hy &&
-                midZ > lz && midZ < hz);
-        };
+        // The section tree also tests large parent nodes. Their centers
+        // can lie outside the box while their children are visible inside.
+        return (minX, minY, minZ, maxX, maxY, maxZ) ->
+            maxX <= lx || minX >= hx || maxY <= ly || minY >= hy || maxZ <= lz || minZ >= hz;
     }
 }

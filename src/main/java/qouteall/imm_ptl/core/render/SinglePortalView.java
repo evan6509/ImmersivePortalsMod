@@ -10,6 +10,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.ProjectionType;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.GlobalSettingsUniform;
@@ -99,16 +100,31 @@ public final class SinglePortalView implements AutoCloseable {
     /** Triangle list in device coordinates. */
     private Vector4f[] opening;
     private boolean ready;
-    private static final RenderPipeline COMPOSITE = RenderPipelines.register(RenderPipeline.builder()
-        .withLocation(Identifier.fromNamespaceAndPath("immersive_portals", "pipeline/portal_composite"))
-        .withVertexShader(Identifier.fromNamespaceAndPath("immersive_portals", "core/portal_composite"))
-        .withFragmentShader(Identifier.fromNamespaceAndPath("immersive_portals", "core/portal_composite"))
-        .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
-        .withVertexBinding(0, DefaultVertexFormat.POSITION)
-        .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-        .withCull(false)
-        .withDepthStencilState(DepthStencilState.DEFAULT)
-        .withColorTargetState(ColorTargetState.DEFAULT).build());
+    private Camera baseCamera;
+    @Nullable private Matrix4f fuseDepth;
+    private static final RenderPipeline COMPOSITE = compositePipeline(false);
+    private static final RenderPipeline FUSE_COMPOSITE = compositePipeline(true);
+
+    private static RenderPipeline compositePipeline(boolean fuse) {
+        var shader = Identifier.fromNamespaceAndPath("immersive_portals", "core/portal_composite");
+        var builder = RenderPipeline.builder()
+            .withLocation(Identifier.fromNamespaceAndPath("immersive_portals",
+                fuse ? "pipeline/portal_fuse" : "pipeline/portal_composite"))
+            .withVertexShader(shader).withFragmentShader(shader)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION)
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .withCull(false)
+            .withDepthStencilState(DepthStencilState.DEFAULT)
+            .withColorTargetState(ColorTargetState.DEFAULT);
+        if (fuse) {
+            builder.withShaderDefine("FUSE_VIEW")
+                .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1);
+        } else {
+            builder.withBindGroupLayout(BindGroupLayouts.SAMPLER0);
+        }
+        return RenderPipelines.register(builder.build());
+    }
 
     private static FogRenderer createFogRenderer() {
         // FogRenderer's constructor installs its empty uniform globally. A new
@@ -257,7 +273,7 @@ public final class SinglePortalView implements AutoCloseable {
             if (fullScreen) return;
         }
         List<Portal> portals = PortalRenderer.getPortalsToRender(camera.viewRotationMatrix, drawnProjection(camera))
-            .stream().filter(SinglePortalView::isSupported).limit(MAX_ROOT_VIEWS).toList();
+            .stream().limit(MAX_ROOT_VIEWS).toList();
         for (int i = 0; i < portals.size() && automaticViewCount < IPGlobal.portalRenderLimit; i++) {
             Portal root = portals.get(i);
             rootIndex = i;
@@ -285,7 +301,7 @@ public final class SinglePortalView implements AutoCloseable {
             var camera = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
             for (Portal inner : PortalRenderer.getPortalsToRender(camera.viewRotationMatrix, camera.projectionMatrix)) {
                 if (automaticViewCount >= IPGlobal.portalRenderLimit) break;
-                if (automaticPath.contains(inner.getUUID()) || !isSupported(inner)) continue;
+                if (automaticPath.contains(inner.getUUID())) continue;
                 renderDestination(inner, childDraw -> drawWithChildren(inner, childDraw));
                 child = parent.childFrame(false);
                 if (child != null && child.ready) {
@@ -307,16 +323,16 @@ public final class SinglePortalView implements AutoCloseable {
         if (retained == null) return false;
         SinglePortalView frame = rootFrame(0);
         SinglePortalView outer = activeFrame;
-        frame.ready = false;
-        frame.extractionConsumed = false;
+        frame.beginFrame(null);
         activeFrame = frame;
         try {
             frame.opening = WHOLE_SCREEN;
             if (output == null) frame.target.prepare();
-            frame.drawWorld(info, retained, output != null ? output : frame.target.fb, null, draw -> drawWithChildren(null, draw));
+            frame.drawWorld(info, retained, output != null ? output : frame.target.fb, null, null, draw -> drawWithChildren(null, draw));
             return frame.ready;
         }
         finally {
+            frame.baseCamera = null;
             activeFrame = outer;
         }
     }
@@ -326,22 +342,27 @@ public final class SinglePortalView implements AutoCloseable {
         if (fullScreen && instance != null && instance.ready) instance.drawOpening();
     }
 
-    /** A fuse view shares depth with the world around it, which needs another composition. */
-    private static boolean isSupported(Portal portal) {
-        return portal.isPortalValid() && !portal.isFuseView();
+    private void beginFrame(@Nullable SinglePortalView parent) {
+        ready = false;
+        extractionConsumed = false;
+        fuseDepth = null;
+        // WorldRenderInfo reapplies the entire path. Copying the parent's billboard
+        // yaw and pitch here would apply its portal rotation twice to the child.
+        baseCamera = parent == null ? client.gameRenderer.mainCamera() : parent.baseCamera;
     }
 
     /** Scoped destination draw; the caller may decorate submission with profiling or failure handling. */
     public static void renderDestination(Portal portal, Consumer<Runnable> submission) {
         SinglePortalView parent = activeFrame;
-        if (!isSupported(portal)) throw new IllegalArgumentException("Unsupported portal view");
+        if (!portal.isPortalValid()) throw new IllegalArgumentException("Unsupported portal view");
         SinglePortalView frame = parent != null ? parent.childFrame(true) : rootFrame(rootIndex);
-        frame.extractionConsumed = false;
+        frame.beginFrame(parent);
         activeFrame = frame;
         try {
             frame.extractAndDraw(portal, submission, parent != null);
         }
         finally {
+            frame.baseCamera = null;
             activeFrame = parent;
         }
     }
@@ -408,13 +429,12 @@ public final class SinglePortalView implements AutoCloseable {
     }
 
     private void extractAndDraw(Portal portal, Consumer<Runnable> submission, boolean nested) {
-        ready = false;
         var sourceCamera = client.gameRenderer.mainCamera();
         // The parent terrain was drawn with an oblique near plane. Its aperture
         // must use that exact depth projection, rather than the fresh vanilla one.
         var sourceState = nested ? client.gameRenderer.gameRenderState().levelRenderState.cameraRenderState : extractMainCamera();
-        Matrix4f mvp = (nested ? new Matrix4f(sourceState.projectionMatrix) : drawnProjection(sourceState))
-            .mul(sourceState.viewRotationMatrix);
+        Matrix4f sourceProjection = nested ? new Matrix4f(sourceState.projectionMatrix) : drawnProjection(sourceState);
+        Matrix4f mvp = new Matrix4f(sourceProjection).mul(sourceState.viewRotationMatrix);
         opening = projectOpening(portal, sourceCamera.position(), mvp, nested);
         if (opening.length == 0) return;
         var world = ClientWorldLoader.getWorld(portal.getDestDim());
@@ -426,17 +446,18 @@ public final class SinglePortalView implements AutoCloseable {
             .setCameraTransformation(portal.getAdditionalCameraTransformation())
             .setDescription(portal.getDiscriminator())
             .setRenderDistance(client.options.getEffectiveRenderDistance()).setDoRenderHand(false)
-            .setOverwriteCameraTransformation(false).build(), retained, target.fb, portal, submission);
+            .setDoRenderSky(!portal.isFuseView()).setHasFog(!portal.isFuseView())
+            .setOverwriteCameraTransformation(false).build(), retained, target.fb, portal,
+            portal.isFuseView() ? sourceProjection : null, submission);
     }
 
     /** @param portal the portal that this view is seen through, which clips everything in front of its exit */
     private void drawWorld(
         WorldRenderInfo info, RetainedView retained, RenderTarget output, @Nullable Portal portal,
-        Consumer<Runnable> submission
+        @Nullable Matrix4f fuseSourceProjection, Consumer<Runnable> submission
     ) {
         view = retained.state;
         var world = info.world;
-        var sourceCamera = client.gameRenderer.mainCamera();
         var sourceDimension = client.level.dimension();
         var oldTarget = client.gameRenderer.mainRenderTarget();
         var oldProjection = RenderSystem.getProjectionMatrixBuffer();
@@ -468,7 +489,7 @@ public final class SinglePortalView implements AutoCloseable {
             var retainedSections = destinationRenderer.visibleSections();
             MyGameRenderer.renderWorldNew(info, view, ignored -> {
                 var camera = client.gameRenderer.mainCamera();
-                ((IECamera) camera).ip_copyPortalView(sourceCamera, info.cameraPos, world);
+                ((IECamera) camera).ip_copyPortalView(baseCamera, info.cameraPos, world);
                 var renderer = client.levelRenderer;
                 var duck = (IEWorldRenderer) renderer;
                 renderer.visibleSections().addAll(retainedSections);
@@ -500,6 +521,11 @@ public final class SinglePortalView implements AutoCloseable {
                         cameraState.viewRotationMatrix, info.cameraPos,
                         portal == null ? null : PortalRendering.getActiveClippingPlane(),
                         RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
+                    if (fuseSourceProjection != null) {
+                        fuseDepth = CameraProjection.fuseDepthTransform(fuseSourceProjection,
+                            cameraState.projectionMatrix, RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
+                        if (!fuseDepth.isFinite()) return;
+                    }
                     lightExtractor.tick();
                     lightExtractor.extract(lightState, 1);
                     ((IEGameRenderer) client.gameRenderer).ip_getLightmapTextureManager().render(lightState);
@@ -551,12 +577,20 @@ public final class SinglePortalView implements AutoCloseable {
             geometry.upload();
             var info = geometry.getExecuteInfo(draw);
             if (info == null) return;
+            // This frame's world pass is complete and the parent projection is restored.
+            // Reuse the frame's matrix buffer without changing global shader bindings.
+            var depthTransform = fuseDepth == null ? null : projection.getBuffer(fuseDepth);
             var main = client.gameRenderer.mainRenderTarget();
             try (var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 () -> "Portal composition", main.getColorTextureView(), Optional.empty(),
                 main.getDepthTextureView(), OptionalDouble.empty())) {
-                pass.setPipeline(COMPOSITE);
-                pass.bindTexture("Sampler0", target.fb.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+                pass.setPipeline(depthTransform == null ? COMPOSITE : FUSE_COMPOSITE);
+                var nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+                pass.bindTexture("Sampler0", target.fb.getColorTextureView(), nearest);
+                if (depthTransform != null) {
+                    pass.setUniform("Projection", depthTransform);
+                    pass.bindTexture("Sampler1", target.fb.getDepthTextureView(), nearest);
+                }
                 pass.setVertexBuffer(0, info.vertexBuffer().slice());
                 pass.setIndexBuffer(info.indexBuffer(), info.indexType());
                 pass.drawIndexed(info.indexCount(), 1, info.firstIndex(), info.baseVertex(), 0);

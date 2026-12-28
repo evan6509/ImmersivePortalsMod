@@ -451,3 +451,25 @@ These run on a real card under Xvfb as well. Vulkan needs only the game argument
 `--graphicsBackend vulkan` and a driver that matches the loaded kernel module. OpenGL needs
 VirtualGL's EGL back end (`VGL_DISPLAY=egl`) and, on NVIDIA, `__GL_THREADED_OPTIMIZATIONS=0`;
 otherwise VirtualGL often fails while the game closes its window.
+
+### Fuse-view regression
+
+Run the following from a fresh isolated test checkout or generated target on a Vulkan-capable
+Linux host. The lock serializes desktop game runs across all worktrees. Add
+`-Pclient_sodium_smoke` for the Sodium build. Omit `-Pclient_vulkan_smoke` to test OpenGL.
+
+```sh
+flock /tmp/immptl-desktop-game.lock xvfb-run -a -s '-screen 0 1280x720x24' \
+  ./gradlew --offline -Pclient_smoke -Pclient_vulkan_smoke -Pclient_play_smoke=fuse runClientWorldSmoke
+```
+
+Require eight passes in `build/client-world-smoke/output/normal-play-report.txt`, the
+integrated world disconnect check, and the five `play-fuse*.png` images. The wall behind
+the opening must be blue in front of the virtual wall, green where the virtual wall is
+closer, and red through the empty sky view. The nested destination is blue. The global
+floor and ceiling show green and magenta markers. Compare both End captures for the
+rotating island and the change in position of the off-center lime marker.
+
+Without launching Minecraft, `./gradlew checkCameraProjection` tests the two clip-depth
+conventions and nested projection math. `uv run --no-project --with moderngl python
+scripts/check-fuse-shader.py` exercises both shader variants on a standalone EGL context.

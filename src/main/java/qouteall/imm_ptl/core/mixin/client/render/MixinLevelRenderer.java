@@ -1,6 +1,9 @@
 package qouteall.imm_ptl.core.mixin.client.render;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+import qouteall.imm_ptl.core.render.context_management.PortalRendering;
 import net.minecraft.client.renderer.ViewArea;
 import net.minecraft.client.renderer.SectionOcclusionGraph;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -109,6 +112,33 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
         int sortIndex = translucencyResortIterationIndex;
         translucencyResortIterationIndex = other.translucencyResortIterationIndex;
         other.translucencyResortIterationIndex = sortIndex;
+    }
+
+    @ModifyArg(method = "render", index = 0, at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/renderer/LevelRenderer;repositionCamera(Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V"))
+    private CameraRenderState ip_boxViewArea(CameraRenderState camera) {
+        return ip_terrainCamera(camera);
+    }
+
+    @ModifyArg(method = "render", index = 0, at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/renderer/SectionOcclusionGraph;update(Lnet/minecraft/client/renderer/state/level/CameraRenderState;ILnet/minecraft/client/renderer/state/level/ChunkLoadingRenderState;)V"))
+    private CameraRenderState ip_boxOcclusionGraph(CameraRenderState camera) {
+        return ip_terrainCamera(camera);
+    }
+
+    // The graph retains the state for an asynchronous traversal. Never mutate
+    // the draw camera or depend on the portal stack from that worker.
+    @org.spongepowered.asm.mixin.Unique
+    private static CameraRenderState ip_terrainCamera(CameraRenderState camera) {
+        var center = PortalRendering.boxTerrainCenter();
+        if (center == null) return camera;
+        var terrain = new CameraRenderState();
+        terrain.pos = center;
+        terrain.blockPos = BlockPos.containing(center);
+        terrain.cullFrustum.set(camera.cullFrustum);
+        terrain.isFrustumCaptured = camera.isFrustumCaptured;
+        terrain.smartCull = false;
+        return terrain;
     }
 
     @WrapOperation(method = "lambda$addMainPass$0", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;executeSolid()V"))

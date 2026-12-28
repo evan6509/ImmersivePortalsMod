@@ -110,6 +110,18 @@ public class PortalRendering {
         return pos;
     }
     
+    /**
+     * A scaled box can put the eye hundreds of chunks away from the terrain
+     * actually streamed around its destination. Only move the section search,
+     * keeping the true eye for the frustum, vertices and depth.
+     */
+    public static @Nullable Vec3 boxTerrainCenter() {
+        if (!isRendering()) return null;
+        Portal portal = getRenderingPortal();
+        return portal.isFuseView() && portal.getScale() > 1 && portal.getPortalShape() instanceof BoxPortalShape
+            ? portal.getDestPos() : null;
+    }
+
     public static double getExtraModelViewScaling() {
         double scale = 1.0;
         for (Portal portal : portalLayers) {

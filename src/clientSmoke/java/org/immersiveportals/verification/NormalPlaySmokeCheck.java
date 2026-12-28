@@ -19,6 +19,11 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import qouteall.imm_ptl.core.ClientWorldLoader;
+import qouteall.imm_ptl.core.IPGlobal;
+import qouteall.imm_ptl.core.portal.EndPortalEntity;
+import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage;
+import qouteall.imm_ptl.core.portal.global_portals.VerticalConnectingPortal;
+import qouteall.imm_ptl.peripheral.dim_stack.DimStackInfo;
 import qouteall.imm_ptl.core.portal.Mirror;
 import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.portal.PortalManipulation;
@@ -55,10 +60,11 @@ public final class NormalPlaySmokeCheck {
         try {
             context.runOnClient(client -> client.options.bobView().set(true));
             if (part.equals("gallery")) gallery(context, world, timeout);
+            else if (part.equals("fuse")) fuse(context, world, timeout);
             else if (part.equals("nested")) nested(context, world, timeout);
             else if (part.equals("nether")) netherPortal(context, world, timeout);
             else if (part.equals("cameras")) cameras(context, world, timeout);
-            else throw new AssertionError("client_play_smoke must be gallery, nested, nether, cameras or terrain, not " + part);
+            else throw new AssertionError("client_play_smoke must be gallery, fuse, nested, nether, cameras or terrain, not " + part);
         }
         finally {
             try {
@@ -68,6 +74,107 @@ public final class NormalPlaySmokeCheck {
         }
         if (!failures.isEmpty()) throw new AssertionError("Normal play checks failed: " + failures);
         System.out.println("ImmPtl normal play smoke passed: " + report.size() + " checks");
+    }
+
+    private static void fuse(ClientGameTestContext context, TestSingleplayerContext world, int timeout) {
+        List<UUID> ids = world.getServer().computeOnServer(server -> {
+            ServerLevel level = server.overworld();
+            fill(level, -9, GROUND, -2, 9, GROUND + 6, 16, Blocks.AIR.defaultBlockState());
+            server.getPlayerList().getPlayers().getFirst().teleportTo(0.5, GROUND, 0.5);
+            room(server.getLevel(Level.NETHER), 0, DyeColor.LIME, DyeColor.BLUE);
+            Portal fused = portal(level, 0.5, 0);
+            fused.setFuseView(true);
+            Portal sky = portal(level, -2.5, 0);
+            sky.setDestinationDimension(Level.OVERWORLD);
+            sky.setDestination(new Vec3(0, 220, 0));
+            sky.setFuseView(true);
+            fill(level, -9, GROUND, 14, 4, GROUND + 5, 14, concrete(DyeColor.RED));
+            // Between the aperture (z=7) and the virtual wall (z=11.5).
+            fill(level, 1, GROUND, 9, 2, GROUND + 3, 9, concrete(DyeColor.BLUE));
+            Portal outer = portal(level, 3.5, 0);
+            outer.setDestinationDimension(Level.OVERWORLD);
+            outer.setDestination(new Vec3(40.5, GROUND + 1.5, 0.5));
+            Portal inner = portal(level, 42.5, 0);
+            inner.setPos(42.5, GROUND + 1.5, 5);
+            inner.setFuseView(true);
+            inner.setScaling(2);
+            inner.setRotation(DQuaternion.rotationByDegrees(new Vec3(0, 1, 0), 90));
+            List<Portal> portals = List.of(fused, sky, outer, inner);
+            portals.forEach(level::addFreshEntity);
+            return portals.stream().map(Portal::getUUID).toList();
+        });
+        look(context, 0, 0);
+        context.waitFor(client -> ClientWorldLoader.getOptionalWorld(Level.NETHER) != null
+            && ClientWorldLoader.getWorld(Level.NETHER).getBlockState(new BlockPos(0, 202, 5))
+                .is(Blocks.CONCRETE.pick(DyeColor.LIME)), timeout);
+        context.waitTicks(100);
+        BufferedImage image = capture(context, "play-fuse");
+        expectColor(image, "destination in front of local wall", 0, 0.4, Hue.GREEN);
+        expectColor(image, "local block behind aperture occludes destination", 1.2, 0.4, Hue.BLUE);
+        expectColor(image, "empty destination preserves local wall", -2.5, 0.4, Hue.RED);
+        expectColor(image, "nested rotated scaled fuse", 3.5, 0.4, Hue.BLUE);
+
+        world.getServer().runOnServer(server -> {
+            ServerLevel level = server.overworld(), nether = server.getLevel(Level.NETHER);
+            ids.forEach(id -> level.getEntity(id).discard());
+            level.setBlockAndUpdate(new BlockPos(0, -50, 0), Blocks.BARRIER.defaultBlockState());
+            server.getPlayerList().getPlayers().getFirst().teleportTo(0.5, -49, 0.5);
+            for (var type : VerticalConnectingPortal.ConnectorType.values()) {
+                var link = VerticalConnectingPortal.createConnectingPortal(level, type, nether,
+                    1, false, 0, -54, -41,
+                    type == VerticalConnectingPortal.ConnectorType.floor ? 0 : 220,
+                    type == VerticalConnectingPortal.ConnectorType.floor ? 200 : 256);
+                DimStackInfo.initializeFuseViewProperty(link);
+                GlobalPortalStorage.get(level).addPortal(link);
+            }
+            fill(nether, -6, 195, -6, 6, 195, 6, concrete(DyeColor.LIME));
+            fill(nether, -6, 196, -6, 6, 196, 6, Blocks.AIR.defaultBlockState());
+            fill(nether, -6, 225, -6, 6, 225, 6, concrete(DyeColor.MAGENTA));
+            for (int y : new int[]{197, 223}) {
+                fill(nether, -6, y, -6, 6, y, 6, Blocks.SEA_LANTERN.defaultBlockState());
+                fill(nether, -4, y, -4, 4, y, 4, Blocks.AIR.defaultBlockState());
+            }
+        });
+        look(context, 0, 90);
+        context.waitTicks(100);
+        expectAhead(capture(context, "play-fuse-floor"), "floor connector", 0.1, 0.1, Hue.GREEN);
+        look(context, 0, -90);
+        context.waitTicks(60);
+        expectAhead(capture(context, "play-fuse-ceiling"), "ceiling connector", 0.1, 0.1, Hue.MAGENTA);
+
+        world.getServer().runOnServer(server -> {
+            GlobalPortalStorage.get(server.overworld()).removePortals(p -> p instanceof VerticalConnectingPortal);
+        });
+        look(context, 0, 90);
+        for (var mode : List.of(IPGlobal.EndPortalMode.scaledView, IPGlobal.EndPortalMode.scaledViewRotating)) {
+            world.getServer().runOnServer(server -> {
+                var level = server.overworld();
+                level.getEntitiesOfClass(EndPortalEntity.class, new net.minecraft.world.phys.AABB(-4, -60, -4, 4, -48, 4))
+                    .forEach(Portal::discard);
+                var previous = IPGlobal.endPortalMode;
+                try {
+                    IPGlobal.endPortalMode = mode;
+                    EndPortalEntity.onEndPortalComplete(level, new Vec3(0.5, -51, 0.5));
+                } finally {
+                    IPGlobal.endPortalMode = previous;
+                }
+            });
+            context.waitFor(client -> ClientWorldLoader.getOptionalWorld(Level.END) != null, timeout);
+            context.waitTicks(40);
+            // Place the marker after the dragon fight has initialized the island.
+            world.getServer().runOnServer(server -> {
+                var end = server.getLevel(Level.END);
+                fill(end, -24, 110, -24, 24, 110, 24, concrete(DyeColor.MAGENTA));
+                fill(end, 32, 110, -5, 43, 110, 5, concrete(DyeColor.LIME));
+                if (!end.getBlockState(new BlockPos(0, 110, 0)).is(Blocks.CONCRETE.pick(DyeColor.MAGENTA))) {
+                    throw new AssertionError("failed to place End marker");
+                }
+            });
+            context.waitFor(client -> ClientWorldLoader.getWorld(Level.END).getBlockState(new BlockPos(0, 110, 0))
+                .is(Blocks.CONCRETE.pick(DyeColor.MAGENTA)), 240);
+            context.waitTicks(80);
+            expectAhead(capture(context, "play-fuse-" + mode), mode.toString(), 0.04, 0.04, Hue.MAGENTA);
+        }
     }
 
     private static void nested(ClientGameTestContext context, TestSingleplayerContext world, int timeout) {

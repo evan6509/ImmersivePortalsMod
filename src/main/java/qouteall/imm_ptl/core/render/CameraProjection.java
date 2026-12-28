@@ -12,6 +12,21 @@ public final class CameraProjection {
 
     private CameraProjection() {}
 
+    /**
+     * Map (NDC x, NDC y, sampled depth, 1) to homogeneous source window depth.
+     * A fuse camera already includes the inverse portal rotation and scale, so the
+     * same point has identical eye coordinates on both sides. Only the projections
+     * differ, including the oblique exit of a nested parent. Fold the device's
+     * depth range into the matrix to keep the shader independent of the backend.
+     */
+    public static Matrix4f fuseDepthTransform(Matrix4f source, Matrix4f destination, boolean zeroToOne) {
+        Matrix4f result = new Matrix4f();
+        if (!zeroToOne) result.translate(0, 0, 0.5f).scale(1, 1, 0.5f);
+        result.mul(source).mul(new Matrix4f(destination).invert());
+        if (!zeroToOne) result.translate(0, 0, -1).scale(1, 1, 2);
+        return result;
+    }
+
     /** Replace the near plane of a reversed-Z projection, preserving lateral bounds. */
     public static Matrix4f withPortalNearPlane(Matrix4f input, Vector4f plane, boolean zeroToOne) {
         Vector4f farCorner = new Matrix4f(input).invert().transform(new Vector4f(

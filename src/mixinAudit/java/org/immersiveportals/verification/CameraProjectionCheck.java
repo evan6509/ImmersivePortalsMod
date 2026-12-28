@@ -5,7 +5,10 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 import net.minecraft.world.phys.Vec3;
+import qouteall.imm_ptl.core.portal.animation.UnilateralPortalState;
+import qouteall.imm_ptl.core.portal.shape.RectangularPortalShape;
 import qouteall.imm_ptl.core.render.CameraProjection;
+import qouteall.q_misc_util.my_util.DQuaternion;
 import qouteall.q_misc_util.my_util.Plane;
 
 import java.nio.ByteBuffer;
@@ -68,6 +71,7 @@ public final class CameraProjectionCheck {
             Matrix4f minimized = CameraProjection.isometric(0, 0, viewLength, zeroToOne);
             expect(minimized.isFinite(), "a minimized window must not produce an infinite projection");
             verifyDestinationClipping(zeroToOne);
+            verifyFuseDepth(zeroToOne);
         }
         for (boolean zeroToOne : new boolean[]{false, true}) {
             Matrix4f original = new Matrix4f().setPerspective((float) Math.toRadians(70), 16f / 9f, 512, 0.05f, zeroToOne);
@@ -88,6 +92,7 @@ public final class CameraProjectionCheck {
                 expect(original.equals(copy), "clipping must not mutate outer projection");
             }
         }
+        verifyStackMesh();
         System.out.println("Camera projection verification passed: " + assertions + " assertions");
     }
 
@@ -120,6 +125,62 @@ public final class CameraProjectionCheck {
         expect(frustum.testPoint(2, 0, 0), "terrain culling retains camera-side geometry for GPU clipping");
         near(project(new Matrix4f(projection).mul(view), 4, 0, 0).z,
             zeroToOne ? 0.0125F : -0.975F, "portal plane depth agrees with the captured source draw");
+    }
+
+    private static void verifyStackMesh() {
+        for (int side : new int[]{-1, 1}) {
+            var state = new UnilateralPortalState(null, Vec3.ZERO,
+                DQuaternion.rotationByDegrees(new Vec3(1, 0, 0), side * 90), 2.3e10, 2.3e10);
+            int[] triangles = {0};
+            RectangularPortalShape.INSTANCE.renderViewAreaMesh(new Vec3(2e6, side * 8, -3e6), state,
+                (ax, ay, az, bx, by, bz, cx, cy, cz) -> {
+                    triangles[0]++;
+                    expect(Math.min(ax, Math.min(bx, cx)) < 0 && Math.max(ax, Math.max(bx, cx)) > 0
+                        && Math.min(az, Math.min(bz, cz)) < 0 && Math.max(az, Math.max(bz, cz)) > 0,
+                        "the stack aperture follows the camera far from spawn");
+                    expect(Math.abs(ay - side * 8) < 0.01, "retain the stack boundary height");
+                }, true);
+            expect(triangles[0] == 2, "both floor and ceiling emit an opening");
+        }
+    }
+
+    private static void verifyFuseDepth(boolean zeroToOne) {
+        var basic = new Matrix4f().zero().m00(0.8f).m11(1.4f).m22(zeroToOne ? 0 : 1)
+            .m23(-1).m32(zeroToOne ? 0.05f : 0.1f).translate(0.02f, -0.01f, 0.01f);
+        var parent = CameraProjection.withPortalNearPlane(basic, new Vector4f(0.1f, 0, -1, -2), zeroToOne);
+        for (Matrix4f source : new Matrix4f[]{basic, parent}) {
+            for (float scale : new float[]{0.125f, 8, 96}) {
+                for (float angle : new float[]{0, 0.71f}) {
+                    for (int side : new int[]{-1, 1}) {
+                        Matrix4f view = new Matrix4f().rotateX(side * 1.24f);
+                        Matrix4f through = new Matrix4f().rotateY(angle).scale(scale);
+                        Matrix4f destinationView = new Matrix4f(view).mul(new Matrix4f(through).invert());
+                        // End view boxes have no single exit plane. Stacks clip on
+                        // opposite sides of a horizontal boundary, in destination units.
+                        Matrix4f dest = scale == 96 ? source : CameraProjection.clipNearPlane(basic,
+                            destinationView, Vec3.ZERO, new Plane(new Vec3(0, -side * 4 * scale, 0),
+                                new Vec3(0, -side, 0)), zeroToOne);
+                        Matrix4f remap = CameraProjection.fuseDepthTransform(source, dest, zeroToOne);
+                        Vector3f point = new Vector3f(0.7f, -side * 8, -3);
+                        Vector3f local = new Matrix4f(source).mul(view).transformProject(new Vector3f(point));
+                        Vector3f remote = new Matrix4f(dest).mul(destinationView).mul(through)
+                            .transformProject(new Vector3f(point));
+                        near(remote.x, local.x, "fuse horizontal alignment");
+                        near(remote.y, local.y, "fuse vertical alignment");
+                        if (!zeroToOne) remote.z = remote.z * 0.5f + 0.5f;
+                        expect(remote.z > 0 && remote.z <= 1, "remote terrain survives exit clipping");
+                        float depth = remap.transformProject(remote).z;
+                        near(depth, zeroToOne ? local.z : local.z * 0.5f + 0.5f, "fuse depth in parent");
+                        for (float distance : new float[]{0.75f, 1.25f}) {
+                            float other = new Matrix4f(source).mul(view)
+                                .transformProject(new Vector3f(point).mul(distance)).z;
+                            if (!zeroToOne) other = other * 0.5f + 0.5f;
+                            expect((depth > other) == (distance > 1), "closer terrain wins on either side");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private static Vector3f project(Matrix4f matrix, float x, float y, float z) {

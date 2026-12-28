@@ -114,7 +114,9 @@ public class MixinFrustum implements IEFrustum {
     private void onCalculateFrustumReturn(
         Matrix4fc matrix4f, Matrix4f matrix4f2, CallbackInfo ci
     ) {
-        viewVector.normalize();
+        // W contains a projection term. Including it reduces the spatial
+        // step almost to zero for the inverse scale of a 96x End view.
+        viewVector.normalize3();
     }
     
     @Override

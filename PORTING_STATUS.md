@@ -53,13 +53,24 @@ so differences of about 10% mean little):
 | five portals | 129 | 119 | 650 to 890 MB |
 | portals removed again | 156 | 196 | mostly returned |
 
+### Fuse views on 26.2
+
+The isolated `client_play_smoke=fuse` run passed all eight pixel checks and disconnect
+on an RTX 2070 SUPER with Vulkan (595.112.07), both vanilla and Sodium 0.9.1.
+The scene checks local terrain on both sides of a virtual wall, empty sky, a nested
+rotated and scaled view, floor and ceiling stack connectors, and both 96× End modes.
+The off-center lime marker moves as the End island rotates. This covers the two
+stack directions independently, without crossing between them. Both shader variants
+also passed a standalone OpenGL depth and color check. The camera and clipping checks
+passed 666 and 54 assertions respectively. See [the test instructions](scripts/mixin-preflight.md#fuse-view-regression).
+
 ## Remaining work, in order
 
 1. A real multiplayer test with two clients.
 2. Longer normal play in a visible window: moving through natural terrain, large render
    distances, many portals. At most eight directly visible portals are drawn, nearest first.
 3. Known drawing gaps: water and glass in front of a portal *inside* another portal's view
-   are covered by it; fuse-view portals are not drawn; items, name tags, leashes and shadows
+   are covered by it. Items, name tags, leashes and shadows
    of an entity standing in a portal are not cut at the portal plane.
 4. Fabulous transparency, resizing the window with portals in view, and the rare failure
    cases of the retained-view replay (`client_target_resize_failure_smoke` is a draft that
