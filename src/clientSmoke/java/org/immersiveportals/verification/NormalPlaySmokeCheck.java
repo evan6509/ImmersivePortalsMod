@@ -55,9 +55,10 @@ public final class NormalPlaySmokeCheck {
         try {
             context.runOnClient(client -> client.options.bobView().set(true));
             if (part.equals("gallery")) gallery(context, world, timeout);
+            else if (part.equals("nested")) nested(context, world, timeout);
             else if (part.equals("nether")) netherPortal(context, world, timeout);
             else if (part.equals("cameras")) cameras(context, world, timeout);
-            else throw new AssertionError("client_play_smoke must be gallery, nether, cameras or terrain, not " + part);
+            else throw new AssertionError("client_play_smoke must be gallery, nested, nether, cameras or terrain, not " + part);
         }
         finally {
             try {
@@ -67,6 +68,47 @@ public final class NormalPlaySmokeCheck {
         }
         if (!failures.isEmpty()) throw new AssertionError("Normal play checks failed: " + failures);
         System.out.println("ImmPtl normal play smoke passed: " + report.size() + " checks");
+    }
+
+    private static void nested(ClientGameTestContext context, TestSingleplayerContext world, int timeout) {
+        world.getServer().runOnServer(server -> {
+            ServerLevel level = server.overworld();
+            fill(level, -5, GROUND, -3, 5, GROUND + 5, 9, Blocks.AIR.defaultBlockState());
+            server.getPlayerList().getPlayers().getFirst().teleportTo(0.5, GROUND, 0.5);
+            Portal outer = portal(level, 0.5, 0);
+            outer.setDestinationDimension(Level.OVERWORLD);
+            outer.setDestination(new Vec3(40.5, GROUND + 1.5, 0.5));
+            level.addFreshEntity(outer);
+            room(server.getLevel(Level.NETHER), 0, DyeColor.LIME, DyeColor.BLUE);
+            Portal inner = portal(level, 40.5, 0);
+            inner.setPos(40.5, GROUND + 1.5, 5);
+            inner.setOrientationAndSize(new Vec3(-1, 0, 0), new Vec3(0, 1, 0), 4, 4);
+            level.addFreshEntity(inner);
+        });
+        look(context, 0, 0);
+        context.waitFor(client -> ClientWorldLoader.getOptionalWorld(Level.NETHER) != null
+            && ClientWorldLoader.getWorld(Level.NETHER).getBlockState(new BlockPos(0, 202, 5))
+                .is(Blocks.CONCRETE.pick(DyeColor.LIME)), timeout);
+        context.waitTicks(80);
+        BufferedImage clear = capture(context, "nested-clear");
+        expectColor(clear, "nested destination", 1.1, 0.3, Hue.GREEN);
+        world.getServer().runOnServer(server -> {
+            ServerLevel level = server.overworld();
+            fill(level, 41, GROUND, 3, 42, GROUND + 2, 3, Blocks.STAINED_GLASS.pick(DyeColor.RED).defaultBlockState());
+            // Keep the water behind the exit plane and in front of the nested aperture.
+            for (int z : new int[]{2, 4}) fill(level, 38, GROUND, z, 39, GROUND + 2, z,
+                Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(net.minecraft.world.level.block.FenceGateBlock.OPEN, true));
+            fill(level, 38, GROUND, 3, 39, GROUND + 2, 3, Blocks.WATER.defaultBlockState());
+        });
+        context.waitTicks(30);
+        BufferedImage tinted = capture(context, "nested-translucent");
+        int before = pixel(clear, 1.1, 0.3), glass = pixel(tinted, 1.1, 0.3);
+        check("red glass blends over the nested view", red(glass) > red(before) + 10
+            && green(glass) < green(before) && green(glass) > 25, hex(before) + " -> " + hex(glass));
+        before = pixel(clear, -0.1, 0.3);
+        int water = pixel(tinted, -0.1, 0.3);
+        check("water blends over the nested view", blue(water) > blue(before) + 10
+            && green(water) < green(before) && green(water) > 25, hex(before) + " -> " + hex(water));
     }
 
     private static void gallery(ClientGameTestContext context, TestSingleplayerContext world, int timeout) {
