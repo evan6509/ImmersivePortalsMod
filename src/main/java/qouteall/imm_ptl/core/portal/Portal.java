@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 // // Util removed in MC 26.2  // removed in MC 26.2
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
@@ -93,6 +94,7 @@ import java.util.stream.Collectors;
 public class Portal extends Entity implements
     PortalLike, IPEntityEventListenableEntity {
     private static final Logger LOGGER = LogUtils.getLogger();
+    static final int TRACKING_RANGE_CHUNKS = 96 / SectionPos.SECTION_SIZE;
     
     public static final EntityType<Portal> ENTITY_TYPE = createPortalEntityType(Portal::new);
     
@@ -109,7 +111,7 @@ public class Portal extends Entity implements
                 MobCategory.MISC
             ).sized(0, 0)
             .fireImmune()
-            .clientTrackingRange(96)
+            .clientTrackingRange(TRACKING_RANGE_CHUNKS)
             .updateInterval(20)
             .build(ResourceKey.create(Registries.ENTITY_TYPE, McHelper.newResourceLocation("immersive_portals", "portal")));
     }

@@ -32,7 +32,7 @@ public class LoadingIndicatorEntity extends Entity {
             LoadingIndicatorEntity::new,
             MobCategory.MISC
         ).sized(1, 1)
-        .fireImmune().clientTrackingRange(96).updateInterval(20)
+        .fireImmune().clientTrackingRange(Portal.TRACKING_RANGE_CHUNKS).updateInterval(20)
         .build(ResourceKey.create(
             Registries.ENTITY_TYPE,
             McHelper.newResourceLocation("immersive_portals", "loading_indicator")

@@ -1,6 +1,7 @@
 package org.immersiveportals.verification;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.server.level.ServerLevel;
@@ -9,6 +10,7 @@ import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import qouteall.imm_ptl.core.IPModMain;
 import qouteall.imm_ptl.core.portal.BreakableMirror;
 import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.portal.PortalExtension;
@@ -33,6 +35,7 @@ public final class PortalStateSmokeCheck {
 
     public static void run(ServerLevel level) {
         assertions = 0;
+        checkEntityTracking();
         checkPlayerRestriction(level);
         checkTeleportCommands(level);
         checkWrappingPrimitives(level);
@@ -41,6 +44,14 @@ public final class PortalStateSmokeCheck {
         checkOverlayRotation(level);
         checkBounds(level);
         System.out.println("Portal state smoke checks passed: " + assertions + " assertions");
+    }
+
+    private static void checkEntityTracking() {
+        IPModMain.registerEntityTypes((id, type) -> {
+            int blocks = SectionPos.sectionToBlockCoord(type.clientTrackingRange());
+            require(blocks == 96, id + " should track at 96 blocks, got " + blocks);
+            require(type.updateInterval() == 20, id + " should update every 20 ticks");
+        });
     }
 
     private static void checkPlayerRestriction(ServerLevel level) {
