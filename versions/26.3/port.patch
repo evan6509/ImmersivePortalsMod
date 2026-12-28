@@ -2591,7 +2591,7 @@ index db24e02..7c25796 100644
              this.guiFlag = guiFlag;
          }
 diff --git a/src/sodium/java/qouteall/imm_ptl/core/compat/mixin/sodium/MixinSodiumFrustum.java b/src/sodium/java/qouteall/imm_ptl/core/compat/mixin/sodium/MixinSodiumFrustum.java
-index 1f46f5e..a8a7c68 100644
+index 1f46f5e..f4163ff 100644
 --- a/src/sodium/java/qouteall/imm_ptl/core/compat/mixin/sodium/MixinSodiumFrustum.java
 +++ b/src/sodium/java/qouteall/imm_ptl/core/compat/mixin/sodium/MixinSodiumFrustum.java
 @@ -2,8 +2,12 @@ package qouteall.imm_ptl.core.compat.mixin.sodium;
@@ -2607,7 +2607,7 @@ index 1f46f5e..a8a7c68 100644
  import org.joml.Vector3d;
  import org.spongepowered.asm.mixin.Mixin;
  import org.spongepowered.asm.mixin.injection.At;
-@@ -18,6 +22,13 @@ public class MixinSodiumFrustum {
+@@ -18,6 +22,17 @@ public class MixinSodiumFrustum {
      private Viewport ip_portalViewport(Frustum frustum, Vector3d eye, Operation<Viewport> original) {
          var outside = ((IEFrustum) this).ip_getOutsideOpeningTest();
          var center = PortalRendering.boxTerrainCenter();
@@ -2616,7 +2616,11 @@ index 1f46f5e..a8a7c68 100644
 +        if (center == null && PortalRendering.isRendering() && !PortalRendering.getRenderingPortal().getIsGlobal()) {
 +            var ready = ChunkTrackerHolder.get(Minecraft.getInstance().level).getReadyChunks();
 +            long origin = ChunkPos.pack(SectionPos.blockToSectionCoord(eye.x), SectionPos.blockToSectionCoord(eye.z));
-+            if (!ready.contains(origin)) center = PortalRendering.getRenderingPortal().getDestPos();
++            if (!ready.contains(origin)) {
++                var exit = PortalRendering.getRenderingPortal().getDestPos();
++                long destination = ChunkPos.pack(SectionPos.blockToSectionCoord(exit.x), SectionPos.blockToSectionCoord(exit.z));
++                if (ready.contains(destination)) center = exit;
++            }
 +        }
          if (center == null) {
              return original.call(outside == null ? frustum : new OpeningFrustum(frustum, outside, 0, 0, 0), eye);

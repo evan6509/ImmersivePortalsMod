@@ -32,8 +32,8 @@ from the checkout root before preparing again.
 - The RenderPearl compositor uploads portal geometry before the main pass and draws it
   after solid geometry, before transparency. Nested and full-screen views use separate
   passes. Both shader variants declare explicit input and output locations for SPIR-V.
-- When a non-global portal places the camera outside Sodium's ready chunks, the
-  section search starts at the exit. The frustum still uses the true camera
+- When a non-global portal places the camera outside Sodium's ready chunks and
+  the exit chunk is ready, the search starts at the exit. The frustum still uses the true camera
   position. This matters for nested portals with rotation and scale.
 - The 26.3 terrain pass owns and closes its noise data. A required hook on
   `NoiseBasedChunkGenerator.doFill` replaces the obsolete per-chunk noise cache accessor.
@@ -83,6 +83,9 @@ view with sky in place of blue terrain. The transformed eye was in chunk (-2, 0)
 outside the destination's ready 3×3 region, and the view drew 0 of 144 sections.
 After correcting the traversal origin, the Sodium 0.9.4 run passed all eight checks
 and disconnect cleanup. Both runs sampled `#181634` inside the nested opening.
+After adding the exit-readiness guard during integration, the expanded Sodium
+test passed all ten checks and disconnect. The nested opening sampled `#181633`
+and the rotating marker moved from y=268.5 to y=335.2.
 The driver was NVIDIA 595.112.07. During startup Minecraft logged an invalid
 anisotropic filtering value of 0 and a missing `minecraft:end_of_frame` effect in
 both configurations. Neither prevented the checks from completing.

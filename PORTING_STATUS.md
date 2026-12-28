@@ -1,4 +1,29 @@
-# Immersive Portals: port to Minecraft 26.2
+# Immersive Portals for Minecraft 26.2 through 26.4.1
+
+## Supported Fabric builds
+
+The default project targets 26.2. Use [the build guide](README.md#isolated-targets)
+for the other three versions. Each JAR requires its exact Minecraft version.
+
+| Minecraft | Client mixin targets | Server mixin targets | With Sodium (client) | Vulkan fuse, vanilla / Sodium |
+| --- | ---: | ---: | ---: | --- |
+| 26.2 | 119/119 | 66/66 | 121/121 | Passed / passed |
+| [26.3](versions/26.3/README.md) | 118/118 | 66/66 | 120/120 | Passed / passed |
+| [26.4](versions/26.4/README.md) | 118/118 | 65/65 | 120/120 | Passed / passed |
+| [26.4.1](versions/26.4.1/README.md) | 117/117 | 65/65 | 119/119 | Passed / passed |
+
+Each version passed ten standalone checks, including 666 camera assertions and
+54 clipping assertions. Isolated singleplayer worlds on an RTX 2070 SUPER passed
+the eight fuse image checks and disconnect cleanup with and without Sodium. The
+expanded vanilla test passed ten checks on each version. Its two additional checks
+track the End marker, which moved about 67 pixels vertically. The Sodium captures
+showed the same movement. Both standalone shader paths passed on Mesa llvmpipe.
+
+The later ports have focused runtime coverage. The older gameplay, performance
+and recovery results below apply to 26.2 only. No two-client multiplayer or
+live portal tests with Iris or Gravity Changer were performed for these ports.
+
+## Minecraft 26.2 history
 
 This page is the short current status. The detailed history of the two development
 lines is in git: `git show 4af2419:PORTING_STATUS.md` (rendering work) and
