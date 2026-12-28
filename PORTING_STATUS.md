@@ -57,9 +57,10 @@ so differences of about 10% mean little):
 
 The isolated `client_play_smoke=fuse` run passed all eight pixel checks and disconnect
 on an RTX 2070 SUPER with Vulkan (595.112.07), both vanilla and Sodium 0.9.1.
+The same checks passed on Mesa llvmpipe OpenGL 4.5 without Sodium.
 The scene checks local terrain on both sides of a virtual wall, empty sky, a nested
 rotated and scaled view, floor and ceiling stack connectors, and both 96× End modes.
-The off-center lime marker moves as the End island rotates. This covers the two
+The off-center lime marker moved from (412, 268) to (440, 335) in both Vulkan runs. This covers the two
 stack directions independently, without crossing between them. Both shader variants
 also passed a standalone OpenGL depth and color check. The camera and clipping checks
 passed 666 and 54 assertions respectively. See [the test instructions](scripts/mixin-preflight.md#fuse-view-regression).

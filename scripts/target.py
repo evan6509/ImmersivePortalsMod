@@ -1,6 +1,7 @@
 """Prepare an isolated Gradle project, or save the source changes for a Minecraft port."""
 
 import argparse
+import hashlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -23,9 +24,21 @@ def copy_inputs(source, dest):
             shutil.copy2(item, dest / name)
 
 
+def fingerprint(project):
+    digest = hashlib.sha256()
+    for name in INPUTS:
+        item = project / name
+        for path in sorted(item.rglob("*")) if item.is_dir() else [item]:
+            if path.is_file() and path.name != "immersive_portals.timestamp":
+                digest.update(path.relative_to(project).as_posix().encode() + b"\0")
+                digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def prepare(version, project, patch):
     # Apply in a temporary directory first. A conflict leaves prior builds intact.
     project.mkdir(parents=True, exist_ok=True)
+    stamp = project / ".target-inputs"
     with tempfile.TemporaryDirectory(dir=project.parent) as tmp:
         stage = Path(tmp)
         copy_inputs(ROOT, stage)
@@ -35,6 +48,11 @@ def prepare(version, project, patch):
         properties = (stage / "gradle.properties").read_text().splitlines()
         if "minecraft_version=" + version not in properties:
             raise ValueError(f"Expected minecraft_version={version} in {version} project")
+        current = fingerprint(stage)
+        if any((project / name).exists() for name in INPUTS):
+            saved = stamp.read_text() if stamp.exists() else current
+            if fingerprint(project) not in (current, saved):
+                raise ValueError(f"Unsaved inputs in {project}. Save the port or move the changes before preparing.")
         # Keep each target's Loom cache, generated classes and game runs separate.
         for name in INPUTS:
             dest = project / name
@@ -42,6 +60,7 @@ def prepare(version, project, patch):
                 shutil.rmtree(dest)
             (stage / name).replace(dest)
         shutil.copytree(ROOT / "scripts", project / "scripts", dirs_exist_ok=True)
+        stamp.write_text(current)
     print(project)
 
 
@@ -58,6 +77,7 @@ def save(version, project, patch):
             raise ValueError("No target changes")
         patch.parent.mkdir(parents=True, exist_ok=True)
         patch.write_bytes(diff.stdout)
+        (project / ".target-inputs").write_text(fingerprint(project))
     print(patch)
 
 

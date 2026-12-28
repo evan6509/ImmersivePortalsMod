@@ -1,6 +1,6 @@
-# Immersive Portals Mod (MC 26.2 Port)
+# Immersive Portals for Fabric
 
-**Experimental, unreleased Minecraft 26.2 Fabric port.** This fork is based on [Immersive Portals by qouteall and contributors](https://github.com/iPortalTeam/ImmersivePortalsMod). It is unofficial and is not endorsed by the upstream project. See [LICENSE](LICENSE) (Apache-2.0).
+**Experimental Minecraft 26.x port.** This fork is based on [Immersive Portals by qouteall and contributors](https://github.com/iPortalTeam/ImmersivePortalsMod). It is unofficial and is not endorsed by the upstream project. See [LICENSE](LICENSE) (Apache-2.0).
 
 Immersive Portals is designed to provide see-through portals, seamless teleportation, and "Non-Euclidean" space effects. These upstream features are the goal of this port; full gameplay compatibility on 26.2 is not established.
 
@@ -10,16 +10,17 @@ Upstream project links (not downloads of this fork):
 
 [On CurseForge](https://www.curseforge.com/minecraft/mc-mods/immersive-portals-mod)     [On Modrinth](https://modrinth.com/mod/immersiveportals)     [Website](https://qouteall.fun/immptl/)
 
-## Development status
+## Choosing a build
 
-The current development branch, `codex/development`, targets **Minecraft 26.2 only**, using Fabric. The broader `minecraft >=26.2` metadata predicate does not establish support for 26.3 or later. This repository is the Fabric port; the [separate Forge/NeoForge project](https://github.com/iPortalTeam/ImmersivePortalsModForNeo) is not built here.
+Use the JAR with your exact Minecraft version in its filename. Install it with matching
+Fabric Loader and Fabric API on the client and server. Cloth Config is bundled. Sodium
+is optional. Check each version's notes for tested dependencies and known limitations.
 
-[AGENTS.md](AGENTS.md) records completion of the core, peripheral, and miscellaneous utility compilation port. Compilation does not establish client startup, portal rendering, multiplayer behavior, or playable runtime support. Phase 2 runtime work remains pending: source still contains incomplete shader/framebuffer helpers, cross-portal entity submission, and GUI rendering paths. Some rendering paths have been updated, but full portal rendering is not verified.
-
-Portals work with Sodium 0.9.1, whose support is part of the default build but does not require Sodium. The Iris and GravityChanger compatibility source sets are disabled by default (`enable_iris` and `enable_gravity_changer` in `gradle.properties`); their dependency coordinates and opt-in flags are not evidence of working 26.2 compatibility. Upstream features such as nested portals, scale/gravity changes, and multi-dimension rendering should not be assumed to work in this port. [Upstream implementation details](https://qouteall.fun/immptl/wiki/Implementation-Details).
-
-This fork has no published GitHub Release. The configured project version `6.0.7` is a development build version, not a published 26.2 release. No GitHub Actions workflow or artifact-download path is configured in this checkout.
-
+The checkout builds Minecraft **26.2** by default. [Porting status](PORTING_STATUS.md)
+records which gameplay and graphics checks have passed. [Audit repairs](AUDIT_REPAIRS.md)
+covers the earlier porting findings. Iris and GravityChanger integration remain experimental.
+This repository builds Fabric. The [Forge/NeoForge project](https://github.com/iPortalTeam/ImmersivePortalsModForNeo)
+is separate.
 
 ## API
 
@@ -35,21 +36,52 @@ The source retains APIs intended to support the following upstream capabilities;
 
 ## Build and development
 
-Use JDK **25**. The checked-in Gradle wrapper selects **9.6.1**. Build dependencies target Minecraft **26.2**, Fabric Loader **0.19.3**, and Fabric API **0.154.2+26.2**. Runtime metadata requires Java >=25, Loader >=0.19.0, and Fabric API >=0.152.0; use the build's target versions for development. Cloth Config **26.2.155** is bundled; Mod Menu is optional.
+Use JDK 25 and the Gradle wrapper. The default build uses Fabric Loader 0.19.3,
+Fabric API 0.154.2+26.2 and Cloth Config 26.2.155.
 
 ```sh
 ./gradlew build -x test
 ```
 
-The configured main artifact is `build/libs/immersive-portals-6.0.7.jar`; this is a local development artifact, not a verified release download. For experimental local installation, use the main JAR with Fabric Loader and Fabric API for Minecraft 26.2 in the instance's `mods` directory. This mod includes client rendering and networking code and is not a server-only mod; modded multiplayer requires it on clients as well as the server. Installation does not establish gameplay support.
+The installable default artifact is `build/libs/immersive-portals-mc26.2-6.0.7.jar`.
+The `-sources.jar` is for development. The legacy JUnit stubs are excluded with
+`-x test`. Run the separate [verification tasks](scripts/mixin-preflight.md) to check
+mixins, geometry, camera math and headless rendering.
 
-Developer launch tasks are `./gradlew runClient` and `./gradlew runServer`. [Fabric setup guide](https://fabricmc.net/wiki/tutorial:setup).
+### Isolated targets
 
-### Verification boundaries (2026-10-24)
+Each later version has a patch under `versions/<minecraft>/port.patch`. To build one
+target, prepare it from the shared source tree, then run its own wrapper.
 
-With Java 25, `./gradlew --no-daemon --max-workers=1 --console=plain build -x test` passed and produced `build/libs/immersive-portals-6.0.7.jar`. This is compilation/package evidence only, not proof of playable portal functionality or a release.
+```sh
+python3 scripts/target.py prepare 26.4.1
+cd build/targets/26.4.1
+./gradlew build -x test
+```
 
-`-x test` skips automated tests. Mixin checks (`checkClientMixins`, `checkServerMixins`), focused geometry/camera/networking checks, and client smoke-test source are present; the checks are not wired into `build` and were not run here. No client/server runtime launch, connected-client session, or gameplay test was performed. Full 26.2 rendering and gameplay support remains unverified.
+The generated project keeps its own `.gradle`, `build/libs` and test runs. Edit common
+code in the checkout. For a version-specific change, edit the prepared project, then
+run `python3 scripts/target.py save 26.4.1` from the checkout root **before** preparing
+again. Commit the resulting patch. A conflicting patch stops preparation. The top-level
+`build` directory is disposable, so save changes before running a top-level clean.
+
+### Automatic releases
+
+[GitHub Actions](.github/workflows/release.yml) checks pull requests to `master` and
+pushes to `master`. Only a successful push build can publish. The workflow takes
+`mod_version` from the root Gradle properties and appends the workflow run number.
+For example, run 123 builds version `6.0.7.123` for every target and tags the integration
+commit `v6.0.7.123`. A rerun keeps that version.
+
+The build jobs run the non-game checks and validate the packaged mods. A separate
+write-enabled job checks the complete set, uploads only installable JARs to a draft,
+and verifies the uploaded SHA-256 digests before publishing. An interrupted run can
+resume its draft. A matching published release needs no changes. A conflicting tag,
+foreign draft or mismatched published artifact stops publication. Headless Minecraft
+tests remain a separate desktop check.
+
+Run `python3 -m unittest discover -s scripts -p "test_*.py"` to test target isolation
+and publication recovery without contacting GitHub.
 
 ## Other
 
