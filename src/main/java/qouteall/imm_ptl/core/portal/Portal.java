@@ -79,6 +79,7 @@ import qouteall.q_misc_util.my_util.Plane;
 import qouteall.q_misc_util.my_util.RayTraceResult;
 import qouteall.q_misc_util.my_util.TriangleConsumer;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BiConsumer;
@@ -319,12 +320,9 @@ public class Portal extends Entity implements
         renderingMergable = compoundTag.getBooleanOr("renderingMergable", false);
         crossPortalCollisionEnabled = compoundTag.getBooleanOr("hasCrossPortalCollision", true);
         
-        compoundTag.list("commandsOnTeleported", Codec.STRING).ifPresent(list -> {
-            commandsOnTeleported = new java.util.ArrayList<>();
-            for (String command : list) {
-                commandsOnTeleported.add(command);
-            }
-        });
+        commandsOnTeleported = compoundTag.list("commandsOnTeleported", Codec.STRING)
+            .map(list -> list.stream().collect(Collectors.toCollection(ArrayList::new)))
+            .orElse(null);
         
         doRenderPlayer = compoundTag.getBooleanOr("doRenderPlayer", true);
         visible = compoundTag.getBooleanOr("isVisible", true);

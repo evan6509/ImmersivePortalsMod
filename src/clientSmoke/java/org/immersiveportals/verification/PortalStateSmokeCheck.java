@@ -24,6 +24,7 @@ import qouteall.q_misc_util.Helper;
 import qouteall.q_misc_util.my_util.DQuaternion;
 import qouteall.q_misc_util.my_util.IntBox;
 
+import java.util.List;
 import java.util.UUID;
 
 /** Actual entity and ValueInput checks on the integrated server, without spawning test entities. */
@@ -33,6 +34,7 @@ public final class PortalStateSmokeCheck {
     public static void run(ServerLevel level) {
         assertions = 0;
         checkPlayerRestriction(level);
+        checkTeleportCommands(level);
         checkWrappingPrimitives(level);
         checkRotation(level);
         checkLegacyMirror(level);
@@ -77,6 +79,24 @@ public final class PortalStateSmokeCheck {
         legacy.remove("specificPlayerLeast");
         restored.readPortalDataFromNbt(legacy);
         require(restored.specificPlayerId == null, "a portal without restriction tags must remain unrestricted");
+    }
+
+    private static void checkTeleportCommands(ServerLevel level) {
+        Portal portal = initialized(new Portal(Portal.ENTITY_TYPE, level));
+        var commands = List.of("say first", "say second");
+        portal.setCommandsOnTeleported(commands);
+        CompoundTag saved = portal.writePortalDataToNbt();
+        portal.setCommandsOnTeleported(null);
+        portal.readPortalDataFromNbt(saved);
+        require(commands.equals(portal.getCommandsOnTeleported()), "teleport commands must load in order");
+        portal.getCommandsOnTeleported().add("say third");
+
+        // /data remove reloads the same entity with the field omitted.
+        saved.remove("commandsOnTeleported");
+        portal.readPortalDataFromNbt(saved);
+        require(portal.getCommandsOnTeleported() == null, "absent teleport commands must clear the existing list");
+        require(!portal.writePortalDataToNbt().contains("commandsOnTeleported"),
+            "removed teleport commands must stay absent on the next save");
     }
 
     private static void checkWrappingPrimitives(ServerLevel level) {
