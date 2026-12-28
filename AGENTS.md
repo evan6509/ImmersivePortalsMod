@@ -1,6 +1,6 @@
 # Immersive Portals — Agent Guide
 
-Minecraft Fabric mod being ported to **Minecraft 26.2**. Creates see-through portals between dimensions/locations.
+Minecraft Fabric mod for **Minecraft 26.2, 26.3, 26.4 and 26.4.1**. Creates see-through portals between dimensions/locations.
 
 Mod ID `immersive_portals` (aliases: `iportal`, `imm_ptl_core`, `immersive_portals_core`).
 
@@ -33,7 +33,11 @@ Clean: `./gradlew clean`
 | Fabric Loader | 0.19.3 |
 | Development branch | `codex/development` |
 
-No CI, no linters, no formatters, no pre-commit hooks.
+The table and source descriptions below refer to the default 26.2 build. Later targets
+use `python3 scripts/target.py prepare <version>` and the generated project's wrapper.
+See [the build guide](README.md#isolated-targets) for saving version patches before
+cleaning. GitHub Actions checks PRs to `master` and publishes on verified pushes to
+`master`. The local commit and review rules still apply.
 
 ## Architecture — 3 sub-modules + 3 optional compat source sets
 

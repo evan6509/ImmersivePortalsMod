@@ -34,7 +34,7 @@ index a9db115..9b7cb4a 100644
  retries=0
  retryBackOffMs=500
 diff --git a/gradle.properties b/gradle.properties
-index 2497e90..d2e8fb8 100644
+index a426685..d2e8fb8 100644
 --- a/gradle.properties
 +++ b/gradle.properties
 @@ -5,11 +5,11 @@ mod_version=6.0.7
@@ -63,7 +63,7 @@ index 2497e90..d2e8fb8 100644
  
 -minecraft_version=26.2
 -loader_version=0.19.3
--loom_version=1.17-SNAPSHOT
+-loom_version=1.17.21
 +minecraft_version=26.4.1
 +loader_version=0.20.1
 +loom_version=1.19.7
@@ -361,7 +361,7 @@ index c467e84..fbd5296 100644
      static void run(ClientGameTestContext context, TestSingleplayerContext world, UUID parentId, int timeout) {
          Path output = Path.of(System.getProperty("immptl.clientSmoke.output"));
 diff --git a/src/clientSmoke/java/org/immersiveportals/verification/NormalPlaySmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/NormalPlaySmokeCheck.java
-index 8c68744..71fc4ef 100644
+index e5bf366..e6204b7 100644
 --- a/src/clientSmoke/java/org/immersiveportals/verification/NormalPlaySmokeCheck.java
 +++ b/src/clientSmoke/java/org/immersiveportals/verification/NormalPlaySmokeCheck.java
 @@ -1,6 +1,6 @@
@@ -372,7 +372,7 @@ index 8c68744..71fc4ef 100644
  import com.mojang.blaze3d.pipeline.RenderTarget;
  import com.mojang.blaze3d.pipeline.TextureTarget;
  import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-@@ -346,7 +346,7 @@ public final class NormalPlaySmokeCheck {
+@@ -372,7 +372,7 @@ public final class NormalPlaySmokeCheck {
  
          RenderTarget[] target = new RenderTarget[1];
          context.runOnClient(client -> {
@@ -381,7 +381,7 @@ index 8c68744..71fc4ef 100644
              client.setScreenAndShow(new GuiViewScreen(target[0]));
          });
          context.waitTicks(40);
-@@ -411,14 +411,14 @@ public final class NormalPlaySmokeCheck {
+@@ -437,14 +437,14 @@ public final class NormalPlaySmokeCheck {
          }
  
          @Override

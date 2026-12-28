@@ -1,5 +1,6 @@
 """Exercise target isolation without touching the actual checkout or launching Gradle."""
 from pathlib import Path
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
@@ -9,6 +10,33 @@ import target
 
 
 class TargetTests(unittest.TestCase):
+    def test_all_supported_builds_coexist(self):
+        source = target.ROOT
+        with TemporaryDirectory() as tmp, patch.object(target, "ROOT", Path(tmp)):
+            root = Path(tmp)
+            target.copy_inputs(source, root)
+            shutil.copytree(source / "scripts", root / "scripts")
+            shutil.copytree(source / "versions", root / "versions")
+            original = target.fingerprint(root)
+            fingerprints = {}
+            # Use one checkout, just as a developer switching between targets would.
+            for version in target.TARGETS:
+                project = root / "build/targets" / version
+                target.prepare(version, project, root / "versions" / version / "port.patch")
+                fingerprints[project] = target.fingerprint(project)
+                for name in ("build/libs", ".gradle"):
+                    directory = project / name
+                    directory.mkdir(parents=True)
+                    (directory / "owner").write_text(version)
+            self.assertEqual(len(set(fingerprints.values())), len(target.TARGETS))
+            for project, fingerprint in reversed(fingerprints.items()):
+                self.assertEqual(target.fingerprint(project), fingerprint)
+                target.prepare(project.name, project, root / "versions" / project.name / "port.patch")
+                self.assertEqual(target.fingerprint(project), fingerprint)
+                for name in ("build/libs", ".gradle"):
+                    self.assertEqual((project / name / "owner").read_text(), project.name)
+            self.assertEqual(target.fingerprint(root), original)
+
     def test_prepare_save_reapply_and_protect_edits(self):
         with TemporaryDirectory() as tmp, patch.object(target, "ROOT", Path(tmp)):
             root = Path(tmp)

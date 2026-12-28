@@ -16,7 +16,14 @@ Use the JAR with your exact Minecraft version in its filename. Install it with m
 Fabric Loader and Fabric API on the client and server. Cloth Config is bundled. Sodium
 is optional. Check each version's notes for tested dependencies and known limitations.
 
-The checkout builds Minecraft **26.2** by default. [Porting status](PORTING_STATUS.md)
+| Minecraft build and notes | Fabric Loader minimum | Fabric API minimum | Tested Sodium |
+| --- | --- | --- | --- |
+| [26.2](PORTING_STATUS.md#fuse-views-on-262) (default) | 0.19.3 | 0.154.2+26.2 | 0.9.1 |
+| [26.3](versions/26.3/README.md) | 0.20.1 | 0.170.0+26.3 | 0.9.4 |
+| [26.4](versions/26.4/README.md) | 0.20.1 | 0.169.4+26.4 | 0.9.4 |
+| [26.4.1](versions/26.4.1/README.md) | 0.20.1 | 0.170.1+26.4.1 | 0.9.4 |
+
+[Porting status](PORTING_STATUS.md)
 records which gameplay and graphics checks have passed. [Audit repairs](AUDIT_REPAIRS.md)
 covers the earlier porting findings. Iris and GravityChanger integration remain experimental.
 This repository builds Fabric. The [Forge/NeoForge project](https://github.com/iPortalTeam/ImmersivePortalsModForNeo)
