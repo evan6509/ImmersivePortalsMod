@@ -188,7 +188,7 @@ def main():
     else:
         files = validate_set(args.directory, release)
         if args.command == "publish":
-            require(os.environ.get("GITHUB_EVENT_NAME") == "push" and os.environ.get("GITHUB_REF") == "refs/heads/1.21",
+            require(os.environ.get("GITHUB_EVENT_NAME") == "push" and os.environ.get("GITHUB_REF") == "refs/heads/main",
                     "Publication requires an integration push")
             api = GitHub(os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"])
             publish(api, release, os.environ["GITHUB_SHA"], os.environ["GITHUB_RUN_ID"], files)
