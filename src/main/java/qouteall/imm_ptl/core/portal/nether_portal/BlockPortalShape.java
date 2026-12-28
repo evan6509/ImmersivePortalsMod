@@ -6,8 +6,8 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.util.Tuple;
 import net.minecraft.world.phys.Vec3;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.Validate;
 import org.jetbrains.annotations.Nullable;
 import qouteall.imm_ptl.core.portal.Portal;
@@ -56,8 +56,8 @@ public class BlockPortalShape {
         CompoundTag tag
     ) {
         this(
-            readArea(tag.getList("poses", 3)),
-            Direction.Axis.values()[tag.getInt("axis")]
+            readArea(tag.getList("poses").orElse(new ListTag())),
+            Direction.Axis.values()[tag.getIntOr("axis", 0)]
         );
     }
     
@@ -69,9 +69,9 @@ public class BlockPortalShape {
         
         for (int i = 0; i < size / 3; i++) {
             result.add(new BlockPos(
-                list.getInt(i * 3 + 0),
-                list.getInt(i * 3 + 1),
-                list.getInt(i * 3 + 2)
+                list.getIntOr(i * 3 + 0, 0),
+                list.getIntOr(i * 3 + 1, 0),
+                list.getIntOr(i * 3 + 2, 0)
             ));
         }
         
@@ -130,20 +130,20 @@ public class BlockPortalShape {
         Direction[] directions = Helper.getAnotherFourDirections(axis);
         frameAreaWithoutCorner = area.stream().flatMap(
             blockPos -> Stream.of(
-                blockPos.offset(directions[0].getNormal()),
-                blockPos.offset(directions[1].getNormal()),
-                blockPos.offset(directions[2].getNormal()),
-                blockPos.offset(directions[3].getNormal())
+                blockPos.offset(directions[0].getUnitVec3i()),
+                blockPos.offset(directions[1].getUnitVec3i()),
+                blockPos.offset(directions[2].getUnitVec3i()),
+                blockPos.offset(directions[3].getUnitVec3i())
             )
         ).filter(
             blockPos -> !area.contains(blockPos)
         ).collect(Collectors.toSet());
         
         BlockPos[] cornerOffsets = {
-            new BlockPos(directions[0].getNormal()).offset(directions[1].getNormal()),
-            new BlockPos(directions[1].getNormal()).offset(directions[2].getNormal()),
-            new BlockPos(directions[2].getNormal()).offset(directions[3].getNormal()),
-            new BlockPos(directions[3].getNormal()).offset(directions[0].getNormal())
+            new BlockPos(directions[0].getUnitVec3i()).offset(directions[1].getUnitVec3i()),
+            new BlockPos(directions[1].getUnitVec3i()).offset(directions[2].getUnitVec3i()),
+            new BlockPos(directions[2].getUnitVec3i()).offset(directions[3].getUnitVec3i()),
+            new BlockPos(directions[3].getUnitVec3i()).offset(directions[0].getUnitVec3i())
         };
         
         frameAreaWithCorner = area.stream().flatMap(
@@ -367,18 +367,18 @@ public class BlockPortalShape {
     public void initPortalAxisShape(Portal portal, Vec3 center, Direction facing) {
         Validate.isTrue(facing.getAxis() == axis);
         
-        Tuple<Direction, Direction> perpendicularDirections = Helper.getPerpendicularDirections(facing);
-        Direction wDirection = perpendicularDirections.getA();
-        Direction hDirection = perpendicularDirections.getB();
+        Pair<Direction, Direction> perpendicularDirections = Helper.getPerpendicularDirections(facing);
+        Direction wDirection = perpendicularDirections.getLeft();
+        Direction hDirection = perpendicularDirections.getRight();
         
-        portal.setAxisW(Vec3.atLowerCornerOf(wDirection.getNormal()));
-        portal.setAxisH(Vec3.atLowerCornerOf(hDirection.getNormal()));
+        portal.setAxisW(Vec3.atLowerCornerOf(wDirection.getUnitVec3i()));
+        portal.setAxisH(Vec3.atLowerCornerOf(hDirection.getUnitVec3i()));
         portal.setWidth(Helper.getCoordinate(innerAreaBox.getSize(), wDirection.getAxis()));
         portal.setHeight(Helper.getCoordinate(innerAreaBox.getSize(), hDirection.getAxis()));
         
         Vec3 offset = Vec3.atLowerCornerOf(
-            Direction.get(Direction.AxisDirection.POSITIVE, axis)
-                .getNormal()
+            Direction.fromAxisAndDirection(axis, Direction.AxisDirection.POSITIVE)
+                .getUnitVec3i()
         ).scale(0.5);
         
         if (isRectangle()) {
@@ -449,10 +449,10 @@ public class BlockPortalShape {
     public static boolean isSquareShape(BlockPortalShape shape, int length) {
         BlockPos areaSize = shape.innerAreaBox.getSize();
         
-        Tuple<Direction.Axis, Direction.Axis> xs = Helper.getAnotherTwoAxis(shape.axis);
+        Pair<Direction.Axis, Direction.Axis> xs = Helper.getAnotherTwoAxis(shape.axis);
         
-        return Helper.getCoordinate(areaSize, xs.getA()) == length &&
-            Helper.getCoordinate(areaSize, xs.getB()) == length &&
+        return Helper.getCoordinate(areaSize, xs.getLeft()) == length &&
+            Helper.getCoordinate(areaSize, xs.getRight()) == length &&
             shape.area.size() == (length * length);
     }
     
@@ -460,7 +460,7 @@ public class BlockPortalShape {
         Direction.Axis axis,
         int length
     ) {
-        Tuple<Direction, Direction> perpendicularDirections = Helper.getPerpendicularDirections(
+        Pair<Direction, Direction> perpendicularDirections = Helper.getPerpendicularDirections(
             Direction.fromAxisAndDirection(axis, Direction.AxisDirection.POSITIVE)
         );
         
@@ -469,8 +469,8 @@ public class BlockPortalShape {
         for (int i = 0; i < length; i++) {
             for (int j = 0; j < length; j++) {
                 area.add(
-                    BlockPos.ZERO.relative(perpendicularDirections.getA(), i)
-                        .relative(perpendicularDirections.getB(), j)
+                    BlockPos.ZERO.relative(perpendicularDirections.getLeft(), i)
+                        .relative(perpendicularDirections.getRight(), j)
                 );
             }
         }

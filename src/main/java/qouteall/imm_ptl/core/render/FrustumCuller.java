@@ -2,21 +2,16 @@ package qouteall.imm_ptl.core.render;
 
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import qouteall.imm_ptl.core.CHelper;
 import qouteall.imm_ptl.core.IPCGlobal;
 import qouteall.imm_ptl.core.compat.iris_compatibility.IrisInterface;
-import qouteall.imm_ptl.core.compat.sodium_compatibility.SodiumInterface;
 import qouteall.imm_ptl.core.portal.Mirror;
 import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.portal.animation.UnilateralPortalState;
 import qouteall.imm_ptl.core.render.context_management.PortalRendering;
 import qouteall.q_misc_util.my_util.BoxPredicateF;
 import qouteall.q_misc_util.my_util.Plane;
-
-import java.util.Comparator;
 
 @Environment(EnvType.CLIENT)
 public class FrustumCuller {
@@ -35,6 +30,14 @@ public class FrustumCuller {
         camZ = cameraZ;
     }
     
+    public @Nullable BoxPredicateF getCanDetermineInvisibleFunc() {
+        return canDetermineInvisibleFunc;
+    }
+    
+    public boolean isActive() {
+        return canDetermineInvisibleFunc != null;
+    }
+
     public boolean canDetermineInvisibleWithCameraCoord(
         float minX, float minY, float minZ, float maxX, float maxY, float maxZ
     ) {
@@ -95,47 +98,8 @@ public class FrustumCuller {
                 renderingPortal, new Vec3(cameraX, cameraY, cameraZ)
             );
         }
-        else {
-            if (!IPCGlobal.useSuperAdvancedFrustumCulling) {
-                return null;
-            }
-            
-            // don't do outer frustum culling when sodium is not present
-            // in vanilla, it rebuilds visibility section list lazily
-            // if the player moves but does not rotate camera, it won't update immediately
-            // that will cause artifacts with outer frustum culling
-            // the inner frustum culling is controlled by ImmPtl and is correct
-            if (!SodiumInterface.invoker.isSodiumPresent()) {
-                return null;
-            }
-            
-            // do outer frustum culling
-            
-            Portal portal = getCurrentNearestVisibleCullablePortal();
-            if (portal != null) {
-                return portal.getPortalShape().getOuterFrustumCullingFunc(
-                    portal, new Vec3(cameraX, cameraY, cameraZ)
-                );
-            }
-        }
         
         return null;
-    }
-    
-    @Nullable
-    private static Portal getCurrentNearestVisibleCullablePortal() {
-        if (TransformationManager.isIsometricView) {
-            return null;
-        }
-        
-        Vec3 cameraPos = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        return CHelper.getClientNearbyPortals(16).filter(
-            portal -> portal.isInFrontOfPortal(cameraPos)
-        ).filter(
-            Portal::canDoOuterFrustumCulling
-        ).min(
-            Comparator.comparingDouble(portal -> portal.getDistanceToNearestPointInPortal(cameraPos))
-        ).orElse(null);
     }
     
     // 2  1

@@ -1,0 +1,2627 @@
+diff --git a/build.gradle b/build.gradle
+index b05e4b8..e8a13a9 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -211,7 +211,7 @@ if (project.hasProperty('client_smoke')) {
+             def commands = launches.collectEntries { side, provider ->
+                 def run = provider.get()
+                 def runConfig = loom.runs.getByName(side == 'server' ? 'loopbackServerSmoke' : 'clientLoopbackSmoke')
+-                def arguments = (run.allJvmArgs + run.jvmArgumentProviders.collectMany { it.asArguments().toList() }).unique()
++                def arguments = (run.allJvmArgs + run.jvmArgumentProviders.collectMany { it.asArguments().toList() }).findAll { !it.startsWith('@') }.unique()
+                 [(side): [cwd: runConfig.runDirectory.get().asFile.absolutePath, argv: [run.javaLauncher.get().executablePath.asFile.absolutePath]
+                     + arguments + ['-Djava.net.preferIPv4Stack=true', '-Dio.netty.transport.noNative=true', '-cp', run.classpath.asPath,
+                     run.mainClass.get()] + run.args + run.argumentProviders.collectMany { it.asArguments().toList() }]]
+@@ -460,7 +460,8 @@ tasks.register('checkGravityCollisionMath', JavaExec) {
+             def originalArguments = run.allJvmArgs + run.jvmArgumentProviders.collectMany {
+                 it.asArguments().toList()
+             }
+-            originalArguments.findAll { !it.startsWith('-Dfabric.dli.main=') }.unique() + [
++            // Loom writes its classpath argument file only when running the game. This task supplies the classpath itself.
++            originalArguments.findAll { !it.startsWith('@') && !it.startsWith('-Dfabric.dli.main=') }.unique() + [
+                 '-Dfabric.dli.main=org.immersiveportals.verification.MixinApplicationPreflight',
+                 "-Dimmptl.mixinAudit.side=${side}",
+                 "-Dimmptl.mixinAudit.resources=${sourceSets.main.output.resourcesDir.absolutePath}",
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index a9db115..9b7cb4a 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.6.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.8.0-bin.zip
+ networkTimeout=10000
+ retries=0
+ retryBackOffMs=500
+diff --git a/gradle.properties b/gradle.properties
+index a426685..b6761db 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -5,11 +5,11 @@ mod_version=6.0.7
+ maven_group=qouteall
+ archives_base_name=immersive-portals
+ 
+-modmenu_version=20.0.0-beta.4
+-cloth_config_version=26.2.155
+-sodium_path=maven.modrinth:sodium:mc26.2-0.9.1-fabric
+-iris_path=maven.modrinth:iris:1.11.2+26.2-fabric
+-gravity_changer_path=maven.modrinth:gravity-changer-unofficial-port:1.5.0-beta.1-mc26.2
++modmenu_version=21.0.3
++cloth_config_version=26.3.172
++sodium_path=maven.modrinth:sodium:mc26.3-0.9.4-fabric
++iris_path=maven.modrinth:iris:1.12.3+26.3-fabric
++gravity_changer_path=maven.modrinth:gravity-changer-unofficial-port:1.5.3-beta.1-mc26.3
+ enable_sodium=true
+ enable_iris=false
+ enable_gravity_changer=false
+@@ -17,10 +17,10 @@ enable_pehkui=false
+ enable_test_mod=false
+ enable_geckolib=false
+ 
+-git_branch=26.2
++git_branch=26.3
+ 
+-minecraft_version=26.2
+-loader_version=0.19.3
+-loom_version=1.17.21
++minecraft_version=26.3
++loader_version=0.20.1
++loom_version=1.19.7
+ 
+-fabric_version=0.154.2+26.2
++fabric_version=0.170.0+26.3
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/AddedEmptyReplaySmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/AddedEmptyReplaySmokeCheck.java
+index 241d879..06be720 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/AddedEmptyReplaySmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/AddedEmptyReplaySmokeCheck.java
+@@ -194,7 +194,7 @@ public final class AddedEmptyReplaySmokeCheck {
+     }
+ 
+     public static void chunkPacket(ClientLevel level, ClientboundLevelChunkWithLightPacket packet) {
+-        if (!active || level.dimension() != Level.OVERWORLD || packet.getX() != 2 || packet.getZ() != 0) return;
++        if (!active || level.dimension() != Level.OVERWORLD || packet.x() != 2 || packet.z() != 0) return;
+         replacementPackets++;
+         events.add("replacement chunk packet=" + System.identityHashCode(packet)); persist();
+     }
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/CameraPlaneSmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/CameraPlaneSmokeCheck.java
+index ec3cd35..187577c 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/CameraPlaneSmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/CameraPlaneSmokeCheck.java
+@@ -156,7 +156,7 @@ public final class CameraPlaneSmokeCheck {
+         if (geometry != null) return;
+         if (portal.position().distanceTo(eye.add(1, 0, 0)) > 1e-5 || portal.getWidth() != 16 || portal.getHeight() != 2
+             || portal.getRotation() != null || portal.hasScaling()) throw new AssertionError("received portal geometry differs from server fixture");
+-        CameraRenderState state = new CameraRenderState(); camera.extractRenderState(state, 1);
++        CameraRenderState state = new CameraRenderState(); camera.extractRenderState(state, net.minecraft.client.DeltaTracker.ONE);
+         if (!state.cullFrustum.isVisible(portal.getThinBoundingBox())) throw new AssertionError("fixture culled before clipping");
+         double fy = 1 / Math.tan(Math.toRadians(35)), fx = fy * 540 / 960;
+         boolean zero = RenderSystem.getDevice().getDeviceInfo().isZZeroToOne();
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/ChunkArrivalReplaySmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/ChunkArrivalReplaySmokeCheck.java
+index c179966..f9b9577 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/ChunkArrivalReplaySmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/ChunkArrivalReplaySmokeCheck.java
+@@ -135,7 +135,7 @@ public final class ChunkArrivalReplaySmokeCheck {
+     }
+ 
+     public static void serverPacket(ServerGamePacketListenerImpl listener, Packet<?> packet) {
+-        if (!active || !(packet instanceof ClientboundLevelChunkWithLightPacket p) || p.getX() != CX || p.getZ() != 0
++        if (!active || !(packet instanceof ClientboundLevelChunkWithLightPacket p) || p.x() != CX || p.z() != 0
+             || PacketRedirection.getForceRedirectDimension() != Level.OVERWORLD) return;
+         var watch = ImmPtlChunkTracking.getWatchRecordForChunk(Level.OVERWORLD, CX, 0);
+         require(watch != null && watch.get(listener.player) != null && watch.get(listener.player).isLoadedToPlayer
+@@ -164,7 +164,7 @@ public final class ChunkArrivalReplaySmokeCheck {
+     }
+ 
+     private static boolean packet(ClientLevel level, ClientboundLevelChunkWithLightPacket packet) {
+-        return active && level.dimension() == Level.OVERWORLD && packet.getX() == CX && packet.getZ() == 0;
++        return active && level.dimension() == Level.OVERWORLD && packet.x() == CX && packet.z() == 0;
+     }
+ 
+     public static void automatic(Runnable original) {
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/ChunkRemovalReplaySmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/ChunkRemovalReplaySmokeCheck.java
+index f4b58f3..3c8ad94 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/ChunkRemovalReplaySmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/ChunkRemovalReplaySmokeCheck.java
+@@ -161,7 +161,7 @@ public final class ChunkRemovalReplaySmokeCheck {
+             + "; actualWritableRemovals=" + tracking(view.extractor).removedLoadedChunks() + "; graphLoaded=" + loaded()); persist();
+     }
+     public static void arrival(ClientLevel level, ClientboundLevelChunkWithLightPacket packet) {
+-        if (!active || level != view.world || packet.getX() != CX || packet.getZ() != 0) return;
++        if (!active || level != view.world || packet.x() != CX || packet.z() != 0) return;
+         arrivals++; markerChunk = level.getChunk(CX, 0);
+         events.add("ordinary target arrival=" + arrivals + "; chunkObject=" + System.identityHashCode(markerChunk)); persist();
+     }
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/ChunkSetReplaySmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/ChunkSetReplaySmokeCheck.java
+index 5dad970..49ad3ca 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/ChunkSetReplaySmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/ChunkSetReplaySmokeCheck.java
+@@ -160,7 +160,7 @@ public final class ChunkSetReplaySmokeCheck {
+     }
+ 
+     public static void chunkPacket(ClientLevel level, ClientboundLevelChunkWithLightPacket packet) {
+-        if (!active || level.dimension() != Level.OVERWORLD || packet.getX() != 2 || packet.getZ() != 0) return;
++        if (!active || level.dimension() != Level.OVERWORLD || packet.x() != 2 || packet.z() != 0) return;
+         replacementPackets++;
+         events.add("replacement chunk packet=" + System.identityHashCode(packet)); persist();
+     }
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/ClientDimensionSwitchSmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/ClientDimensionSwitchSmokeCheck.java
+index d177cd8..48090fd 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/ClientDimensionSwitchSmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/ClientDimensionSwitchSmokeCheck.java
+@@ -84,7 +84,7 @@ public final class ClientDimensionSwitchSmokeCheck {
+             pointAtMarker(client);
+             return owners;
+         });
+-        world.getClientLevel().waitForChunksRender(false, timeout);
++        world.getConnection().waitForChunksRender(false, timeout);
+         context.waitTicks(2);
+         Path output = Path.of(System.getProperty("immptl.clientSmoke.output",
+             FabricLoader.getInstance().getGameDir().resolve("verification").toString()));
+@@ -99,7 +99,7 @@ public final class ClientDimensionSwitchSmokeCheck {
+             expect(live(nether.lightmap()), "returning to the overworld prematurely closed the inactive Nether lightmap");
+             pointAtMarker(client);
+         });
+-        world.getClientLevel().waitForChunksRender(false, timeout);
++        world.getConnection().waitForChunksRender(false, timeout);
+         context.waitTicks(2);
+         Path returnScreenshot = capture(context, output, "client-forced-overworld-return");
+         context.runOnClient(client -> assertActiveOwners(client, overworld));
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/ClientWorldSmokeTest.java b/src/clientSmoke/java/org/immersiveportals/verification/ClientWorldSmokeTest.java
+index 9af8a7d..231c5e5 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/ClientWorldSmokeTest.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/ClientWorldSmokeTest.java
+@@ -173,7 +173,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
+             // ImmPtl's chunk map leaves vanilla Storage.viewCenter unused. The
+             // player-centered predicate above verifies download; false here uses
+             // the official lighting-queue and rendered-section completion checks.
+-            renderWait = world.getClientLevel().waitForChunksRender(false, TIMEOUT);
++            renderWait = world.getConnection().waitForChunksRender(false, TIMEOUT);
+             context.waitTicks(2);
+             world.getServer().runOnServer(server ->
+                 expect(server.getTickCount() > marker.serverTick(), "integrated server did not continue ticking"));
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/CommandPermissionSmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/CommandPermissionSmokeCheck.java
+index 47e1e44..d8998ec 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/CommandPermissionSmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/CommandPermissionSmokeCheck.java
+@@ -53,13 +53,11 @@ public final class CommandPermissionSmokeCheck {
+                 .executes(context -> { executions[2]++; return 1; })));
+ 
+         boolean originalAllowCommands = server.getWorldData().isAllowCommands();
+-        boolean originalAllowAll = server.getPlayerList().isAllowCommandsForAllPlayers();
+         boolean originalEase = IPGlobal.easeCommandStickPermission;
+         GameType originalMode = player.gameMode();
+         ItemStack originalHand = player.getItemInHand(InteractionHand.MAIN_HAND);
+         try {
+             server.getWorldData().setAllowCommands(false);
+-            server.getPlayerList().setAllowCommandsForAllPlayers(false);
+             IPGlobal.easeCommandStickPermission = true;
+             player.setGameMode(GameType.CREATIVE);
+             expect(player.isCreative(), "permission smoke player must be creative");
+@@ -96,7 +94,6 @@ public final class CommandPermissionSmokeCheck {
+             player.setItemInHand(InteractionHand.MAIN_HAND, originalHand);
+             player.setGameMode(originalMode);
+             IPGlobal.easeCommandStickPermission = originalEase;
+-            server.getPlayerList().setAllowCommandsForAllPlayers(originalAllowAll);
+             server.getWorldData().setAllowCommands(originalAllowCommands);
+         }
+         System.out.println("ImmPtl command permission smoke passed: nonoperator creative stick, "
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/CrossWorldNestedSmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/CrossWorldNestedSmokeCheck.java
+index 1298cf6..73b83de 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/CrossWorldNestedSmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/CrossWorldNestedSmokeCheck.java
+@@ -32,7 +32,7 @@ final class CrossWorldNestedSmokeCheck {
+     private static boolean installed, probing, manual;
+     private static final List<PortalViewState> views = new ArrayList<>();
+     private static final List<RenderTarget> targets = new ArrayList<>();
+-    private static final List<com.mojang.blaze3d.textures.GpuTextureView> textures = new ArrayList<>();
++    private static final List<com.mojang.renderpearl.api.textures.GpuTextureView> textures = new ArrayList<>();
+ 
+     static void runIfEnabled(ClientGameTestContext context, TestSingleplayerContext world, UUID root, int timeout) {
+         if (!Boolean.getBoolean("immptl.clientSmoke.crossWorldNested")) return;
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/CrossWorldParticleSmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/CrossWorldParticleSmokeCheck.java
+index 1498042..2294054 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/CrossWorldParticleSmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/CrossWorldParticleSmokeCheck.java
+@@ -39,7 +39,7 @@ public final class CrossWorldParticleSmokeCheck {
+     private static final List<Particle> previousGeneration = new ArrayList<>();
+     private static final List<PortalViewState> reusedViews = new ArrayList<>();
+     private static final List<RenderTarget> targets = new ArrayList<>();
+-    private static final List<com.mojang.blaze3d.textures.GpuTextureView> textures = new ArrayList<>();
++    private static final List<com.mojang.renderpearl.api.textures.GpuTextureView> textures = new ArrayList<>();
+     private static final List<Entry> stack = new ArrayList<>();
+     private static final List<String> events = new ArrayList<>();
+     private static final AtomicInteger captures = new AtomicInteger();
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/DimStackRejectionSmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/DimStackRejectionSmokeCheck.java
+index 2d3da05..99f030d 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/DimStackRejectionSmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/DimStackRejectionSmokeCheck.java
+@@ -50,7 +50,6 @@ public final class DimStackRejectionSmokeCheck {
+         // A world without a replacement is listed with null.
+         expect(DimStackManagement.bedrockReplacementMap.values().stream().allMatch(java.util.Objects::isNull), "fixture has existing bedrock map");
+         boolean allow = server.getWorldData().isAllowCommands();
+-        boolean allowAll = server.getPlayerList().isAllowCommandsForAllPlayers();
+         Map<String, Object> evidence = new LinkedHashMap<>();
+         List<Map<String, Object>> transactions = new ArrayList<>();
+         List<String> failures = new ArrayList<>();
+@@ -60,7 +59,6 @@ public final class DimStackRejectionSmokeCheck {
+         evidence.put("transactions", transactions);
+         try {
+             server.getWorldData().setAllowCommands(true);
+-            server.getPlayerList().setAllowCommandsForAllPlayers(true);
+             expect(player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER), "real player lacks permission");
+             observedPlayer = player.getUUID();
+             for (String rejection : List.of("missing-dimension", "connection-conflict")) {
+@@ -117,7 +115,6 @@ public final class DimStackRejectionSmokeCheck {
+             // Remove through the same real server endpoint, before other fixture checks render.
+             DimStackManagement.RemoteCallables.serverRemoveDimStack(player);
+             observedPlayer = null;
+-            server.getPlayerList().setAllowCommandsForAllPlayers(allowAll);
+             server.getWorldData().setAllowCommands(allow);
+             evidence.put("cleanupPortalCount", snapshot(server).portalCount());
+             try {
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/NestedPostDrawSmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/NestedPostDrawSmokeCheck.java
+index c467e84..fbd5296 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/NestedPostDrawSmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/NestedPostDrawSmokeCheck.java
+@@ -35,7 +35,7 @@ final class NestedPostDrawSmokeCheck {
+     private static boolean manualDraw;
+     private static final List<PortalViewState> views = new ArrayList<>();
+     private static final List<RenderTarget> targets = new ArrayList<>();
+-    private static final List<com.mojang.blaze3d.textures.GpuTextureView> gpuViews = new ArrayList<>();
++    private static final List<com.mojang.renderpearl.api.textures.GpuTextureView> gpuViews = new ArrayList<>();
+ 
+     static void run(ClientGameTestContext context, TestSingleplayerContext world, UUID parentId, int timeout) {
+         Path output = Path.of(System.getProperty("immptl.clientSmoke.output"));
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/NormalPlaySmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/NormalPlaySmokeCheck.java
+index e5bf366..6e9e2d1 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/NormalPlaySmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/NormalPlaySmokeCheck.java
+@@ -1,6 +1,6 @@
+ package org.immersiveportals.verification;
+ 
+-import com.mojang.blaze3d.GpuFormat;
++import com.mojang.renderpearl.api.GpuFormat;
+ import com.mojang.blaze3d.pipeline.RenderTarget;
+ import com.mojang.blaze3d.pipeline.TextureTarget;
+ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+@@ -372,7 +372,7 @@ public final class NormalPlaySmokeCheck {
+ 
+         RenderTarget[] target = new RenderTarget[1];
+         context.runOnClient(client -> {
+-            target[0] = new TextureTarget("gui portal check", 2, 2, true, GpuFormat.RGBA8_UNORM);
++            target[0] = new TextureTarget("gui portal check", 2, 2, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
+             client.setScreenAndShow(new GuiViewScreen(target[0]));
+         });
+         context.waitTicks(40);
+@@ -444,7 +444,7 @@ public final class NormalPlaySmokeCheck {
+                 .setCameraTransformation(new org.joml.Matrix4f()).setOverwriteCameraTransformation(true)
+                 .setEnableViewBobbing(false).setDoRenderSky(false).setHasFog(false).build(), target);
+             graphics.blit(target.getColorTextureView(), com.mojang.blaze3d.systems.RenderSystem.getSamplerCache()
+-                    .getClampToEdge(com.mojang.blaze3d.textures.FilterMode.LINEAR),
++                    .getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR),
+                 width / 4, height / 4, width * 3 / 4, height * 3 / 4, 0, 1, 1, 0);
+         }
+ 
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/PartialTargetAllocationSmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/PartialTargetAllocationSmokeCheck.java
+index b4cfe61..7ea3069 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/PartialTargetAllocationSmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/PartialTargetAllocationSmokeCheck.java
+@@ -1,10 +1,10 @@
+ package org.immersiveportals.verification;
+ 
+-import com.mojang.blaze3d.opengl.GlTexture;
++import com.mojang.renderpearl.backend.opengl.GlTexture;
+ import com.mojang.blaze3d.pipeline.RenderTarget;
+ import com.mojang.blaze3d.systems.RenderSystem;
+-import com.mojang.blaze3d.textures.GpuTexture;
+-import com.mojang.blaze3d.textures.GpuTextureView;
++import com.mojang.renderpearl.api.textures.GpuTexture;
++import com.mojang.renderpearl.api.textures.GpuTextureView;
+ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+ import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+ import net.minecraft.client.Minecraft;
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/PortalViewSmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/PortalViewSmokeCheck.java
+index e94cf5d..f3f71b5 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/PortalViewSmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/PortalViewSmokeCheck.java
+@@ -23,8 +23,8 @@ import java.nio.file.Path;
+ 
+ /** A destination-only color must occupy the opening, never the whole screen. */
+ public final class PortalViewSmokeCheck {
+-    private static com.mojang.blaze3d.textures.GpuTextureView savedColor;
+-    private static com.mojang.blaze3d.textures.GpuTextureView savedDepth;
++    private static com.mojang.renderpearl.api.textures.GpuTextureView savedColor;
++    private static com.mojang.renderpearl.api.textures.GpuTextureView savedDepth;
+     private static final java.util.List<PortalViewState> savedViews = new java.util.ArrayList<>();
+ 
+     public static void runIfEnabled(ClientGameTestContext context, TestSingleplayerContext world, int timeout) {
+@@ -254,7 +254,7 @@ public final class PortalViewSmokeCheck {
+             client.gameRenderer.mainRenderTarget(), client.gameRenderer.renderBuffers(),
+             ((IEGameRenderer) client.gameRenderer).ip_getLightmapTextureManager(),
+             RenderSystem.getProjectionMatrixBuffer(), RenderSystem.getShaderFog(), RenderSystem.getGlobalSettingsUniform(),
+-            RenderSystem.outputColorTextureOverride, RenderSystem.outputDepthTextureOverride,
++            client.gameRenderer.mainRenderTarget().getColorTextureView(), client.gameRenderer.mainRenderTarget().getDepthTextureView(),
+             IERenderSystem.ip_getModelViewStack(), ((IEWorldRenderer) client.levelRenderer).ip_getFeatureDispatcher(),
+             ((IEWorldRenderer) client.levelRenderer).ip_getRenderBuffers(), client.smartCull,
+             client.getEntityRenderDispatcher().camera, client.getEntityRenderDispatcher().crosshairPickEntity,
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/PortalWatchDataSmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/PortalWatchDataSmokeCheck.java
+index 85083a0..da7c54b 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/PortalWatchDataSmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/PortalWatchDataSmokeCheck.java
+@@ -14,6 +14,7 @@ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.StandingSignBlock;
+ import net.minecraft.world.level.block.entity.SignBlockEntity;
++import net.minecraft.world.level.block.entity.SignTextSlot;
+ import net.minecraft.world.level.block.state.BlockState;
+ import qouteall.imm_ptl.core.ClientWorldLoader;
+ import qouteall.imm_ptl.core.chunk_loading.ImmPtlChunkTracking;
+@@ -57,10 +58,10 @@ public final class PortalWatchDataSmokeCheck {
+                 expect(level.getBlockEntity(signPos) instanceof SignBlockEntity,
+                     "watch data sign block entity was not created");
+                 var sign = (SignBlockEntity) level.getBlockEntity(signPos);
+-                sign.updateText(text -> text.setMessage(0, Component.literal(baseline)), true);
++                sign.updateText(text -> text.asMutable().setLine(0, Component.literal(baseline)).asImmutable(), SignTextSlot.FRONT);
+                 stand.setPos(floor.getX() - 0.5, floor.getY() + 1, floor.getZ() + 4.5);
+                 stand.setNoGravity(true);
+-                stand.setInvulnerable(true);
++                stand.setPermanentlyInvulnerable(true);
+                 stand.setCustomName(Component.literal(baseline));
+                 stand.setCustomNameVisible(true);
+                 expect(level.addFreshEntity(stand), "watch data armor stand was not spawned");
+@@ -95,7 +96,7 @@ public final class PortalWatchDataSmokeCheck {
+                     "watch data mutation lost its inactive-dimension watch");
+                 var level = server.getLevel(to);
+                 var sign = (SignBlockEntity) level.getBlockEntity(fixture.signPos());
+-                expect(sign.updateText(text -> text.setMessage(0, Component.literal(updated)), true),
++                expect(sign.updateText(text -> text.asMutable().setLine(0, Component.literal(updated)).asImmutable(), SignTextSlot.FRONT),
+                     "server sign text did not change");
+                 level.getEntity(fixture.entityUuid()).setCustomName(Component.literal(updated));
+             });
+@@ -138,7 +139,7 @@ public final class PortalWatchDataSmokeCheck {
+     private static boolean matches(Level level, Fixture fixture, String text) {
+         var entity = level.getEntity(fixture.entityId());
+         return level.getBlockEntity(fixture.signPos()) instanceof SignBlockEntity sign
+-            && sign.getFrontText().getMessage(0, false).getString().equals(text)
++            && sign.getText(SignTextSlot.FRONT).getMessages(false).getFirst().getString().equals(text)
+             && entity instanceof ArmorStand && entity.getUUID().equals(fixture.entityUuid())
+             && entity.getCustomName() != null && entity.getCustomName().getString().equals(text);
+     }
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/PortalWatchLightPacketObserver.java b/src/clientSmoke/java/org/immersiveportals/verification/PortalWatchLightPacketObserver.java
+index 744963b..1437536 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/PortalWatchLightPacketObserver.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/PortalWatchLightPacketObserver.java
+@@ -51,18 +51,18 @@ public final class PortalWatchLightPacketObserver {
+         ResourceKey<Level> expectedDimension = targetDimension;
+         if (expectedDimension == null || world == null) return;
+         if (!expectedDimension.equals(world.dimension())
+-            || packet.getX() != targetChunkX || packet.getZ() != targetChunkZ) return;
++            || packet.x() != targetChunkX || packet.z() != targetChunkZ) return;
+ 
+-        var data = packet.getLightData();
++        var data = packet.lightData();
+         long receivedNanos = System.nanoTime();
+         boolean mutationWasMarked = mutationMarked;
+         long markedAtNanos = mutationNanos;
+         boolean afterMutation = mutationWasMarked && receivedNanos - markedAtNanos >= 0L;
+         observations.add(new PacketObservation(
+-            world.dimension(), packet.getX(), packet.getZ(), receivedNanos, afterMutation,
++            world.dimension(), packet.x(), packet.z(), receivedNanos, afterMutation,
+             world.getLightEngine().getMinLightSection(),
+-            copyMask(data.getBlockYMask()), copyMask(data.getEmptyBlockYMask()), copyLayers(data.getBlockUpdates()),
+-            copyMask(data.getSkyYMask()), copyMask(data.getEmptySkyYMask()), copyLayers(data.getSkyUpdates())
++            copyMask(data.blockYMask()), copyMask(data.emptyBlockYMask()), copyLayers(data.blockUpdates()),
++            copyMask(data.skyYMask()), copyMask(data.emptySkyYMask()), copyLayers(data.skyUpdates())
+         ));
+     }
+ 
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/TargetResizeFailureSmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/TargetResizeFailureSmokeCheck.java
+index df184b0..49b17a8 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/TargetResizeFailureSmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/TargetResizeFailureSmokeCheck.java
+@@ -1,15 +1,14 @@
+ package org.immersiveportals.verification;
+ 
+-import com.mojang.blaze3d.opengl.GlTexture;
++import com.mojang.renderpearl.backend.opengl.GlTexture;
+ import com.mojang.blaze3d.pipeline.RenderTarget;
+ import com.mojang.blaze3d.systems.RenderSystem;
+-import com.mojang.blaze3d.textures.GpuTexture;
+-import com.mojang.blaze3d.textures.GpuTextureView;
++import com.mojang.renderpearl.api.textures.GpuTexture;
++import com.mojang.renderpearl.api.textures.GpuTextureView;
+ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+ import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.Screenshot;
+-import org.lwjgl.glfw.GLFW;
+ import org.joml.Matrix4f;
+ import org.lwjgl.opengl.GL11;
+ import org.lwjgl.opengl.GL30;
+@@ -69,8 +68,8 @@ public final class TargetResizeFailureSmokeCheck {
+             events.add("BASELINE retainedView=" + id(failedFrame) + "; owner=" + id(failedOwner) + "; target=" + id(selectedTarget)
+                 + "; dimensions=" + oldWidth + "x" + oldHeight + "; resources=" + oldResources + "; actualFboMembership=" + memberships(oldResources));
+             active = true; armed = true;
+-            events.add("REQUEST GLFW.glfwSetWindowSize handle=" + client.getWindow().handle() + "; size=" + NEW_WIDTH + "x" + NEW_HEIGHT);
+-            GLFW.glfwSetWindowSize(client.getWindow().handle(), NEW_WIDTH, NEW_HEIGHT);
++            events.add("REQUEST Window.setWindowed handle=" + client.getWindow().handle() + "; size=" + NEW_WIDTH + "x" + NEW_HEIGHT);
++            client.getWindow().setWindowed(NEW_WIDTH, NEW_HEIGHT);
+         });
+         try {
+             context.waitFor(client -> done && failedCapture, timeout);
+@@ -94,8 +93,8 @@ public final class TargetResizeFailureSmokeCheck {
+                     || failedOwner.fb.getColorTextureView() != null && failedOwner.fb.getDepthTextureView() != null,
+                     "resize failure leaves owned target falsely ready at requested dimensions with zero attachments");
+                 events.add("PASS old and partial resources disposed once; failed target cannot skip automatic recovery");
+-                events.add("RETURN GLFW.glfwSetWindowSize handle=" + client.getWindow().handle() + "; size=" + oldWidth + "x" + oldHeight);
+-                GLFW.glfwSetWindowSize(client.getWindow().handle(), oldWidth, oldHeight);
++                events.add("RETURN Window.setWindowed handle=" + client.getWindow().handle() + "; size=" + oldWidth + "x" + oldHeight);
++                client.getWindow().setWindowed(oldWidth, oldHeight);
+                 armed = false; blocked = false; active = false;
+             });
+             context.waitFor(client -> client.getWindow().getWidth() == oldWidth && client.getWindow().getHeight() == oldHeight
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/ThirdDepthExtractSmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/ThirdDepthExtractSmokeCheck.java
+index feb7bbf..a4c286d 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/ThirdDepthExtractSmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/ThirdDepthExtractSmokeCheck.java
+@@ -2,7 +2,7 @@ package org.immersiveportals.verification;
+ 
+ import com.mojang.blaze3d.pipeline.RenderTarget;
+ import com.mojang.blaze3d.systems.RenderSystem;
+-import com.mojang.blaze3d.textures.GpuTextureView;
++import com.mojang.renderpearl.api.textures.GpuTextureView;
+ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+ import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+ import net.minecraft.client.Minecraft;
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/ThirdDepthFailureSmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/ThirdDepthFailureSmokeCheck.java
+index fcd04e5..4d860a9 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/ThirdDepthFailureSmokeCheck.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/ThirdDepthFailureSmokeCheck.java
+@@ -2,7 +2,7 @@ package org.immersiveportals.verification;
+ 
+ import com.mojang.blaze3d.pipeline.RenderTarget;
+ import com.mojang.blaze3d.systems.RenderSystem;
+-import com.mojang.blaze3d.textures.GpuTextureView;
++import com.mojang.renderpearl.api.textures.GpuTextureView;
+ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+ import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+ import net.minecraft.client.Minecraft;
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveChunkArrivalPacketMixin.java b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveChunkArrivalPacketMixin.java
+index 03df4a5..b0d3d72 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveChunkArrivalPacketMixin.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveChunkArrivalPacketMixin.java
+@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ @Mixin(value = ClientPacketListener.class, remap = false)
+ public abstract class ObserveChunkArrivalPacketMixin {
+     @Inject(method = "handleLevelChunkWithLight", at = @At(value = "INVOKE",
+-        target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;updateLevelChunk(IILnet/minecraft/network/protocol/game/ClientboundLevelChunkPacketData;)V"))
++        target = "Lnet/minecraft/client/multiplayer/ClientChunkCache;replaceWithPacketData(IILnet/minecraft/network/protocol/game/ClientboundLevelChunkPacketData;)Lnet/minecraft/world/level/chunk/LevelChunk;"))
+     private void before(ClientboundLevelChunkWithLightPacket packet, CallbackInfo ci) {
+         ChunkArrivalReplaySmokeCheck.beforePacket(((ClientPacketListener)(Object)this).getLevel(), packet);
+     }
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveFrameTimeMixin.java b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveFrameTimeMixin.java
+index 1eb85cb..dd97ee4 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveFrameTimeMixin.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveFrameTimeMixin.java
+@@ -14,5 +14,5 @@ public abstract class ObserveFrameTimeMixin {
+     private void frameStarts(DeltaTracker delta, boolean advance, CallbackInfo ci) { TerrainFrameTimeCheck.frameStarts(); }
+ 
+     @Inject(method = "render", at = @At("RETURN"))
+-    private void frameEnds(DeltaTracker delta, boolean advance, CallbackInfo ci) { TerrainFrameTimeCheck.frameEnds(); }
++    private void frameEnds(CallbackInfo ci) { TerrainFrameTimeCheck.frameEnds(); }
+ }
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetAllocationMixin.java b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetAllocationMixin.java
+index db69c4b..da71f9d 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetAllocationMixin.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetAllocationMixin.java
+@@ -16,7 +16,7 @@ public abstract class ObservePartialTargetAllocationMixin {
+         PartialTargetAllocationSmokeCheck.allocation((RenderTarget)(Object)this, () -> original.call(width, height));
+     }
+ 
+-    @Inject(method = "createBuffers", at = @At(value = "FIELD", target = "Lcom/mojang/blaze3d/pipeline/RenderTarget;depthTextureView:Lcom/mojang/blaze3d/textures/GpuTextureView;",
++    @Inject(method = "createBuffers", at = @At(value = "FIELD", target = "Lcom/mojang/blaze3d/pipeline/RenderTarget;depthTextureView:Lcom/mojang/renderpearl/api/textures/GpuTextureView;",
+         opcode = 181, shift = At.Shift.AFTER))
+     private void acquiredDepthPair(CallbackInfo ci) { PartialTargetAllocationSmokeCheck.afterDepthPair((RenderTarget)(Object)this); }
+ }
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetDeviceMixin.java b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetDeviceMixin.java
+index 1c4c9d6..c7e7efd 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetDeviceMixin.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetDeviceMixin.java
+@@ -1,19 +1,19 @@
+ package org.immersiveportals.verification.mixin;
+ 
+-import com.mojang.blaze3d.systems.GpuDevice;
+-import com.mojang.blaze3d.textures.GpuTexture;
+-import com.mojang.blaze3d.textures.GpuTextureView;
++import com.mojang.renderpearl.frontend.FrontendGpuDevice;
++import com.mojang.renderpearl.api.textures.GpuTexture;
++import com.mojang.renderpearl.api.textures.GpuTextureView;
+ import org.immersiveportals.verification.PartialTargetAllocationSmokeCheck;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ 
+-@Mixin(value = GpuDevice.class, remap = false)
++@Mixin(value = FrontendGpuDevice.class, remap = false)
+ public abstract class ObservePartialTargetDeviceMixin {
+-    @Inject(method = "createTexture(Ljava/util/function/Supplier;ILcom/mojang/blaze3d/GpuFormat;IIII)Lcom/mojang/blaze3d/textures/GpuTexture;", at = @At("RETURN"))
++    @Inject(method = "createTexture(Ljava/util/function/Supplier;ILcom/mojang/renderpearl/api/GpuFormat;IIII)Lcom/mojang/renderpearl/api/textures/GpuTexture;", at = @At("RETURN"))
+     private void textureReturned(CallbackInfoReturnable<GpuTexture> cir) { PartialTargetAllocationSmokeCheck.created(this, cir.getReturnValue()); }
+ 
+-    @Inject(method = "createTextureView(Lcom/mojang/blaze3d/textures/GpuTexture;)Lcom/mojang/blaze3d/textures/GpuTextureView;", at = @At("RETURN"))
++    @Inject(method = "createTextureView(Lcom/mojang/renderpearl/api/textures/GpuTexture;)Lcom/mojang/renderpearl/api/textures/GpuTextureView;", at = @At("RETURN"))
+     private void viewReturned(CallbackInfoReturnable<GpuTextureView> cir) { PartialTargetAllocationSmokeCheck.created(this, cir.getReturnValue()); }
+ }
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetFboMixin.java b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetFboMixin.java
+index 15154a3..d4de14e 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetFboMixin.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetFboMixin.java
+@@ -1,8 +1,8 @@
+ package org.immersiveportals.verification.mixin;
+ 
+-import com.mojang.blaze3d.opengl.DirectStateAccess;
+-import com.mojang.blaze3d.opengl.FrameBufferAttachment;
+-import com.mojang.blaze3d.opengl.FrameBufferCache;
++import com.mojang.renderpearl.backend.opengl.DirectStateAccess;
++import com.mojang.renderpearl.backend.opengl.FrameBufferAttachment;
++import com.mojang.renderpearl.backend.opengl.FrameBufferCache;
+ import org.immersiveportals.verification.PartialTargetAllocationSmokeCheck;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+@@ -14,7 +14,7 @@ import java.util.List;
+ @Mixin(value = FrameBufferCache.class, remap = false)
+ public abstract class ObservePartialTargetFboMixin {
+     @Inject(method = "createFbo", at = @At("RETURN"))
+-    private void created(FrameBufferCache.CacheKey key, DirectStateAccess dsa, List<FrameBufferAttachment> colors, FrameBufferAttachment depth, CallbackInfoReturnable<Integer> cir) {
++    private void created(FrameBufferCache.CacheKey key, DirectStateAccess dsa, List<FrameBufferAttachment> colors, FrameBufferAttachment depth, int layer, CallbackInfoReturnable<Integer> cir) {
+         PartialTargetAllocationSmokeCheck.fboCreated(key, cir.getReturnValue());
+     }
+ 
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetNativeMixin.java b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetNativeMixin.java
+index 65659f1..b618349 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetNativeMixin.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetNativeMixin.java
+@@ -1,6 +1,6 @@
+ package org.immersiveportals.verification.mixin;
+ 
+-import com.mojang.blaze3d.opengl.GlStateManager;
++import com.mojang.renderpearl.backend.opengl.GlStateManager;
+ import org.immersiveportals.verification.PartialTargetAllocationSmokeCheck;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetTextureMixin.java b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetTextureMixin.java
+index 84420c2..50d0ce9 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetTextureMixin.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetTextureMixin.java
+@@ -1,6 +1,6 @@
+ package org.immersiveportals.verification.mixin;
+ 
+-import com.mojang.blaze3d.opengl.GlTexture;
++import com.mojang.renderpearl.backend.opengl.GlTexture;
+ import org.immersiveportals.verification.PartialTargetAllocationSmokeCheck;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetViewMixin.java b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetViewMixin.java
+index 2a978da..43b1340 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetViewMixin.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObservePartialTargetViewMixin.java
+@@ -1,6 +1,6 @@
+ package org.immersiveportals.verification.mixin;
+ 
+-import com.mojang.blaze3d.opengl.GlTextureView;
++import com.mojang.renderpearl.backend.opengl.GlTextureView;
+ import org.immersiveportals.verification.PartialTargetAllocationSmokeCheck;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeAllocationMixin.java b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeAllocationMixin.java
+index ae3e520..b8057b6 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeAllocationMixin.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeAllocationMixin.java
+@@ -16,7 +16,7 @@ public abstract class ObserveTargetResizeAllocationMixin {
+         TargetResizeFailureSmokeCheck.allocation((RenderTarget)(Object)this, () -> original.call(width, height));
+     }
+ 
+-    @Inject(method = "createBuffers", at = @At(value = "FIELD", target = "Lcom/mojang/blaze3d/pipeline/RenderTarget;depthTextureView:Lcom/mojang/blaze3d/textures/GpuTextureView;",
++    @Inject(method = "createBuffers", at = @At(value = "FIELD", target = "Lcom/mojang/blaze3d/pipeline/RenderTarget;depthTextureView:Lcom/mojang/renderpearl/api/textures/GpuTextureView;",
+         opcode = 181, shift = At.Shift.AFTER))
+     private void acquiredDepthPair(CallbackInfo ci) { TargetResizeFailureSmokeCheck.afterDepthPair((RenderTarget)(Object)this); }
+     @WrapMethod(method = "resize")
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeDeviceMixin.java b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeDeviceMixin.java
+index 5fb9368..85304bb 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeDeviceMixin.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeDeviceMixin.java
+@@ -1,19 +1,19 @@
+ package org.immersiveportals.verification.mixin;
+ 
+-import com.mojang.blaze3d.systems.GpuDevice;
+-import com.mojang.blaze3d.textures.GpuTexture;
+-import com.mojang.blaze3d.textures.GpuTextureView;
++import com.mojang.renderpearl.frontend.FrontendGpuDevice;
++import com.mojang.renderpearl.api.textures.GpuTexture;
++import com.mojang.renderpearl.api.textures.GpuTextureView;
+ import org.immersiveportals.verification.TargetResizeFailureSmokeCheck;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ 
+-@Mixin(value = GpuDevice.class, remap = false)
++@Mixin(value = FrontendGpuDevice.class, remap = false)
+ public abstract class ObserveTargetResizeDeviceMixin {
+-    @Inject(method = "createTexture(Ljava/util/function/Supplier;ILcom/mojang/blaze3d/GpuFormat;IIII)Lcom/mojang/blaze3d/textures/GpuTexture;", at = @At("RETURN"))
++    @Inject(method = "createTexture(Ljava/util/function/Supplier;ILcom/mojang/renderpearl/api/GpuFormat;IIII)Lcom/mojang/renderpearl/api/textures/GpuTexture;", at = @At("RETURN"))
+     private void textureReturned(CallbackInfoReturnable<GpuTexture> cir) { TargetResizeFailureSmokeCheck.created(this, cir.getReturnValue()); }
+ 
+-    @Inject(method = "createTextureView(Lcom/mojang/blaze3d/textures/GpuTexture;)Lcom/mojang/blaze3d/textures/GpuTextureView;", at = @At("RETURN"))
++    @Inject(method = "createTextureView(Lcom/mojang/renderpearl/api/textures/GpuTexture;)Lcom/mojang/renderpearl/api/textures/GpuTextureView;", at = @At("RETURN"))
+     private void viewReturned(CallbackInfoReturnable<GpuTextureView> cir) { TargetResizeFailureSmokeCheck.created(this, cir.getReturnValue()); }
+ }
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeFboMixin.java b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeFboMixin.java
+index 446d603..011be27 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeFboMixin.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeFboMixin.java
+@@ -1,8 +1,8 @@
+ package org.immersiveportals.verification.mixin;
+ 
+-import com.mojang.blaze3d.opengl.DirectStateAccess;
+-import com.mojang.blaze3d.opengl.FrameBufferAttachment;
+-import com.mojang.blaze3d.opengl.FrameBufferCache;
++import com.mojang.renderpearl.backend.opengl.DirectStateAccess;
++import com.mojang.renderpearl.backend.opengl.FrameBufferAttachment;
++import com.mojang.renderpearl.backend.opengl.FrameBufferCache;
+ import org.immersiveportals.verification.TargetResizeFailureSmokeCheck;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+@@ -14,7 +14,7 @@ import java.util.List;
+ @Mixin(value = FrameBufferCache.class, remap = false)
+ public abstract class ObserveTargetResizeFboMixin {
+     @Inject(method = "createFbo", at = @At("RETURN"))
+-    private void created(FrameBufferCache.CacheKey key, DirectStateAccess dsa, List<FrameBufferAttachment> colors, FrameBufferAttachment depth, CallbackInfoReturnable<Integer> cir) {
++    private void created(FrameBufferCache.CacheKey key, DirectStateAccess dsa, List<FrameBufferAttachment> colors, FrameBufferAttachment depth, int layer, CallbackInfoReturnable<Integer> cir) {
+         TargetResizeFailureSmokeCheck.fboCreated(key, cir.getReturnValue());
+     }
+ 
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeNativeMixin.java b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeNativeMixin.java
+index b2d1831..492bc55 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeNativeMixin.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeNativeMixin.java
+@@ -1,6 +1,6 @@
+ package org.immersiveportals.verification.mixin;
+ 
+-import com.mojang.blaze3d.opengl.GlStateManager;
++import com.mojang.renderpearl.backend.opengl.GlStateManager;
+ import org.immersiveportals.verification.TargetResizeFailureSmokeCheck;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeTextureMixin.java b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeTextureMixin.java
+index 9e94555..25cca3c 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeTextureMixin.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeTextureMixin.java
+@@ -1,6 +1,6 @@
+ package org.immersiveportals.verification.mixin;
+ 
+-import com.mojang.blaze3d.opengl.GlTexture;
++import com.mojang.renderpearl.backend.opengl.GlTexture;
+ import org.immersiveportals.verification.TargetResizeFailureSmokeCheck;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeViewMixin.java b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeViewMixin.java
+index ac5c3f2..e4a44f8 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeViewMixin.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeViewMixin.java
+@@ -1,6 +1,6 @@
+ package org.immersiveportals.verification.mixin;
+ 
+-import com.mojang.blaze3d.opengl.GlTextureView;
++import com.mojang.renderpearl.backend.opengl.GlTextureView;
+ import org.immersiveportals.verification.TargetResizeFailureSmokeCheck;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+diff --git a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeWindowMixin.java b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeWindowMixin.java
+index 274c158..5934cd3 100644
+--- a/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeWindowMixin.java
++++ b/src/clientSmoke/java/org/immersiveportals/verification/mixin/ObserveTargetResizeWindowMixin.java
+@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ @Mixin(value = Window.class, remap = false)
+ public abstract class ObserveTargetResizeWindowMixin {
+     @Inject(method = "onFramebufferResize", at = @At("HEAD"))
+-    private void before(long handle, int width, int height, CallbackInfo ci) { TargetResizeFailureSmokeCheck.windowCallback(handle, width, height, false); }
++    private void before(int width, int height, CallbackInfo ci) { TargetResizeFailureSmokeCheck.windowCallback(((Window)(Object)this).handle(), width, height, false); }
+     @Inject(method = "onFramebufferResize", at = @At("RETURN"))
+-    private void after(long handle, int width, int height, CallbackInfo ci) { TargetResizeFailureSmokeCheck.windowCallback(handle, width, height, true); }
++    private void after(int width, int height, CallbackInfo ci) { TargetResizeFailureSmokeCheck.windowCallback(((Window)(Object)this).handle(), width, height, true); }
+ }
+diff --git a/src/loopbackServerSmoke/java/org/immersiveportals/loopback/mixin/OfflineServerAuthenticationMixin.java b/src/loopbackServerSmoke/java/org/immersiveportals/loopback/mixin/OfflineServerAuthenticationMixin.java
+index 5fdc42e..bf4f5d3 100644
+--- a/src/loopbackServerSmoke/java/org/immersiveportals/loopback/mixin/OfflineServerAuthenticationMixin.java
++++ b/src/loopbackServerSmoke/java/org/immersiveportals/loopback/mixin/OfflineServerAuthenticationMixin.java
+@@ -1,6 +1,6 @@
+ package org.immersiveportals.loopback.mixin;
+ 
+-import com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService;
++import com.mojang.authlib.services.MinecraftServicesDiscoveryService;
+ import net.minecraft.server.Main;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+@@ -11,8 +11,9 @@ import java.net.Proxy;
+ /** Disposable offline server only: do not start Authlib's public-key download. */
+ @Mixin(Main.class)
+ public final class OfflineServerAuthenticationMixin {
+-    @Redirect(method = "main", at = @At(value = "NEW", target = "com/mojang/authlib/yggdrasil/YggdrasilAuthenticationService"))
+-    private static YggdrasilAuthenticationService offlineAuthentication(Proxy proxy) {
+-        return YggdrasilAuthenticationService.createOffline(proxy);
++    @Redirect(method = "main", at = @At(value = "INVOKE",
++        target = "Lcom/mojang/authlib/services/MinecraftServicesDiscoveryService;create(Ljava/net/Proxy;)Lcom/mojang/authlib/services/MinecraftServicesDiscoveryService;"))
++    private static MinecraftServicesDiscoveryService offlineAuthentication(Proxy proxy) {
++        return MinecraftServicesDiscoveryService.createOffline(proxy);
+     }
+ }
+diff --git a/src/main/java/qouteall/imm_ptl/core/CHelper.java b/src/main/java/qouteall/imm_ptl/core/CHelper.java
+index 2534a85..e2cb7b3 100644
+--- a/src/main/java/qouteall/imm_ptl/core/CHelper.java
++++ b/src/main/java/qouteall/imm_ptl/core/CHelper.java
+@@ -115,7 +115,7 @@ public class CHelper {
+                 }
+                 client.setScreenAndShow(parent);
+             },
+-            link, true
++            java.net.URI.create(link), true
+         ));
+     }
+     
+diff --git a/src/main/java/qouteall/imm_ptl/core/api/example/ExampleGuiPortalRendering.java b/src/main/java/qouteall/imm_ptl/core/api/example/ExampleGuiPortalRendering.java
+index 324aac0..33bdc7b 100644
+--- a/src/main/java/qouteall/imm_ptl/core/api/example/ExampleGuiPortalRendering.java
++++ b/src/main/java/qouteall/imm_ptl/core/api/example/ExampleGuiPortalRendering.java
+@@ -1,6 +1,6 @@
+ package qouteall.imm_ptl.core.api.example;
+ 
+-import com.mojang.blaze3d.GpuFormat;
++import com.mojang.renderpearl.api.GpuFormat;
+ import com.mojang.blaze3d.pipeline.RenderTarget;
+ import com.mojang.blaze3d.pipeline.TextureTarget;
+ import net.fabricmc.api.EnvType;
+@@ -26,7 +26,7 @@ import qouteall.imm_ptl.core.chunk_loading.DimensionalChunkPos;
+ import qouteall.imm_ptl.core.render.GuiPortalRendering;
+ import qouteall.imm_ptl.core.render.MyRenderHelper;
+ import com.mojang.blaze3d.systems.RenderSystem;
+-import com.mojang.blaze3d.textures.FilterMode;
++import com.mojang.renderpearl.api.textures.FilterMode;
+ import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
+ import qouteall.q_misc_util.api.McRemoteProcedureCall;
+ import qouteall.q_misc_util.my_util.DQuaternion;
+@@ -113,7 +113,7 @@ public class ExampleGuiPortalRendering {
+             if (frameBuffer == null) {
+                 // the framebuffer size doesn't matter here
+                 // because it will be automatically resized when rendering
+-                frameBuffer = new TextureTarget("portal_framebuffer", 2, 2, true, GpuFormat.RGBA8_UNORM);
++                frameBuffer = new TextureTarget("portal_framebuffer", 2, 2, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
+             }
+             
+             Minecraft.getInstance().setScreenAndShow(new GuiPortalScreen(dimension, position));
+diff --git a/src/main/java/qouteall/imm_ptl/core/block_manipulation/BlockManipulationServer.java b/src/main/java/qouteall/imm_ptl/core/block_manipulation/BlockManipulationServer.java
+index 3919877..3893f7c 100644
+--- a/src/main/java/qouteall/imm_ptl/core/block_manipulation/BlockManipulationServer.java
++++ b/src/main/java/qouteall/imm_ptl/core/block_manipulation/BlockManipulationServer.java
+@@ -199,7 +199,7 @@ public class BlockManipulationServer {
+             Validate.notNull(world, "missing %s", dimension.identifier());
+             
+             withRedirect(
+-                new Context(world, packet.getHitResult()),
++                new Context(world, packet.hitResult()),
+                 () -> {
+                     doProcessUseItemOn(world, player, packet);
+                 }
+@@ -263,9 +263,9 @@ public class BlockManipulationServer {
+     private static void doProcessUseItemOn(
+         ServerLevel world, ServerPlayer player, ServerboundUseItemOnPacket packet
+     ) {
+-        player.connection.ackBlockChangesUpTo(packet.getSequence());
+-        InteractionHand hand = packet.getHand();
+-        BlockHitResult blockHitResult = packet.getHitResult();
++        player.connection.ackBlockChangesUpTo(packet.sequence());
++        InteractionHand hand = packet.hand();
++        BlockHitResult blockHitResult = packet.hitResult();
+         ResourceKey<Level> dimension = world.dimension();
+         
+         ItemStack itemStack = player.getItemInHand(hand);
+@@ -283,6 +283,7 @@ public class BlockManipulationServer {
+                 return;
+             }
+             
++            var animation = itemStack.getInteractAnimation();
+             InteractionResult actionResult = player.gameMode.useItemOn(
+                 player,
+                 world,
+@@ -290,8 +291,8 @@ public class BlockManipulationServer {
+                 hand,
+                 blockHitResult
+             );
+-            if (actionResult instanceof InteractionResult.Success success && success.swingSource() == InteractionResult.SwingSource.SERVER) {
+-                player.swing(hand, true);
++            if (actionResult instanceof InteractionResult.Success success && success.shouldSwing()) {
++                player.swingAndResetAttackStrength(hand, animation, success.swingSource() != InteractionResult.SwingSource.PREDICTED);
+             }
+         }
+         
+diff --git a/src/main/java/qouteall/imm_ptl/core/chunk_loading/ImmPtlClientChunkMap.java b/src/main/java/qouteall/imm_ptl/core/chunk_loading/ImmPtlClientChunkMap.java
+index 3608997..95f97d7 100644
+--- a/src/main/java/qouteall/imm_ptl/core/chunk_loading/ImmPtlClientChunkMap.java
++++ b/src/main/java/qouteall/imm_ptl/core/chunk_loading/ImmPtlClientChunkMap.java
+@@ -15,7 +15,6 @@ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.LightLayer;
+-import net.minecraft.world.level.levelgen.Heightmap;
+ import net.minecraft.world.level.chunk.LevelChunk;
+ import net.minecraft.world.level.chunk.status.ChunkStatus;
+ import org.apache.commons.lang3.Validate;
+@@ -196,8 +195,7 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
+     @Override
+     public LevelChunk replaceWithPacketData(
+         int x, int z,
+-        FriendlyByteBuf buf, Map<Heightmap.Types, long[]> heightmaps,
+-        Consumer<ClientboundLevelChunkPacketData.BlockEntityTagOutput> consumer
++        ClientboundLevelChunkPacketData data
+     ) {
+         Validate.isTrue(Thread.currentThread() == mainThread);
+         
+@@ -205,7 +203,7 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
+         LevelChunk worldChunk = chunkMapForMainThread.get(chunkPosLong);
+         if (worldChunk == null) {
+             worldChunk = new LevelChunk(this.level, new ChunkPos(x, z));
+-            loadChunkDataFromPacket(buf, heightmaps, worldChunk, consumer);
++            loadChunkDataFromPacket(x, z, worldChunk, data);
+             
+             LevelChunk worldChunkToPut = worldChunk; // lambda can only capture effectively final variables
+             modifyChunkMap(chunkMap -> {
+@@ -217,7 +215,7 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
+             );
+         }
+         else {
+-            loadChunkDataFromPacket(buf, heightmaps, worldChunk, consumer);
++            loadChunkDataFromPacket(x, z, worldChunk, data);
+             LevelChunk updatedChunk = worldChunk;
+             updateTracking.refreshEmptySections(
+                 x, z, worldChunk.getMinSectionY(), worldChunk.getSections().length,
+@@ -235,18 +233,11 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
+         return worldChunk;
+     }
+     
+-    /**
+-     * {@link net.minecraft.core.IdMap#byIdOrThrow(int)}
+-     * {@link net.minecraft.world.level.chunk.LinearPalette#read(FriendlyByteBuf)}
+-     */
+     private void loadChunkDataFromPacket(
+-        FriendlyByteBuf buf,
+-        Map<Heightmap.Types, long[]> heightmaps,
+-        LevelChunk worldChunk,
+-        Consumer<ClientboundLevelChunkPacketData.BlockEntityTagOutput> consumer
++        int x, int z, LevelChunk worldChunk, ClientboundLevelChunkPacketData data
+     ) {
+         try {
+-            worldChunk.replaceWithPacketData(buf, heightmaps, consumer);
++            worldChunk.replaceWithPacketData(x, z, data);
+         }
+         catch (Exception e) {
+             LOGGER.error(
+diff --git a/src/main/java/qouteall/imm_ptl/core/ducks/IEShader.java b/src/main/java/qouteall/imm_ptl/core/ducks/IEShader.java
+index 8380587..18ccbc8 100644
+--- a/src/main/java/qouteall/imm_ptl/core/ducks/IEShader.java
++++ b/src/main/java/qouteall/imm_ptl/core/ducks/IEShader.java
+@@ -1,6 +1,6 @@
+ package qouteall.imm_ptl.core.ducks;
+ 
+-import com.mojang.blaze3d.opengl.Uniform;
++import com.mojang.renderpearl.backend.opengl.Uniform;
+ import org.jetbrains.annotations.Nullable;
+ 
+ public interface IEShader {
+diff --git a/src/main/java/qouteall/imm_ptl/core/mc_utils/WireRenderingHelper.java b/src/main/java/qouteall/imm_ptl/core/mc_utils/WireRenderingHelper.java
+index ab2dd67..e34f245 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mc_utils/WireRenderingHelper.java
++++ b/src/main/java/qouteall/imm_ptl/core/mc_utils/WireRenderingHelper.java
+@@ -52,7 +52,7 @@ public class WireRenderingHelper {
+         
+         double periodLen = 100;
+         
+-        matrixStack.mulPose(rotation.toMcQuaternion());
++        matrixStack.rotate(rotation.toMcQuaternion());
+         Matrix4f matrix = matrixStack.last().pose();
+         
+         float alpha = ((color >> 24) & 0xff) / 255f;
+@@ -188,7 +188,7 @@ public class WireRenderingHelper {
+             planeCenter.z - cameraPos.z
+         );
+         
+-        matrixStack.mulPose(
++        matrixStack.rotate(
+             DQuaternion.rotationByDegrees(normal, CHelper.getSmoothCycles(211) * 360)
+                 .toMcQuaternion()
+         );
+@@ -380,7 +380,7 @@ public class WireRenderingHelper {
+             center.z - cameraPos.z
+         );
+         
+-        matrixStack.mulPose(rotation.toMcQuaternion());
++        matrixStack.rotate(rotation.toMcQuaternion());
+         
+         matrixStack.scale((float) scale, (float) scale, (float) scale);
+         
+@@ -588,7 +588,7 @@ public class WireRenderingHelper {
+             sphere.center().z - cameraPos.z
+         );
+         
+-        matrixStack.mulPose(sphereOrientation.toMcQuaternion());
++        matrixStack.rotate(sphereOrientation.toMcQuaternion());
+         matrixStack.scale((float) sphere.radius(), (float) sphere.radius(), (float) sphere.radius());
+         
+         Matrix4f matrix = matrixStack.last().pose();
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/MixinDebugScreenOverlay.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/MixinDebugScreenOverlay.java
+index d876778..c58768e 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/MixinDebugScreenOverlay.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/MixinDebugScreenOverlay.java
+@@ -18,19 +18,19 @@ public class MixinDebugScreenOverlay {
+         method = "extractRenderState",
+         at = @At(
+             value = "INVOKE",
+-            target = "Lnet/minecraft/client/gui/components/DebugScreenOverlay;extractLines(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Ljava/util/List;Z)V"
++            target = "Lnet/minecraft/client/gui/components/DebugScreenOverlay;extractLines(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Ljava/util/List;ZI)V"
+         )
+     )
+     private void wrapExtractLines(
+         DebugScreenOverlay overlay, GuiGraphicsExtractor graphics,
+-        List<String> lines, boolean leftAligned, Operation<Void> original
++        List<String> lines, boolean leftAligned, int y, Operation<Void> original
+     ) {
+         if (!leftAligned) {
+             lines = new ArrayList<>(lines);
+             List<String> debugText = RenderStates.collectDebugText();
+             lines.addAll(IPGlobal.moveDebugTextToTop ? 0 : lines.size(), debugText);
+         }
+-        original.call(overlay, graphics, lines, leftAligned);
++        original.call(overlay, graphics, lines, leftAligned, y);
+     }
+     
+ }
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/MixinGlDebug.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/MixinGlDebug.java
+index e50e38b..f85ce9f 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/MixinGlDebug.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/MixinGlDebug.java
+@@ -1,6 +1,6 @@
+ package qouteall.imm_ptl.core.mixin.client;
+ 
+-import com.mojang.blaze3d.opengl.GlDebug;
++import com.mojang.renderpearl.backend.opengl.GlDebug;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/MixinInterpolationHandler.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/MixinInterpolationHandler.java
+index 440063d..12ec8a0 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/MixinInterpolationHandler.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/MixinInterpolationHandler.java
+@@ -1,7 +1,9 @@
+ package qouteall.imm_ptl.core.mixin.client;
+ 
+ import net.minecraft.world.entity.Entity;
+-import net.minecraft.world.entity.InterpolationHandler;
++import net.minecraft.core.PositionAndRotation;
++import net.minecraft.world.entity.AbstractInterpolationHandler;
++import net.minecraft.world.entity.PositionPath;
+ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
+ import net.minecraft.world.phys.Vec3;
+@@ -15,24 +17,23 @@ import qouteall.imm_ptl.core.IPGlobal;
+ import qouteall.imm_ptl.core.McHelper;
+ import qouteall.imm_ptl.core.ducks.IEEntity;
+ 
+-@Mixin(InterpolationHandler.class)
++@Mixin(AbstractInterpolationHandler.class)
+ public abstract class MixinInterpolationHandler {
+     @Shadow
+     @Final
+-    private Entity entity;
++    protected Entity entity;
+ 
+     @Shadow
+-    private Vec3 previousTickPosition;
+-
+-    @Shadow
+-    public abstract boolean hasActiveInterpolation();
++    @Final
++    protected PositionAndRotation.Mutable lastPositionAndRotation;
+ 
+     // Let vanilla store the target and run its interpolation-start callback before snapping position.
+     @Inject(
+-        method = "interpolateTo(Lnet/minecraft/world/phys/Vec3;FF)V",
++        method = "interpolateTo(Lnet/minecraft/world/entity/PositionPath;FF)V",
+         at = @At("RETURN")
+     )
+-    private void onInterpolateTo(Vec3 position, float yaw, float pitch, CallbackInfo ci) {
++    private void onInterpolateTo(PositionPath path, float yaw, float pitch, CallbackInfo ci) {
++        Vec3 position = path.endPosition();
+         if (!entity.level().isClientSide() ||
+             !(entity instanceof LivingEntity || entity instanceof AbstractMinecart)) {
+             return;
+@@ -55,8 +56,8 @@ public abstract class MixinInterpolationHandler {
+         }
+ 
+         // The handler compensates for movement since this position; a snap must not shift its target.
+-        if (hasActiveInterpolation()) {
+-            previousTickPosition = entity.position();
++        if (((AbstractInterpolationHandler) (Object) this).hasActiveInterpolation()) {
++            lastPositionAndRotation.set(entity.position(), lastPositionAndRotation.yRot(), lastPositionAndRotation.xRot());
+         }
+     }
+ }
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/accessor/IEGameRenderer_Accessor.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/accessor/IEGameRenderer_Accessor.java
+index ee61c84..f43585c 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/accessor/IEGameRenderer_Accessor.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/accessor/IEGameRenderer_Accessor.java
+@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.gen.Invoker;
+ @Mixin(GameRenderer.class)
+ public interface IEGameRenderer_Accessor {
+     @Invoker("extractCamera")
+-    void ip_extractCamera(DeltaTracker deltaTracker, float worldPartialTick, float cameraPartialTick);
++    void ip_extractCamera(DeltaTracker deltaTracker, float worldPartialTick);
+ 
+     @Accessor("fogRenderer")
+     FogRenderer ip_getFogRenderer();
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinCamera.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinCamera.java
+index 5ec75a1..46005d9 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinCamera.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinCamera.java
+@@ -60,7 +60,7 @@ public abstract class MixinCamera implements IECamera {
+     @Override
+     public void ip_copyPortalView(Camera source, Vec3 pos, ClientLevel world) {
+         CameraRenderState snapshot = new CameraRenderState();
+-        source.extractRenderState(snapshot, 1.0f);
++        source.extractRenderState(snapshot, net.minecraft.client.DeltaTracker.ONE);
+         ip_resetState(pos, world);
+         portal_setFocusedEntity(source.entity());
+         ip_setRotation(source.yRot(), source.xRot());
+@@ -163,7 +163,7 @@ public abstract class MixinCamera implements IECamera {
+ 
+     @Inject(method = "extractRenderState", at = @At("RETURN"))
+     private void ip_extractViewTransform(
+-        CameraRenderState state, float partialTick, CallbackInfo ci
++        CameraRenderState state, net.minecraft.client.DeltaTracker delta, CallbackInfo ci
+     ) {
+         if (ip_hasAdditionalViewTransform()) {
+             state.viewRotationMatrix.set(TransformationManager.processTransformation(
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinEntityRenderDispatcher.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinEntityRenderDispatcher.java
+index 5513890..c751ed1 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinEntityRenderDispatcher.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinEntityRenderDispatcher.java
+@@ -30,7 +30,7 @@ public class MixinEntityRenderDispatcher {
+         original.call(renderer, state, stack, CrossPortalEntityRenderer.clipNormalEntity(state, collector), camera);
+     }
+     @Inject(
+-        method = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z",
++        method = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDDF)Z",
+         at = @At("HEAD"),
+         cancellable = true
+     )
+@@ -40,6 +40,7 @@ public class MixinEntityRenderDispatcher {
+         double double_1,
+         double double_2,
+         double double_3,
++        float partialTick,
+         CallbackInfoReturnable<Boolean> cir
+     ) {
+         if (!CrossPortalEntityRenderer.shouldRenderEntityNow(entity_1)) {
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinGameRenderState.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinGameRenderState.java
+index 22f0b8d..81ec0b1 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinGameRenderState.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinGameRenderState.java
+@@ -6,11 +6,7 @@ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Mutable;
+ import org.spongepowered.asm.mixin.Shadow;
+-import org.spongepowered.asm.mixin.injection.At;
+-import org.spongepowered.asm.mixin.injection.Inject;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ import qouteall.imm_ptl.core.ducks.IEGameRenderState;
+-import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
+ 
+ import java.util.Objects;
+ 
+@@ -25,11 +21,4 @@ public class MixinGameRenderState implements IEGameRenderState {
+     public void ip_setLevelRenderState(LevelRenderState state) {
+         levelRenderState = Objects.requireNonNull(state);
+     }
+-
+-    @Inject(method = "useShaderTransparency", at = @At("HEAD"), cancellable = true)
+-    private void onUseShaderTransparency(CallbackInfoReturnable<Boolean> cir) {
+-        if (WorldRenderInfo.isRendering()) {
+-            cir.setReturnValue(false);
+-        }
+-    }
+ }
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinGameRenderer.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinGameRenderer.java
+index 624aacf..22f48be 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinGameRenderer.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinGameRenderer.java
+@@ -3,10 +3,10 @@ package qouteall.imm_ptl.core.mixin.client.render;
+ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+-import com.mojang.blaze3d.buffers.GpuBufferSlice;
++import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+ import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
+-import com.mojang.blaze3d.systems.CommandEncoder;
+-import com.mojang.blaze3d.textures.GpuTexture;
++import com.mojang.renderpearl.api.commands.CommandEncoder;
++import com.mojang.renderpearl.api.textures.GpuTexture;
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import net.minecraft.client.Camera;
+ import net.minecraft.client.DeltaTracker;
+@@ -21,7 +21,8 @@ import net.minecraft.util.Mth;
+ import net.minecraft.util.profiling.Profiler;
+ import net.minecraft.world.effect.MobEffects;
+ import org.joml.Matrix4f;
+-import org.joml.Matrix4fc;
++import com.mojang.renderpearl.api.textures.GpuTextureView;
++import net.minecraft.client.renderer.state.level.PlayerRenderState;
+ import org.joml.Vector3f;
+ import org.joml.Vector4f;
+ import org.spongepowered.asm.mixin.Final;
+@@ -33,6 +34,7 @@ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.ModifyArg;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ import qouteall.imm_ptl.core.ClientWorldLoader;
+ import qouteall.imm_ptl.core.IPCGlobal;
+ import qouteall.imm_ptl.core.IPGlobal;
+@@ -78,12 +80,6 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
+         throw new AssertionError();
+     }
+ 
+-    @Shadow
+-    private float spinningEffectTime;
+-
+-    @Shadow
+-    private float spinningEffectSpeed;
+-
+     /** {@link GameRenderer#renderLevel} */
+     @IPVanillaCopy
+     @Override
+@@ -104,7 +100,7 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
+             float skew = 5 / (intensity * intensity + 5) - intensity * 0.04f;
+             skew *= skew;
+             Vector3f axis = new Vector3f(0, Mth.SQRT_OF_TWO / 2, Mth.SQRT_OF_TWO / 2);
+-            float angle = (spinningEffectTime + worldPartialTicks * spinningEffectSpeed) * (float) (Math.PI / 180);
++            float angle = minecraft.player.getSpinningEffectAngle(worldPartialTicks) * (float) (Math.PI / 180);
+             result.rotate(angle, axis);
+             result.scale(1 / skew, 1, 1);
+             result.rotate(-angle, axis);
+@@ -112,6 +108,13 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
+         return result;
+     }
+ 
++    @Inject(method = "useImprovedTransparency", at = @At("HEAD"), cancellable = true)
++    private void onUseImprovedTransparency(CallbackInfoReturnable<Boolean> cir) {
++        if (WorldRenderInfo.isRendering()) {
++            cir.setReturnValue(false);
++        }
++    }
++
+     @Inject(method = "close", at = @At("HEAD"))
+     private void ip_closePortalView(CallbackInfo ci) {
+         SinglePortalView.cleanUp();
+@@ -148,11 +151,11 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
+         method = "render",
+         at = @At(
+             value = "INVOKE",
+-            target = "Lnet/minecraft/client/renderer/GameRenderer;renderLevel(Lnet/minecraft/client/DeltaTracker;)V"
++            target = "Lnet/minecraft/client/renderer/GameRenderer;renderLevel()V"
+         )
+     )
+     private void onBeforeRenderingCenter(
+-        DeltaTracker deltaTracker, boolean bl, CallbackInfo ci
++        CallbackInfo ci
+     ) {
+         PortalRenderer.switchToCorrectRenderer();
+         
+@@ -164,12 +167,12 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
+         method = "render",
+         at = @At(
+             value = "INVOKE",
+-            target = "Lnet/minecraft/client/renderer/GameRenderer;renderLevel(Lnet/minecraft/client/DeltaTracker;)V",
++            target = "Lnet/minecraft/client/renderer/GameRenderer;renderLevel()V",
+             shift = At.Shift.AFTER
+         )
+     )
+     private void onAfterRenderingCenter(
+-        DeltaTracker deltaTracker, boolean bl, CallbackInfo ci
++        CallbackInfo ci
+     ) {
+         IPCGlobal.renderer.finishRendering();
+         
+@@ -186,7 +189,7 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
+     
+     @Inject(method = "renderLevel", at = @At("TAIL"))
+     private void onRenderCenterEnded(
+-        DeltaTracker deltaTracker, CallbackInfo ci
++        CallbackInfo ci
+     ) {
+         IPCGlobal.renderer.onHandRenderingEnded();
+     }
+@@ -195,32 +198,33 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
+         method = "renderLevel",
+         at = @At(
+             value = "INVOKE",
+-            target = "Lnet/minecraft/client/renderer/LevelRenderer;render(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;Lnet/minecraft/client/DeltaTracker;ZLnet/minecraft/client/renderer/state/level/CameraRenderState;Lorg/joml/Matrix4fc;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V"
++            target = "Lnet/minecraft/client/renderer/LevelRenderer;render(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;ZLnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Lorg/joml/Vector4f;ZZ)V"
+         )
+     )
+     private void wrapRenderLevel(
+-        LevelRenderer instance, GraphicsResourceAllocator allocator, DeltaTracker deltaTracker,
+-        boolean renderBlockOutline, CameraRenderState camera, Matrix4fc modelView,
+-        GpuBufferSlice fog, Vector4f fogColor, boolean renderSky, Operation<Void> original
++        LevelRenderer instance, GraphicsResourceAllocator allocator,
++        boolean renderBlockOutline, CameraRenderState camera,
++        GpuBufferSlice fog, Vector4f fogColor, boolean renderSky, boolean consistentDepth, Operation<Void> original
+     ) {
+-        original.call(
+-            instance, allocator, deltaTracker, renderBlockOutline, camera, modelView,
+-            fog, fogColor, renderSky && (!WorldRenderInfo.isRendering() || WorldRenderInfo.getTopRenderInfo().doRenderSky)
+-        );
++        SinglePortalView.withPreparedOpenings(() -> original.call(
++            instance, allocator, renderBlockOutline, camera, fog, fogColor,
++            renderSky && (!WorldRenderInfo.isRendering() || WorldRenderInfo.getTopRenderInfo().doRenderSky),
++            consistentDepth
++        ));
+         if (!WorldRenderInfo.isRendering()) {
+             SinglePortalView.compositeFullScreen();
+         }
+         
+-        IPCGlobal.renderer.onBeforeHandRendering(new Matrix4f(modelView));
++        IPCGlobal.renderer.onBeforeHandRendering(new Matrix4f(camera.viewRotationMatrix));
+     }
+ 
+-    @WrapWithCondition(method = "renderLevel", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/CommandEncoder;clearDepthTexture(Lcom/mojang/blaze3d/textures/GpuTexture;D)V"))
++    @WrapWithCondition(method = "render3dHud", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/commands/CommandEncoder;clearDepthTexture(Lcom/mojang/renderpearl/api/textures/GpuTexture;D)V"))
+     private boolean ip_keepPortalDepth(CommandEncoder encoder, GpuTexture texture, double depth) {
+         return !WorldRenderInfo.isRendering() || WorldRenderInfo.getTopRenderInfo().doRenderHand;
+     }
+ 
+-    @WrapWithCondition(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ScreenEffectRenderer;submit(ZZFLnet/minecraft/client/renderer/SubmitNodeCollector;Z)V"))
+-    private boolean ip_noScreenEffectsInPortal(ScreenEffectRenderer effects, boolean firstPerson, boolean sleeping, float partial, SubmitNodeCollector collector, boolean hidden) {
++    @WrapWithCondition(method = "render3dHud", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ScreenEffectRenderer;submit(FLnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/CameraRenderState;Z)V"))
++    private boolean ip_noScreenEffectsInPortal(ScreenEffectRenderer effects, float partial, SubmitNodeCollector collector, PlayerRenderState player, CameraRenderState camera, boolean hidden) {
+         return !WorldRenderInfo.isRendering();
+     }
+     
+@@ -245,15 +249,15 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
+     private boolean ip_renderingHand;
+ 
+     @WrapOperation(
+-        method = "renderLevel",
++        method = "render3dHud",
+         at = @At(
+             value = "INVOKE",
+-            target = "Lnet/minecraft/client/renderer/GameRenderer;renderItemInHand(Lnet/minecraft/client/renderer/state/level/CameraRenderState;FLorg/joml/Matrix4fc;)V"
++            target = "Lnet/minecraft/client/renderer/GameRenderer;renderItemInHand(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lcom/mojang/renderpearl/api/textures/GpuTextureView;)V"
+         )
+     )
+     private void ip_renderHand(
+-        GameRenderer renderer, CameraRenderState camera, float partialTick,
+-        Matrix4fc modelView, Operation<Void> original
++        GameRenderer renderer, CameraRenderState camera, PlayerRenderState player,
++        GpuTextureView depth, Operation<Void> original
+     ) {
+         if (!ip_getDoRenderHand()) {
+             return;
+@@ -261,7 +265,7 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
+         boolean previous = ip_renderingHand;
+         ip_renderingHand = true;
+         try {
+-            original.call(renderer, camera, partialTick, modelView);
++            original.call(renderer, camera, player, depth);
+         }
+         finally {
+             ip_renderingHand = previous;
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinGlStateManager.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinGlStateManager.java
+index 06e4156..cb45b76 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinGlStateManager.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinGlStateManager.java
+@@ -1,6 +1,6 @@
+ package qouteall.imm_ptl.core.mixin.client.render;
+ 
+-import com.mojang.blaze3d.opengl.GlStateManager;
++import com.mojang.renderpearl.backend.opengl.GlStateManager;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinGpuDevice_Mirror.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinGpuDevice_Mirror.java
+index bd9fd2e..e5b0c11 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinGpuDevice_Mirror.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinGpuDevice_Mirror.java
+@@ -1,15 +1,15 @@
+ package qouteall.imm_ptl.core.mixin.client.render;
+ 
+-import com.mojang.blaze3d.systems.GpuDevice;
++import com.mojang.blaze3d.pipeline.PipelineCache;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ import qouteall.imm_ptl.core.render.MirrorRendering;
+ 
+-@Mixin(GpuDevice.class)
++@Mixin(PipelineCache.class)
+ public abstract class MixinGpuDevice_Mirror {
+-    @Inject(method = {"clearPipelineCache()V", "close()V"}, at = @At("RETURN"))
++    @Inject(method = {"clear()V", "close()V"}, at = @At("RETURN"))
+     private void ip_invalidateMirrorPipelines(CallbackInfo ci) {
+         // Keep variant identities while the backend retains their compiled pipelines.
+         MirrorRendering.clearCache();
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinLevelRenderer.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinLevelRenderer.java
+index c474d61..786c7d1 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinLevelRenderer.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinLevelRenderer.java
+@@ -28,10 +28,9 @@ import qouteall.imm_ptl.core.render.CrossPortalEntityRenderer;
+ import qouteall.imm_ptl.core.render.SinglePortalView;
+ import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
+ import qouteall.imm_ptl.core.IPCGlobal;
+-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
++import com.mojang.renderpearl.api.commands.RenderPass;
++import com.llamalad7.mixinextras.sugar.Local;
+ import com.mojang.blaze3d.systems.RenderSystem;
+-import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+ import org.joml.Matrix4f;
+ 
+ import java.util.Objects;
+@@ -141,12 +140,11 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
+         return terrain;
+     }
+ 
+-    @WrapOperation(method = "lambda$addMainPass$0", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;executeSolid()V"))
+-    private void ip_portalsBeforeTranslucency(FeatureRenderDispatcher.PreparedFrame frame, Operation<Void> original) {
+-        original.call(frame);
++    @Inject(method = "executeSolid", at = @At("RETURN"))
++    private void ip_portalsBeforeTranslucency(CallbackInfo ci, @Local(argsOnly = true) RenderPass pass) {
+         if (!WorldRenderInfo.isRendering()) {
+             // Water, glass and particles in front of a portal must blend over its view.
+-            SinglePortalView.composite();
++            SinglePortalView.composite(pass);
+         }
+         IPCGlobal.renderer.onBeforeTranslucentRendering(new Matrix4f(RenderSystem.getModelViewStack()));
+     }
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinRenderPass_Mirror.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinRenderPass_Mirror.java
+index a2ae88b..dda45fc 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinRenderPass_Mirror.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinRenderPass_Mirror.java
+@@ -1,17 +1,17 @@
+ package qouteall.imm_ptl.core.mixin.client.render;
+ 
+-import com.mojang.blaze3d.pipeline.RenderPipeline;
+-import com.mojang.blaze3d.systems.RenderPass;
++import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import com.mojang.blaze3d.systems.RenderSystem;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.ModifyVariable;
+ import qouteall.imm_ptl.core.render.MirrorRendering;
+ import qouteall.imm_ptl.core.render.context_management.PortalRendering;
+ 
+-@Mixin(RenderPass.class)
++@Mixin(RenderSystem.class)
+ public abstract class MixinRenderPass_Mirror {
+-    @ModifyVariable(method = "setPipeline", at = @At("HEAD"), argsOnly = true)
+-    private RenderPipeline ip_mirrorDirectDraws(RenderPipeline pipeline) {
++    @ModifyVariable(method = "getCompiledPipelineNullable", at = @At("HEAD"), argsOnly = true)
++    private static RenderPipeline ip_mirrorDirectDraws(RenderPipeline pipeline) {
+         return MirrorRendering.withViewPolicy(PortalRendering.isRenderingOddNumberOfMirrors(),
+             () -> MirrorRendering.getPipelineForCurrentView(pipeline));
+     }
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinRenderType_Mirror.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinRenderType_Mirror.java
+index fc4de58..42fee1e 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinRenderType_Mirror.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinRenderType_Mirror.java
+@@ -1,6 +1,6 @@
+ package qouteall.imm_ptl.core.mixin.client.render;
+ 
+-import com.mojang.blaze3d.pipeline.RenderPipeline;
++import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+ import net.minecraft.client.renderer.rendertype.RenderType;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+@@ -13,9 +13,9 @@ public abstract class MixinRenderType_Mirror {
+         method = "prepare()Lnet/minecraft/client/renderer/rendertype/PreparedRenderType;",
+         at = @At(
+             value = "INVOKE",
+-            target = "Lnet/minecraft/client/renderer/rendertype/PreparedRenderType;<init>(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/client/renderer/rendertype/OutputTarget;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lcom/mojang/blaze3d/systems/ScissorState;Ljava/util/List;)V"
++            target = "Lnet/minecraft/client/renderer/rendertype/PreparedRenderType;<init>(Ljava/lang/String;Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/client/renderer/oit/OitPipelineSet;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Lcom/mojang/blaze3d/systems/ScissorState;Ljava/util/List;)V"
+         ),
+-        index = 0
++        index = 1
+     )
+     private RenderPipeline ip_captureMirrorPipeline(RenderPipeline original) {
+         return MirrorRendering.getPipelineForCurrentView(original);
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinScreenEffectRenderer.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinScreenEffectRenderer.java
+index 2d27d7e..f30cb19 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinScreenEffectRenderer.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/MixinScreenEffectRenderer.java
+@@ -5,7 +5,7 @@ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.player.LocalPlayer;
+ import net.minecraft.client.renderer.ScreenEffectRenderer;
+ import net.minecraft.client.renderer.SubmitNodeCollector;
+-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
++import net.minecraft.resources.Identifier;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+@@ -18,12 +18,12 @@ import qouteall.imm_ptl.core.teleportation.ClientTeleportationManager;
+ public class MixinScreenEffectRenderer {
+     //avoid rendering suffocating when colliding with portal
+     @Inject(
+-        method = "submitBlockSprite(Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V",
++        method = "submitBlockSprite(Lnet/minecraft/resources/Identifier;FFFFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V",
+         at = @At("HEAD"),
+         cancellable = true
+     )
+     private static void onRenderInWallOverlay(
+-        TextureAtlasSprite sprite,
++        Identifier sprite, float u0, float u1, float v0, float v1,
+         PoseStack matrices,
+         SubmitNodeCollector collector,
+         int color,
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/framebuffer/MixinFrameBufferCache.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/framebuffer/MixinFrameBufferCache.java
+index ce04975..2cedbd4 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/framebuffer/MixinFrameBufferCache.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/framebuffer/MixinFrameBufferCache.java
+@@ -1,12 +1,12 @@
+ package qouteall.imm_ptl.core.mixin.client.render.framebuffer;
+ 
+ import com.llamalad7.mixinextras.sugar.Local;
+-import com.mojang.blaze3d.GpuFormat;
+-import com.mojang.blaze3d.opengl.FrameBufferAttachment;
+-import com.mojang.blaze3d.opengl.FrameBufferCache;
+-import com.mojang.blaze3d.opengl.GlStateManager;
+-import com.mojang.blaze3d.textures.GpuTexture;
+-import com.mojang.blaze3d.textures.GpuTextureView;
++import com.mojang.renderpearl.api.GpuFormat;
++import com.mojang.renderpearl.backend.opengl.FrameBufferAttachment;
++import com.mojang.renderpearl.backend.opengl.FrameBufferCache;
++import com.mojang.renderpearl.backend.opengl.GlStateManager;
++import com.mojang.renderpearl.api.textures.GpuTexture;
++import com.mojang.renderpearl.api.textures.GpuTextureView;
+ import org.lwjgl.opengl.GL11;
+ import org.lwjgl.opengl.GL30;
+ import org.spongepowered.asm.mixin.Mixin;
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/framebuffer/MixinMainTarget.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/framebuffer/MixinMainTarget.java
+index 8082b08..1eb179c 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/framebuffer/MixinMainTarget.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/framebuffer/MixinMainTarget.java
+@@ -1,6 +1,6 @@
+ package qouteall.imm_ptl.core.mixin.client.render.framebuffer;
+ 
+-import com.mojang.blaze3d.GpuFormat;
++import com.mojang.renderpearl.api.GpuFormat;
+ import com.mojang.blaze3d.pipeline.MainTarget;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+@@ -14,7 +14,7 @@ public abstract class MixinMainTarget {
+         method = "allocateDepthAttachment",
+         at = @At(
+             value = "INVOKE",
+-            target = "Lcom/mojang/blaze3d/systems/GpuDevice;createTexture(Ljava/util/function/Supplier;ILcom/mojang/blaze3d/GpuFormat;IIII)Lcom/mojang/blaze3d/textures/GpuTexture;"
++            target = "Lcom/mojang/renderpearl/api/device/GpuDevice;createTexture(Ljava/util/function/Supplier;ILcom/mojang/renderpearl/api/GpuFormat;IIII)Lcom/mojang/renderpearl/api/textures/GpuTexture;"
+         ),
+         index = 2
+     )
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/framebuffer/MixinRenderTarget.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/framebuffer/MixinRenderTarget.java
+index a7bff59..17563e5 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/framebuffer/MixinRenderTarget.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/framebuffer/MixinRenderTarget.java
+@@ -1,6 +1,6 @@
+ package qouteall.imm_ptl.core.mixin.client.render.framebuffer;
+ 
+-import com.mojang.blaze3d.GpuFormat;
++import com.mojang.renderpearl.api.GpuFormat;
+ import com.mojang.blaze3d.pipeline.RenderTarget;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Shadow;
+@@ -30,7 +30,7 @@ public abstract class MixinRenderTarget implements IEFrameBuffer {
+         method = "createBuffers(II)V",
+         at = @At(
+             value = "INVOKE",
+-            target = "Lcom/mojang/blaze3d/systems/GpuDevice;createTexture(Ljava/util/function/Supplier;ILcom/mojang/blaze3d/GpuFormat;IIII)Lcom/mojang/blaze3d/textures/GpuTexture;",
++            target = "Lcom/mojang/renderpearl/api/device/GpuDevice;createTexture(Ljava/util/function/Supplier;ILcom/mojang/renderpearl/api/GpuFormat;IIII)Lcom/mojang/renderpearl/api/textures/GpuTexture;",
+             ordinal = 0
+         ),
+         index = 2
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/isometric/MixinGameRenderer_Isometric.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/isometric/MixinGameRenderer_Isometric.java
+index 85bcc75..6b5894c 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/render/isometric/MixinGameRenderer_Isometric.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/render/isometric/MixinGameRenderer_Isometric.java
+@@ -13,7 +13,7 @@ public class MixinGameRenderer_Isometric {
+         method = "renderLevel",
+         at = @At(
+             value = "INVOKE",
+-            target = "Lcom/mojang/blaze3d/systems/RenderSystem;setProjectionMatrix(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lcom/mojang/blaze3d/ProjectionType;)V",
++            target = "Lcom/mojang/blaze3d/systems/RenderSystem;setProjectionMatrix(Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Lcom/mojang/blaze3d/ProjectionType;)V",
+             ordinal = 0
+         ),
+         index = 1
+diff --git a/src/main/java/qouteall/imm_ptl/core/mixin/client/sync/MixinClientPacketListener.java b/src/main/java/qouteall/imm_ptl/core/mixin/client/sync/MixinClientPacketListener.java
+index e9666c1..65358a1 100644
+--- a/src/main/java/qouteall/imm_ptl/core/mixin/client/sync/MixinClientPacketListener.java
++++ b/src/main/java/qouteall/imm_ptl/core/mixin/client/sync/MixinClientPacketListener.java
+@@ -260,7 +260,7 @@ public abstract class MixinClientPacketListener implements IEClientPlayNetworkHa
+         ClientboundLevelChunkWithLightPacket packet, CallbackInfo ci
+     ) {
+         if (IPGlobal.chunkPacketDebug) {
+-            LOGGER.info("Chunk Load Packet {} {} {}", level.dimension().identifier(), packet.getX(), packet.getZ());
++            LOGGER.info("Chunk Load Packet {} {} {}", level.dimension().identifier(), packet.x(), packet.z());
+         }
+     }
+     
+diff --git a/src/main/java/qouteall/imm_ptl/core/platform_specific/mixin/client/MixinFabricInvalidateRenderStateCallback.java b/src/main/java/qouteall/imm_ptl/core/platform_specific/mixin/client/MixinFabricInvalidateRenderStateCallback.java
+index b28a7e3..824dd63 100644
+--- a/src/main/java/qouteall/imm_ptl/core/platform_specific/mixin/client/MixinFabricInvalidateRenderStateCallback.java
++++ b/src/main/java/qouteall/imm_ptl/core/platform_specific/mixin/client/MixinFabricInvalidateRenderStateCallback.java
+@@ -1,32 +1,29 @@
+ package qouteall.imm_ptl.core.platform_specific.mixin.client;
+ 
+ import net.fabricmc.fabric.api.client.rendering.v1.InvalidateRenderStateCallback;
++import net.fabricmc.fabric.api.event.Event;
++import net.fabricmc.fabric.api.event.EventFactory;
+ import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.Pseudo;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ import qouteall.imm_ptl.core.ClientWorldLoader;
+ 
+-@Pseudo
+-@Mixin(value = InvalidateRenderStateCallback.class, remap = false)
+-public interface MixinFabricInvalidateRenderStateCallback {
+-    @Inject(
+-        method = "lambda$static$0",
+-        at = @At("RETURN"),
+-        cancellable = true
+-    )
+-    private static void onCreateInvoker(
+-        InvalidateRenderStateCallback[] event,
+-        CallbackInfoReturnable<InvalidateRenderStateCallback> cir
++@Mixin(value = EventFactory.class, remap = false)
++public abstract class MixinFabricInvalidateRenderStateCallback {
++    // Fabric generates this invoker in 26.3. Keep the guard local to the
++    // invalidation event and evaluate it on dispatch, not on registration.
++    @Inject(method = "create(Ljava/lang/Class;)Lnet/fabricmc/fabric/api/event/Event;",
++        at = @At("HEAD"), cancellable = true)
++    private static void ip_guardInvalidation(
++        Class<?> type, CallbackInfoReturnable<Event<InvalidateRenderStateCallback>> cir
+     ) {
+-        InvalidateRenderStateCallback original = cir.getReturnValue();
+-        // The factory runs when listeners change. Guard each later dispatch,
+-        // so creating a remote world cannot invalidate the active world's state.
+-        cir.setReturnValue(() -> {
+-            if (!ClientWorldLoader.getIsCreatingClientWorld()) {
+-                original.onInvalidate();
+-            }
+-        });
++        if (type == InvalidateRenderStateCallback.class) {
++            cir.setReturnValue(EventFactory.createArrayBacked(InvalidateRenderStateCallback.class, listeners -> () -> {
++                if (!ClientWorldLoader.getIsCreatingClientWorld()) {
++                    for (var listener : listeners) listener.onInvalidate();
++                }
++            }));
++        }
+     }
+ }
+diff --git a/src/main/java/qouteall/imm_ptl/core/portal/nether_portal/BlockPortalShape.java b/src/main/java/qouteall/imm_ptl/core/portal/nether_portal/BlockPortalShape.java
+index 504004e..3db77e9 100644
+--- a/src/main/java/qouteall/imm_ptl/core/portal/nether_portal/BlockPortalShape.java
++++ b/src/main/java/qouteall/imm_ptl/core/portal/nether_portal/BlockPortalShape.java
+@@ -140,10 +140,10 @@ public class BlockPortalShape {
+         ).collect(Collectors.toSet());
+         
+         BlockPos[] cornerOffsets = {
+-            new BlockPos(directions[0].getUnitVec3i()).offset(directions[1].getUnitVec3i()),
+-            new BlockPos(directions[1].getUnitVec3i()).offset(directions[2].getUnitVec3i()),
+-            new BlockPos(directions[2].getUnitVec3i()).offset(directions[3].getUnitVec3i()),
+-            new BlockPos(directions[3].getUnitVec3i()).offset(directions[0].getUnitVec3i())
++            BlockPos.ZERO.offset(directions[0].getUnitVec3i()).offset(directions[1].getUnitVec3i()),
++            BlockPos.ZERO.offset(directions[1].getUnitVec3i()).offset(directions[2].getUnitVec3i()),
++            BlockPos.ZERO.offset(directions[2].getUnitVec3i()).offset(directions[3].getUnitVec3i()),
++            BlockPos.ZERO.offset(directions[3].getUnitVec3i()).offset(directions[0].getUnitVec3i())
+         };
+         
+         frameAreaWithCorner = area.stream().flatMap(
+diff --git a/src/main/java/qouteall/imm_ptl/core/render/ClippedEntityCollector.java b/src/main/java/qouteall/imm_ptl/core/render/ClippedEntityCollector.java
+index 9f90b34..cfb0139 100644
+--- a/src/main/java/qouteall/imm_ptl/core/render/ClippedEntityCollector.java
++++ b/src/main/java/qouteall/imm_ptl/core/render/ClippedEntityCollector.java
+@@ -1,6 +1,6 @@
+ package qouteall.imm_ptl.core.render;
+ 
+-import com.mojang.blaze3d.PrimitiveTopology;
++import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ import net.minecraft.client.model.Model;
+@@ -142,12 +142,13 @@ public final class ClippedEntityCollector {
+         @Override public VertexConsumer setUv(float u, float v) { current.u = u; current.v = v; return this; }
+         @Override public VertexConsumer setUv1(int u, int v) { current.overlayU = u; current.overlayV = v; return this; }
+         @Override public VertexConsumer setUv2(int u, int v) { current.lightU = u; current.lightV = v; return this; }
++        @Override public VertexConsumer setUv3(float u, float v) { current.u3 = u; current.v3 = v; return this; }
+         @Override public VertexConsumer setNormal(float x, float y, float z) { current.nx = x; current.ny = y; current.nz = z; return this; }
+         @Override public VertexConsumer setLineWidth(float width) { current.width = width; return this; }
+     }
+ 
+     private static final class Vertex {
+-        float x, y, z, u, v, nx, ny, nz, width;
++        float x, y, z, u, v, u3, v3, nx, ny, nz, width;
+         int r = 255, g = 255, b = 255, a = 255, overlayU, overlayV, lightU, lightV;
+ 
+         Vec3 pos() { return new Vec3(x, y, z); }
+@@ -156,6 +157,7 @@ public final class ClippedEntityCollector {
+             Vertex vtx = new Vertex();
+             vtx.x = x + (other.x - x) * t; vtx.y = y + (other.y - y) * t; vtx.z = z + (other.z - z) * t;
+             vtx.u = u + (other.u - u) * t; vtx.v = v + (other.v - v) * t;
++            vtx.u3 = u3 + (other.u3 - u3) * t; vtx.v3 = v3 + (other.v3 - v3) * t;
+             vtx.nx = nx + (other.nx - nx) * t; vtx.ny = ny + (other.ny - ny) * t; vtx.nz = nz + (other.nz - nz) * t;
+             vtx.r = Math.round(r + (other.r - r) * t); vtx.g = Math.round(g + (other.g - g) * t);
+             vtx.b = Math.round(b + (other.b - b) * t); vtx.a = Math.round(a + (other.a - a) * t);
+@@ -167,7 +169,7 @@ public final class ClippedEntityCollector {
+ 
+         void emit(VertexConsumer out) {
+             out.addVertex(x, y, z).setColor(r, g, b, a).setUv(u, v).setUv1(overlayU, overlayV)
+-                .setUv2(lightU, lightV).setNormal(nx, ny, nz).setLineWidth(width);
++                .setUv2(lightU, lightV).setUv3(u3, v3).setNormal(nx, ny, nz).setLineWidth(width);
+         }
+     }
+ }
+diff --git a/src/main/java/qouteall/imm_ptl/core/render/CrossPortalEntityRenderer.java b/src/main/java/qouteall/imm_ptl/core/render/CrossPortalEntityRenderer.java
+index 30b0ff1..b5822ce 100644
+--- a/src/main/java/qouteall/imm_ptl/core/render/CrossPortalEntityRenderer.java
++++ b/src/main/java/qouteall/imm_ptl/core/render/CrossPortalEntityRenderer.java
+@@ -366,7 +366,7 @@ public class CrossPortalEntityRenderer {
+         matrixStack.scale(scaling, scaling, scaling);
+         
+         if (portal.getRotation() != null) {
+-            matrixStack.mulPose(portal.getRotation().toMcQuaternion());
++            matrixStack.rotate(portal.getRotation().toMcQuaternion());
+         }
+         
+         matrixStack.translate(-anchor.x, -anchor.y, -anchor.z);
+diff --git a/src/main/java/qouteall/imm_ptl/core/render/MirrorRendering.java b/src/main/java/qouteall/imm_ptl/core/render/MirrorRendering.java
+index 2533519..be5e374 100644
+--- a/src/main/java/qouteall/imm_ptl/core/render/MirrorRendering.java
++++ b/src/main/java/qouteall/imm_ptl/core/render/MirrorRendering.java
+@@ -1,6 +1,8 @@
+ package qouteall.imm_ptl.core.render;
+ 
+-import com.mojang.blaze3d.pipeline.RenderPipeline;
++import com.mojang.renderpearl.api.pipeline.ColorTargetState;
++import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import com.mojang.renderpearl.api.vertex.VertexFormat;
+ import net.fabricmc.api.EnvType;
+ import net.fabricmc.api.Environment;
+ import net.minecraft.resources.Identifier;
+@@ -72,11 +74,11 @@ public final class MirrorRendering {
+ 
+         private NoCullPipeline(RenderPipeline original, Identifier location) {
+             super(
+-                location, original.getVertexShader(), original.getFragmentShader(),
++                location, original.getShaders(),
+                 original.getShaderDefines(), original.getBindGroupLayouts(),
+-                original.getColorTargetStates().clone(), original.getDepthStencilState(),
+-                original.getPolygonMode(), false, original.getVertexFormatBindings().clone(),
+-                original.getPrimitiveTopology(), original.getSortKey()
++                original.getColorTargetStates().toArray(ColorTargetState[]::new), original.getDepthStencilState(),
++                original.getPolygonMode(), false, original.getVertexFormatBindings().toArray(VertexFormat[]::new),
++                original.getPrimitiveTopology(), original.pushConstantSize(), original.getSortKey()
+             );
+             usePipelineDrawModeForGui = original.usePipelineDrawModeForGui();
+         }
+diff --git a/src/main/java/qouteall/imm_ptl/core/render/MyGameRenderer.java b/src/main/java/qouteall/imm_ptl/core/render/MyGameRenderer.java
+index bb2ca7e..8b09c1b 100644
+--- a/src/main/java/qouteall/imm_ptl/core/render/MyGameRenderer.java
++++ b/src/main/java/qouteall/imm_ptl/core/render/MyGameRenderer.java
+@@ -260,7 +260,7 @@ public class MyGameRenderer {
+ 
+             invokeWrapper.accept(() -> {
+                 try (var zone = Profiler.get().zone("render_portal_content")) {
+-                    client.gameRenderer.renderLevel(client.getDeltaTracker());
++                    client.gameRenderer.renderLevel();
+                 }
+             });
+         }
+diff --git a/src/main/java/qouteall/imm_ptl/core/render/MyRenderHelper.java b/src/main/java/qouteall/imm_ptl/core/render/MyRenderHelper.java
+index 5b62700..64a1ac9 100644
+--- a/src/main/java/qouteall/imm_ptl/core/render/MyRenderHelper.java
++++ b/src/main/java/qouteall/imm_ptl/core/render/MyRenderHelper.java
+@@ -1,7 +1,7 @@
+ package qouteall.imm_ptl.core.render;
+ 
+-import com.mojang.blaze3d.opengl.GlConst;
+-import com.mojang.blaze3d.opengl.GlStateManager;
++import com.mojang.renderpearl.backend.opengl.GlConst;
++import com.mojang.renderpearl.backend.opengl.GlStateManager;
+ import com.mojang.blaze3d.pipeline.RenderTarget;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
+diff --git a/src/main/java/qouteall/imm_ptl/core/render/OverlayRendering.java b/src/main/java/qouteall/imm_ptl/core/render/OverlayRendering.java
+index 4c02501..2e7418d 100644
+--- a/src/main/java/qouteall/imm_ptl/core/render/OverlayRendering.java
++++ b/src/main/java/qouteall/imm_ptl/core/render/OverlayRendering.java
+@@ -107,7 +107,7 @@ public class OverlayRendering {
+                 matrixStack.translate(relative.x, relative.y, relative.z);
+                 if (overlay.rotation() != null) {
+                     matrixStack.translate(0.5, 0.5, 0.5);
+-                    matrixStack.mulPose(overlay.rotation().toMcQuaternion());
++                    matrixStack.rotate(overlay.rotation().toMcQuaternion());
+                     matrixStack.translate(-0.5, -0.5, -0.5);
+                 }
+                 vertexConsumerProvider.submitCustomGeometry(matrixStack, Sheets.translucentBlockItemSheet(), (pose, vertices) -> {
+diff --git a/src/main/java/qouteall/imm_ptl/core/render/SecondaryFrameBuffer.java b/src/main/java/qouteall/imm_ptl/core/render/SecondaryFrameBuffer.java
+index 8fc100c..85e38a6 100644
+--- a/src/main/java/qouteall/imm_ptl/core/render/SecondaryFrameBuffer.java
++++ b/src/main/java/qouteall/imm_ptl/core/render/SecondaryFrameBuffer.java
+@@ -1,6 +1,6 @@
+ package qouteall.imm_ptl.core.render;
+ 
+-import com.mojang.blaze3d.GpuFormat;
++import com.mojang.renderpearl.api.GpuFormat;
+ import com.mojang.blaze3d.pipeline.RenderTarget;
+ import com.mojang.blaze3d.pipeline.TextureTarget;
+ import net.minecraft.client.Minecraft;
+@@ -21,8 +21,7 @@ public class SecondaryFrameBuffer {
+         if (fb == null) {
+             fb = new TextureTarget(
+                 "secondary", width, height,
+-                true,//has depth attachment
+-                GpuFormat.RGBA8_UNORM
++                GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT
+             ) {
+                 @Override
+                 public void createBuffers(int width, int height) {
+diff --git a/src/main/java/qouteall/imm_ptl/core/render/SinglePortalView.java b/src/main/java/qouteall/imm_ptl/core/render/SinglePortalView.java
+index 5f96f46..cba3ad4 100644
+--- a/src/main/java/qouteall/imm_ptl/core/render/SinglePortalView.java
++++ b/src/main/java/qouteall/imm_ptl/core/render/SinglePortalView.java
+@@ -1,13 +1,15 @@
+ package qouteall.imm_ptl.core.render;
+ 
+-import com.mojang.blaze3d.PrimitiveTopology;
+-import com.mojang.blaze3d.pipeline.ColorTargetState;
+-import com.mojang.blaze3d.pipeline.DepthStencilState;
+-import com.mojang.blaze3d.pipeline.RenderPipeline;
++import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
++import com.mojang.renderpearl.api.pipeline.ColorTargetState;
++import com.mojang.renderpearl.api.pipeline.DepthStencilState;
++import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+ import com.mojang.blaze3d.pipeline.RenderTarget;
+ import com.mojang.blaze3d.resource.CrossFrameResourcePool;
+ import com.mojang.blaze3d.systems.RenderSystem;
+-import com.mojang.blaze3d.textures.FilterMode;
++import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
++import com.mojang.renderpearl.api.commands.RenderPass;
++import com.mojang.renderpearl.api.textures.FilterMode;
+ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+ import com.mojang.blaze3d.ProjectionType;
+ import net.minecraft.client.Camera;
+@@ -307,7 +309,7 @@ public final class SinglePortalView implements AutoCloseable {
+                 if (child != null && child.ready) {
+                     // Child scopes restored the parent target, uniforms and owners.
+                     // Sample the child at the same screen pixel through its aperture.
+-                    child.drawOpening();
++                    child.drawStandaloneOpening();
+                 }
+             }
+         }
+@@ -339,7 +341,7 @@ public final class SinglePortalView implements AutoCloseable {
+ 
+     /** Called after the hidden world of the player's side was drawn. */
+     public static void compositeFullScreen() {
+-        if (fullScreen && instance != null && instance.ready) instance.drawOpening();
++        if (fullScreen && instance != null && instance.ready) instance.drawStandaloneOpening();
+     }
+ 
+     private void beginFrame(@Nullable SinglePortalView parent) {
+@@ -385,7 +387,7 @@ public final class SinglePortalView implements AutoCloseable {
+         Minecraft client = Minecraft.getInstance();
+         var camera = client.gameRenderer.mainCamera();
+         var state = new CameraRenderState();
+-        camera.extractRenderState(state, camera.getCameraEntityPartialTicks(client.getDeltaTracker()));
++        camera.extractRenderState(state, client.getDeltaTracker());
+         viewEffects = ((IEGameRenderer) client.gameRenderer)
+             .ip_getViewEffects(state, client.getDeltaTracker().getGameTimeDeltaPartialTick(false));
+         return state;
+@@ -466,11 +468,7 @@ public final class SinglePortalView implements AutoCloseable {
+         var oldFog = RenderSystem.getShaderFog();
+         var oldLights = RenderSystem.getShaderLights();
+         var oldLighting = client.level.dimensionType().cardinalLightType();
+-        var oldColorOverride = RenderSystem.outputColorTextureOverride;
+-        var oldDepthOverride = RenderSystem.outputDepthTextureOverride;
+         try (var restore = new MyGameRenderer.RestorationScope()) {
+-            restore.restoreWith(() -> RenderSystem.outputDepthTextureOverride = oldDepthOverride);
+-            restore.restoreWith(() -> RenderSystem.outputColorTextureOverride = oldColorOverride);
+             restore.restoreWith(() -> RenderSystem.setShaderLights(oldLights));
+             restore.restoreWith(() -> client.gameRenderer.lighting().updateLevel(oldLighting));
+             restore.restoreWith(() -> RenderSystem.setShaderFog(oldFog));
+@@ -509,7 +507,7 @@ public final class SinglePortalView implements AutoCloseable {
+                         throw new IllegalStateException("Portal destination shared outer render state");
+                     }
+                     var cameraState = state.cameraRenderState;
+-                    camera.extractRenderState(cameraState, 1);
++                    camera.extractRenderState(cameraState, net.minecraft.client.DeltaTracker.ONE);
+                     faceTransformedView((IECamera) camera, cameraState);
+                     cameraState.fogType = camera.getFluidInCamera();
+                     cameraState.fogData = fog.setupFog(camera, client.options.getEffectiveRenderDistance(),
+@@ -529,14 +527,14 @@ public final class SinglePortalView implements AutoCloseable {
+                     lightExtractor.tick();
+                     lightExtractor.extract(lightState, 1);
+                     ((IEGameRenderer) client.gameRenderer).ip_getLightmapTextureManager().render(lightState);
+-                    globals.update(output.width, output.height, 0, world.getGameTime(), client.getDeltaTracker(), 0, info.cameraPos, false);
++                    globals.update(output.width, output.height, 0, world.getGameTime(), state.worldPartialTicks, 0, info.cameraPos, false);
+                     RenderSystem.setProjectionMatrix(projection.getBuffer(new Matrix4f(cameraState.projectionMatrix)), ProjectionType.PERSPECTIVE);
+                     fog.updateBuffer(cameraState.fogData);
+                     submission.accept(() -> {
+                         if (extractionConsumed) throw new IllegalStateException("Portal extraction already drawn");
+-                        renderer.render(resources, client.getDeltaTracker(), false, cameraState,
+-                            cameraState.viewRotationMatrix, fog.getBuffer(FogRenderer.FogMode.WORLD),
+-                            cameraState.fogData.color, info.doRenderSky);
++                        renderer.render(resources, false, cameraState,
++                            fog.getBuffer(FogRenderer.FogMode.WORLD),
++                            cameraState.fogData.color, info.doRenderSky, true);
+                         extractionConsumed = true;
+                     });
+                     ready = extractionConsumed;
+@@ -560,42 +558,73 @@ public final class SinglePortalView implements AutoCloseable {
+         state.orientation.setFromUnnormalized(toWorld);
+     }
+ 
+-    /** Called while the outer world's depth attachment contains its solid terrain. */
+-    public static void composite() {
++    private StagedVertexBuffer.ExecuteInfo openingDraw;
++    private GpuBufferSlice depthTransform;
++
++    // The outer world's solid and translucent draws share a render pass in 26.3.
++    // Upload before it opens and keep the buffers alive until it closes.
++    public static void withPreparedOpenings(Runnable drawWorld) {
++        if (instance == null || fullScreen || WorldRenderInfo.isRendering()) {
++            drawWorld.run();
++            return;
++        }
++        try (var scope = new MyGameRenderer.RestorationScope()) {
++            if (instance.ready) instance.prepareOpening(scope);
++            for (var root : otherRoots) if (root.ready) root.prepareOpening(scope);
++            drawWorld.run();
++        }
++    }
++
++    public static void composite(RenderPass pass) {
+         if (instance == null || fullScreen) return;
+-        if (instance.ready) instance.drawOpening();
+-        for (SinglePortalView root : otherRoots) {
+-            if (root.ready) root.drawOpening();
++        try {
++            if (instance.ready) instance.drawOpening(pass);
++            for (var root : otherRoots) if (root.ready) root.drawOpening(pass);
++        } finally {
++            RenderSystem.bindDefaultUniforms(pass);
+         }
+     }
+ 
+-    private void drawOpening() {
++    private void prepareOpening(MyGameRenderer.RestorationScope scope) {
++        scope.restoreWith(() -> {
++            openingDraw = null;
++            depthTransform = null;
++            geometry.endFrame();
++        });
+         var draw = geometry.appendDraw(DefaultVertexFormat.POSITION, PrimitiveTopology.TRIANGLES, null);
+         var writer = geometry.getVertexBuilder(draw);
+         for (Vector4f v : opening) writer.addVertex(v.x, v.y, v.z);
+-        try {
+-            geometry.upload();
+-            var info = geometry.getExecuteInfo(draw);
+-            if (info == null) return;
+-            // This frame's world pass is complete and the parent projection is restored.
+-            // Reuse the frame's matrix buffer without changing global shader bindings.
+-            var depthTransform = fuseDepth == null ? null : projection.getBuffer(fuseDepth);
++        geometry.upload();
++        openingDraw = geometry.getExecuteInfo(draw);
++        depthTransform = fuseDepth == null ? null : projection.getBuffer(fuseDepth);
++    }
++
++    // Nested and full-screen views are composed after their parent pass closes.
++    private void drawStandaloneOpening() {
++        try (var scope = new MyGameRenderer.RestorationScope()) {
++            prepareOpening(scope);
+             var main = client.gameRenderer.mainRenderTarget();
+             try (var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                 () -> "Portal composition", main.getColorTextureView(), Optional.empty(),
+                 main.getDepthTextureView(), OptionalDouble.empty())) {
+-                pass.setPipeline(depthTransform == null ? COMPOSITE : FUSE_COMPOSITE);
+-                var nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+-                pass.bindTexture("Sampler0", target.fb.getColorTextureView(), nearest);
+-                if (depthTransform != null) {
+-                    pass.setUniform("Projection", depthTransform);
+-                    pass.bindTexture("Sampler1", target.fb.getDepthTextureView(), nearest);
+-                }
+-                pass.setVertexBuffer(0, info.vertexBuffer().slice());
+-                pass.setIndexBuffer(info.indexBuffer(), info.indexType());
+-                pass.drawIndexed(info.indexCount(), 1, info.firstIndex(), info.baseVertex(), 0);
++                drawOpening(pass);
+             }
+-        } finally { geometry.endFrame(); }
++        }
++    }
++
++    private void drawOpening(RenderPass pass) {
++        var info = openingDraw;
++        if (info == null) return;
++        pass.setPipeline(RenderSystem.getCompiledPipeline(depthTransform == null ? COMPOSITE : FUSE_COMPOSITE));
++        var nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
++        pass.setUniform("Sampler0", target.fb.getColorTextureView(), nearest);
++        if (depthTransform != null) {
++            pass.setUniform("Projection", depthTransform);
++            pass.setUniform("Sampler1", target.fb.getDepthTextureView(), nearest);
++        }
++        pass.setVertexBuffer(0, info.vertexBuffer().slice());
++        pass.setIndexBuffer(info.indexBuffer(), info.indexType());
++        pass.drawIndexed(info.indexCount(), 1, info.firstIndex(), info.baseVertex(), 0);
+     }
+ 
+     public static void cleanUp() {
+diff --git a/src/main/java/qouteall/imm_ptl/core/render/TransformationManager.java b/src/main/java/qouteall/imm_ptl/core/render/TransformationManager.java
+index 0ba64da..19a0241 100644
+--- a/src/main/java/qouteall/imm_ptl/core/render/TransformationManager.java
++++ b/src/main/java/qouteall/imm_ptl/core/render/TransformationManager.java
+@@ -90,7 +90,7 @@ public class TransformationManager {
+     private static void processTransformation(Camera camera, PoseStack matrixStack) {
+         DQuaternion currentAnimationDelta = getCurrentAnimationDelta();
+         if (currentAnimationDelta != null) {
+-            matrixStack.mulPose(currentAnimationDelta.toMcQuaternion());
++            matrixStack.rotate(currentAnimationDelta.toMcQuaternion());
+         }
+         
+         WorldRenderInfo.applyAdditionalTransformations(matrixStack);
+diff --git a/src/main/java/qouteall/imm_ptl/core/render/ViewAreaRenderer.java b/src/main/java/qouteall/imm_ptl/core/render/ViewAreaRenderer.java
+index 010e116..f7787bd 100644
+--- a/src/main/java/qouteall/imm_ptl/core/render/ViewAreaRenderer.java
++++ b/src/main/java/qouteall/imm_ptl/core/render/ViewAreaRenderer.java
+@@ -1,12 +1,12 @@
+ package qouteall.imm_ptl.core.render;
+ 
+-import com.mojang.blaze3d.PrimitiveTopology;
+-import com.mojang.blaze3d.opengl.GlStateManager;
++import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
++import com.mojang.renderpearl.backend.opengl.GlStateManager;
+ import com.mojang.blaze3d.vertex.BufferBuilder;
+ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+ import com.mojang.blaze3d.vertex.MeshData;
+-import com.mojang.blaze3d.vertex.VertexFormat;
++import com.mojang.renderpearl.api.vertex.VertexFormat;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.renderer.StagedVertexBuffer;
+ import net.minecraft.world.phys.Vec3;
+diff --git a/src/main/java/qouteall/imm_ptl/core/render/renderer/PortalRenderer.java b/src/main/java/qouteall/imm_ptl/core/render/renderer/PortalRenderer.java
+index 8f5334c..b0eeda7 100644
+--- a/src/main/java/qouteall/imm_ptl/core/render/renderer/PortalRenderer.java
++++ b/src/main/java/qouteall/imm_ptl/core/render/renderer/PortalRenderer.java
+@@ -1,6 +1,6 @@
+ package qouteall.imm_ptl.core.render.renderer;
+ 
+-import com.mojang.blaze3d.opengl.GlStateManager;
++import com.mojang.renderpearl.backend.opengl.GlStateManager;
+ import com.mojang.blaze3d.systems.RenderSystem;
+ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+ import net.fabricmc.fabric.api.event.Event;
+diff --git a/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/ChaosBiomeSource.java b/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/ChaosBiomeSource.java
+index 70a0f21..ec53226 100644
+--- a/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/ChaosBiomeSource.java
++++ b/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/ChaosBiomeSource.java
+@@ -10,6 +10,7 @@ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.util.LinearCongruentialGenerator;
+ import net.minecraft.world.level.biome.Biome;
+ import net.minecraft.world.level.biome.BiomeSource;
++import net.minecraft.world.level.biome.BiomeResolver;
+ import net.minecraft.world.level.biome.Climate;
+ import org.jetbrains.annotations.NotNull;
+ import qouteall.imm_ptl.core.McHelper;
+@@ -134,8 +135,8 @@ public class ChaosBiomeSource extends BiomeSource {
+     }
+     
+     @Override
+-    public Holder<Biome> getNoiseBiome(int x, int y, int z, Climate.Sampler sampler) {
+-        return getRandomBiome(x, z);
++    public BiomeResolver createResolver(Climate.Sampler sampler) {
++        return (x, y, z) -> getRandomBiome(x, z);
+     }
+     
+ }
+diff --git a/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/DelegatedChunkGenerator.java b/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/DelegatedChunkGenerator.java
+index 33a7bc5..18d3b67 100644
+--- a/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/DelegatedChunkGenerator.java
++++ b/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/DelegatedChunkGenerator.java
+@@ -39,6 +39,8 @@ import qouteall.imm_ptl.core.miscellaneous.IPVanillaCopy;
+ 
+ import java.util.List;
+ import java.util.Optional;
++import java.util.Set;
++import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
+ import java.util.concurrent.CompletableFuture;
+ 
+ @IPVanillaCopy
+@@ -56,16 +58,6 @@ public abstract class DelegatedChunkGenerator extends ChunkGenerator {
+         this.biomeSource_ = biomeSource;
+     }
+     
+-    @Override
+-    public void applyCarvers(WorldGenRegion worldGenRegion, long l, RandomState randomState, BiomeManager biomeManager, StructureManager structureManager, ChunkAccess chunkAccess) {
+-        delegate.applyCarvers(worldGenRegion, l, randomState, biomeManager, structureManager, chunkAccess);
+-    }
+-    
+-    @Override
+-    public void buildSurface(WorldGenRegion worldGenRegion, StructureManager structureManager, RandomState randomState, ChunkAccess chunkAccess) {
+-        delegate.buildSurface(worldGenRegion, structureManager, randomState, chunkAccess);
+-    }
+-    
+     @Override
+     public void spawnOriginalMobs(WorldGenRegion region) {
+         delegate.spawnOriginalMobs(region);
+@@ -77,8 +69,12 @@ public abstract class DelegatedChunkGenerator extends ChunkGenerator {
+     }
+     
+     @Override
+-    public @NotNull CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState randomState, StructureManager structureManager, ChunkAccess chunkAccess) {
+-        return delegate.fillFromNoise(blender, randomState, structureManager, chunkAccess);
++    public @NotNull CompletableFuture<ChunkAccess> buildTerrain(
++        ChunkAccess chunk, Blender blender, RandomState randomState, StructureManager structureManager,
++        BiomeManager biomeManager, WorldGenRegion carverBiomeRegion, Set<Holder<Biome>> possibleBiomes
++    ) {
++        return delegate.buildTerrain(chunk, blender, randomState, structureManager,
++            biomeManager, carverBiomeRegion, possibleBiomes);
+     }
+     
+     @Override
+@@ -102,8 +98,8 @@ public abstract class DelegatedChunkGenerator extends ChunkGenerator {
+     }
+     
+     @Override
+-    public void addDebugScreenInfo(List<String> list, RandomState randomState, BlockPos blockPos) {
+-        delegate.addDebugScreenInfo(list, randomState, blockPos);
++    public void addDebugScreenInfo(List<String> list, RandomState randomState, BlockPos blockPos, SamplerContext context) {
++        delegate.addDebugScreenInfo(list, randomState, blockPos, context);
+     }
+     
+     @Override
+@@ -148,8 +144,8 @@ public abstract class DelegatedChunkGenerator extends ChunkGenerator {
+     }
+     
+     @Override
+-    public WeightedList<MobSpawnSettings.SpawnerData> getMobsAt(Holder<Biome> holder, StructureManager structureManager, MobCategory mobCategory, BlockPos blockPos) {
+-        return delegate.getMobsAt(holder, structureManager, mobCategory, blockPos);
++    public WeightedList<MobSpawnSettings.SpawnerData> getMobsAt(Level level, StructureManager structureManager, MobCategory mobCategory, BlockPos blockPos) {
++        return delegate.getMobsAt(level, structureManager, mobCategory, blockPos);
+     }
+     
+     @Override
+diff --git a/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/ErrorTerrainGenerator.java b/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/ErrorTerrainGenerator.java
+index 5516b49..44457bf 100644
+--- a/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/ErrorTerrainGenerator.java
++++ b/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/ErrorTerrainGenerator.java
+@@ -12,7 +12,6 @@ import net.minecraft.core.HolderGetter;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.RegistryOps;
+ import net.minecraft.world.level.ChunkPos;
+-import net.minecraft.world.level.StructureManager;
+ import net.minecraft.world.level.biome.Biome;
+ import net.minecraft.world.level.biome.BiomeSource;
+ import net.minecraft.world.level.block.Blocks;
+@@ -24,17 +23,12 @@ import net.minecraft.world.level.chunk.ProtoChunk;
+ import net.minecraft.world.level.levelgen.Heightmap;
+ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+ import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+-import net.minecraft.world.level.levelgen.RandomState;
+-import net.minecraft.world.level.levelgen.blending.Blender;
+ import org.jetbrains.annotations.NotNull;
+ import qouteall.q_misc_util.Helper;
+ 
+-import java.util.ArrayList;
+-import java.util.concurrent.CompletableFuture;
+-import java.util.concurrent.ForkJoinPool;
+ import java.util.concurrent.TimeUnit;
+ 
+-public class ErrorTerrainGenerator extends DelegatedChunkGenerator {
++public class ErrorTerrainGenerator extends NoiseBasedChunkGenerator {
+     
+     public static final MapCodec<ErrorTerrainGenerator> MAP_CODEC = RecordCodecBuilder.mapCodec(
+         instance -> instance.group(
+@@ -53,13 +47,7 @@ public class ErrorTerrainGenerator extends DelegatedChunkGenerator {
+         NoiseGeneratorSettings skylandSetting = noiseGeneratorSettingsHolderGetter
+             .getOrThrow(NoiseGeneratorSettings.FLOATING_ISLANDS).value();
+         
+-        NoiseBasedChunkGenerator islandChunkGenerator = new NoiseBasedChunkGenerator(
+-            chaosBiomeSource, Holder.direct(skylandSetting)
+-        );
+-        
+-        return new ErrorTerrainGenerator(
+-            chaosBiomeSource, islandChunkGenerator
+-        );
++        return new ErrorTerrainGenerator(chaosBiomeSource, Holder.direct(skylandSetting));
+     }
+     
+     public static final int regionChunkNum = 4;
+@@ -74,9 +62,9 @@ public class ErrorTerrainGenerator extends DelegatedChunkGenerator {
+     
+     
+     public ErrorTerrainGenerator(
+-        BiomeSource biomeSource, ChunkGenerator delegate
++        BiomeSource biomeSource, Holder<NoiseGeneratorSettings> settings
+     ) {
+-        super(biomeSource, delegate);
++        super(biomeSource, settings);
+         
+         cache = CacheBuilder.newBuilder()
+             .maximumSize(10000)
+@@ -99,28 +87,6 @@ public class ErrorTerrainGenerator extends DelegatedChunkGenerator {
+         return MAP_CODEC;
+     }
+     
+-    @Override
+-    public @NotNull CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState randomState, StructureManager structureManager, ChunkAccess chunkAccess) {
+-        LevelChunkSection[] sectionArray = chunkAccess.getSections();
+-        ArrayList<LevelChunkSection> locked = new ArrayList<>();
+-        for (LevelChunkSection chunkSection : sectionArray) {
+-            if (chunkSection != null) {
+-                chunkSection.acquire();
+-                locked.add(chunkSection);
+-            }
+-        }
+-        return CompletableFuture.supplyAsync(() -> {
+-            doPopulateNoise(chunkAccess);
+-            return chunkAccess;
+-        }, ForkJoinPool.commonPool()).thenApplyAsync((chunkx) -> {
+-            for (LevelChunkSection chunkSection : locked) {
+-                chunkSection.release();
+-            }
+-            
+-            return chunkx;
+-        }, ForkJoinPool.commonPool());
+-    }
+-    
+     public void doPopulateNoise(ChunkAccess chunk) {
+         ProtoChunk protoChunk = (ProtoChunk) chunk;
+         ChunkPos pos = chunk.getPos();
+diff --git a/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/NormalSkylandGenerator.java b/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/NormalSkylandGenerator.java
+index 3b4a3d7..81e1b8d 100644
+--- a/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/NormalSkylandGenerator.java
++++ b/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/NormalSkylandGenerator.java
+@@ -30,8 +30,8 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
+ import net.minecraft.world.level.chunk.LightChunkGetter;
+ import net.minecraft.world.level.entity.ChunkStatusUpdateListener;
+-import net.minecraft.world.level.levelgen.DensityFunction;
+-import net.minecraft.world.level.levelgen.DensityFunctions;
++import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;
++import net.minecraft.world.level.levelgen.densityfunction.DensityFunctions;
+ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+ import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+ import net.minecraft.world.level.levelgen.NoiseRouter;
+@@ -45,7 +45,9 @@ import net.minecraft.world.level.levelgen.synth.NormalNoise;
+ import net.minecraft.world.level.storage.LevelStorageSource;
+ import org.jetbrains.annotations.NotNull;
+ import qouteall.imm_ptl.core.miscellaneous.IPVanillaCopy;
+-import qouteall.imm_ptl.peripheral.mixin.common.alternate_dimension.IEChunkAccess_AlternateDim;
++import net.minecraft.server.level.WorldGenRegion;
++import net.minecraft.world.level.biome.BiomeManager;
++import java.util.Set;
+ import qouteall.imm_ptl.peripheral.mixin.common.alternate_dimension.IEChunkGenerator_AlternateDim;
+ import qouteall.imm_ptl.peripheral.mixin.common.alternate_dimension.IENoiseRouterData;
+ 
+@@ -79,7 +81,7 @@ public class NormalSkylandGenerator extends NoiseBasedChunkGenerator {
+     
+     private final HolderGetter<Biome> biomeHolderGetter;
+     private final HolderGetter<DensityFunction> densityFunctionHolderGetter;
+-    private final HolderGetter<NormalNoise.NoiseParameters> noiseParametersHolderGetter;
++    private final HolderGetter<NormalNoise> noiseParametersHolderGetter;
+     private long seed;
+     
+     public NormalSkylandGenerator(
+@@ -90,7 +92,7 @@ public class NormalSkylandGenerator extends NoiseBasedChunkGenerator {
+         
+         HolderGetter<Biome> biomeHolderGetter,
+         HolderGetter<DensityFunction> densityFunctionHolderGetter,
+-        HolderGetter<NormalNoise.NoiseParameters> noiseParametersHolderGetter,
++        HolderGetter<NormalNoise> noiseParametersHolderGetter,
+         long seed
+     ) {
+         super(biomeSource, noiseGeneratorSettings);
+@@ -101,17 +103,13 @@ public class NormalSkylandGenerator extends NoiseBasedChunkGenerator {
+         this.noiseParametersHolderGetter = noiseParametersHolderGetter;
+         this.seed = seed;
+         
+-        this.delegatedRandomState = RandomState.create(
+-            (delegate.generatorSettings().value()),
+-            ((HolderLookup.RegistryLookup<NormalNoise.NoiseParameters>) noiseParametersHolderGetter),
+-            seed
+-        );
++        this.delegatedRandomState = RandomState.create(noiseParametersHolderGetter, seed, delegate.generatorSettings().value());
+     }
+     
+     public static NormalSkylandGenerator create(
+         HolderGetter<Biome> biomeHolderGetter,
+         HolderGetter<DensityFunction> densityFunctionHolderGetter,
+-        HolderGetter<NormalNoise.NoiseParameters> noiseParametersHolderGetter,
++        HolderGetter<NormalNoise> noiseParametersHolderGetter,
+         HolderGetter<NoiseGeneratorSettings> noiseGeneratorSettingsHolderGetter,
+         HolderGetter<MultiNoiseBiomeSourceParameterList> biomeParamListLookup,
+         long seed
+@@ -141,13 +139,13 @@ public class NormalSkylandGenerator extends NoiseBasedChunkGenerator {
+                     densityFunctionHolderGetter, IENoiseRouterData.get_BASE_3D_NOISE_END()
+                 ), 0, 128)
+             ),
+-            intrinsicSkylandNGS.surfaceRule(),
++            intrinsicSkylandNGS.materialRule(),
+             intrinsicSkylandNGS.spawnTarget(),
+             0, // overwrite seaLevel
+             intrinsicSkylandNGS.disableMobGeneration(),
+-            intrinsicSkylandNGS.aquifersEnabled(),
+-            intrinsicSkylandNGS.oreVeinsEnabled(),
+-            intrinsicSkylandNGS.useLegacyRandomSource()
++            intrinsicSkylandNGS.aquifers(),
++            intrinsicSkylandNGS.useLegacyRandomSource(),
++            intrinsicSkylandNGS.debugFunctions()
+         );
+         
+         NoiseBasedChunkGenerator skylandGenerator = new NoiseBasedChunkGenerator(
+@@ -190,7 +188,7 @@ public class NormalSkylandGenerator extends NoiseBasedChunkGenerator {
+     @IPVanillaCopy
+     private static NoiseRouter createSkylandNoiseRouter(
+         HolderGetter<DensityFunction> densityFunctions,
+-        HolderGetter<NormalNoise.NoiseParameters> noiseParameters,
++        HolderGetter<NormalNoise> noiseParameters,
+         DensityFunction density
+     ) {
+         DensityFunction shiftX = IENoiseRouterData.ip_getFunction(
+@@ -207,11 +205,9 @@ public class NormalSkylandGenerator extends NoiseBasedChunkGenerator {
+         );
+         DensityFunction zero = DensityFunctions.zero();
+         return new NoiseRouter(
+-            zero, zero, zero, zero,
+             temperature, vegetation,
+             zero, zero, zero, zero,
+-            zero, IENoiseRouterData.ip_postProcess(density),
+-            zero, zero, zero
++            zero, DensityFunctions.add(IENoiseRouterData.ip_postProcess(density, 8, 4), DensityFunctions.beardifier())
+         );
+     }
+     
+@@ -223,18 +219,13 @@ public class NormalSkylandGenerator extends NoiseBasedChunkGenerator {
+     }
+     
+     @Override
+-    public CompletableFuture<ChunkAccess> fillFromNoise(
+-        Blender blender, RandomState pRandomState,
+-        StructureManager structureManager, ChunkAccess chunkAccess
++    public CompletableFuture<ChunkAccess> buildTerrain(
++        ChunkAccess chunk, Blender blender, RandomState randomState, StructureManager structureManager,
++        BiomeManager biomeManager, WorldGenRegion carverBiomeRegion, Set<Holder<Biome>> possibleBiomes
+     ) {
+-        ((IEChunkAccess_AlternateDim) chunkAccess).ip_setNoiseChunk(null);
+-        
+-        return delegate.fillFromNoise(
+-            blender, delegatedRandomState, structureManager, chunkAccess
+-        ).thenApply(c -> {
+-            ((IEChunkAccess_AlternateDim) c).ip_setNoiseChunk(null);
+-            return c;
+-        });
++        // The delegate owns and closes its NoiseChunk for the whole terrain pass.
++        return delegate.buildTerrain(chunk, blender, delegatedRandomState, structureManager,
++            biomeManager, carverBiomeRegion, possibleBiomes);
+     }
+     
+     @Override
+@@ -242,11 +233,7 @@ public class NormalSkylandGenerator extends NoiseBasedChunkGenerator {
+         // Bundled dimension JSON cannot embed the world's seed. ChunkMap provides it here,
+         // before biome/noise generation begins, including when an existing world is reopened.
+         this.seed = seed;
+-        delegatedRandomState = RandomState.create(
+-            delegate.generatorSettings().value(),
+-            (HolderLookup.RegistryLookup<NormalNoise.NoiseParameters>) noiseParametersHolderGetter,
+-            seed
+-        );
++        delegatedRandomState = RandomState.create(noiseParametersHolderGetter, seed, delegate.generatorSettings().value());
+         // filter the mineshaft out
+         // cannot use HolderLookup.filterElements because it does not provide id in predicate
+         HolderLookup<StructureSet> structureSetLookupDelegate = new HolderLookup<StructureSet>() {
+diff --git a/src/main/java/qouteall/imm_ptl/peripheral/mixin/common/alternate_dimension/IEChunkAccess_AlternateDim.java a/src/main/java/qouteall/imm_ptl/peripheral/mixin/common/alternate_dimension/IEChunkAccess_AlternateDim.java
+deleted file mode 100644
+index 03e7053..0000000
+--- a/src/main/java/qouteall/imm_ptl/peripheral/mixin/common/alternate_dimension/IEChunkAccess_AlternateDim.java
++++ /dev/null
+@@ -1,12 +0,0 @@
+-package qouteall.imm_ptl.peripheral.mixin.common.alternate_dimension;
+-
+-import net.minecraft.world.level.chunk.ChunkAccess;
+-import net.minecraft.world.level.levelgen.NoiseChunk;
+-import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.gen.Accessor;
+-
+-@Mixin(ChunkAccess.class)
+-public interface IEChunkAccess_AlternateDim {
+-    @Accessor("noiseChunk")
+-    void ip_setNoiseChunk(NoiseChunk noiseChunk);
+-}
+diff --git a/src/main/java/qouteall/imm_ptl/peripheral/mixin/common/alternate_dimension/IENoiseRouterData.java b/src/main/java/qouteall/imm_ptl/peripheral/mixin/common/alternate_dimension/IENoiseRouterData.java
+index c4ff7ac..0c877ca 100644
+--- a/src/main/java/qouteall/imm_ptl/peripheral/mixin/common/alternate_dimension/IENoiseRouterData.java
++++ b/src/main/java/qouteall/imm_ptl/peripheral/mixin/common/alternate_dimension/IENoiseRouterData.java
+@@ -2,7 +2,7 @@ package qouteall.imm_ptl.peripheral.mixin.common.alternate_dimension;
+ 
+ import net.minecraft.core.HolderGetter;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.world.level.levelgen.DensityFunction;
++import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;
+ import net.minecraft.world.level.levelgen.NoiseRouter;
+ import net.minecraft.world.level.levelgen.NoiseRouterData;
+ import org.spongepowered.asm.mixin.Mixin;
+@@ -17,7 +17,7 @@ public interface IENoiseRouterData {
+     }
+     
+     @Invoker("postProcess")
+-    public static DensityFunction ip_postProcess(DensityFunction densityFunction) {
++    public static DensityFunction ip_postProcess(DensityFunction densityFunction, int cellWidth, int cellHeight) {
+         throw new RuntimeException();
+     }
+     
+diff --git b/src/main/java/qouteall/imm_ptl/peripheral/mixin/common/alternate_dimension/MixinNoiseBasedChunkGenerator.java b/src/main/java/qouteall/imm_ptl/peripheral/mixin/common/alternate_dimension/MixinNoiseBasedChunkGenerator.java
+new file mode 100644
+index 0000000..8839cef
+--- /dev/null
++++ b/src/main/java/qouteall/imm_ptl/peripheral/mixin/common/alternate_dimension/MixinNoiseBasedChunkGenerator.java
+@@ -0,0 +1,22 @@
++package qouteall.imm_ptl.peripheral.mixin.common.alternate_dimension;
++
++import net.minecraft.world.level.chunk.ChunkAccess;
++import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
++import net.minecraft.world.level.levelgen.NoiseChunk;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
++import qouteall.imm_ptl.peripheral.alternate_dimension.ErrorTerrainGenerator;
++
++@Mixin(NoiseBasedChunkGenerator.class)
++public abstract class MixinNoiseBasedChunkGenerator {
++    // 26.3 owns the section locks, surface and carvers in a single terrain pass.
++    @Inject(method = "doFill", at = @At("HEAD"), cancellable = true)
++    private void ip_fillErrorTerrain(NoiseChunk noise, ChunkAccess chunk, CallbackInfo ci) {
++        if ((Object) this instanceof ErrorTerrainGenerator generator) {
++            generator.doPopulateNoise(chunk);
++            ci.cancel();
++        }
++    }
++}
+diff --git a/src/main/java/qouteall/imm_ptl/peripheral/wand/WandGizmoRenderer.java b/src/main/java/qouteall/imm_ptl/peripheral/wand/WandGizmoRenderer.java
+index 6a3e3c0..2996bae 100644
+--- a/src/main/java/qouteall/imm_ptl/peripheral/wand/WandGizmoRenderer.java
++++ b/src/main/java/qouteall/imm_ptl/peripheral/wand/WandGizmoRenderer.java
+@@ -112,6 +112,11 @@ public final class WandGizmoRenderer implements VertexConsumer, AutoCloseable {
+         return this;
+     }
+ 
++    @Override
++    public VertexConsumer setUv3(float u, float v) {
++        return this;
++    }
++
+     @Override
+     public VertexConsumer setUv2(int u, int v) {
+         return this;
+diff --git a/src/main/resources/assets/immersive_portals/shaders/core/portal_composite.fsh b/src/main/resources/assets/immersive_portals/shaders/core/portal_composite.fsh
+index bdad9b8..fd15ffa 100644
+--- a/src/main/resources/assets/immersive_portals/shaders/core/portal_composite.fsh
++++ b/src/main/resources/assets/immersive_portals/shaders/core/portal_composite.fsh
+@@ -1,13 +1,14 @@
+ #version 330
++#extension GL_ARB_separate_shader_objects : require
+ uniform sampler2D Sampler0;
+ #ifdef FUSE_VIEW
+ uniform sampler2D Sampler1;
+ layout(std140) uniform Projection {
+     mat4 DestinationToSource;
+ };
+-in vec2 apertureNdc;
++layout(location = 0) in vec2 apertureNdc;
+ #endif
+-out vec4 fragColor;
++layout(location = 0) out vec4 fragColor;
+ 
+ void main() {
+     ivec2 pixel = ivec2(gl_FragCoord.xy);
+diff --git a/src/main/resources/assets/immersive_portals/shaders/core/portal_composite.vsh b/src/main/resources/assets/immersive_portals/shaders/core/portal_composite.vsh
+index 38f204d..506b3ba 100644
+--- a/src/main/resources/assets/immersive_portals/shaders/core/portal_composite.vsh
++++ b/src/main/resources/assets/immersive_portals/shaders/core/portal_composite.vsh
+@@ -1,7 +1,8 @@
+ #version 330
+-in vec3 Position;
++#extension GL_ARB_separate_shader_objects : require
++layout(location = 0) in vec3 Position;
+ #ifdef FUSE_VIEW
+-out vec2 apertureNdc;
++layout(location = 0) out vec2 apertureNdc;
+ #endif
+ 
+ void main() {
+diff --git a/src/main/resources/fabric.mod.json b/src/main/resources/fabric.mod.json
+index 6f450a2..5ade215 100644
+--- a/src/main/resources/fabric.mod.json
++++ b/src/main/resources/fabric.mod.json
+@@ -49,8 +49,8 @@
+     "resolutioncontrol": "*",
+     "canvas": "*",
+     "cardboard": "*",
+-    "iris": "<1.11.0",
+-    "sodium": "<0.9.1",
++    "iris": "<1.12.3",
++    "sodium": "<0.9.4",
+     "gravity_api": "*",
+     "vmp": "*"
+   },
+diff --git a/src/main/resources/imm_ptl_peripheral.mixins.json b/src/main/resources/imm_ptl_peripheral.mixins.json
+index a033736..1565d87 100644
+--- a/src/main/resources/imm_ptl_peripheral.mixins.json
++++ b/src/main/resources/imm_ptl_peripheral.mixins.json
+@@ -4,7 +4,7 @@
+   "compatibilityLevel": "JAVA_25",
+   "plugin": "qouteall.imm_ptl.peripheral.IPPeripheralMixinPlugin",
+   "mixins": [
+-    "common.alternate_dimension.IEChunkAccess_AlternateDim",
++    "common.alternate_dimension.MixinNoiseBasedChunkGenerator",
+     "common.alternate_dimension.IEChunkGenerator_AlternateDim",
+     "common.alternate_dimension.IENoiseGeneratorSettings",
+     "common.alternate_dimension.IENoiseRouterData",
+diff --git a/src/mixinAudit/java/org/immersiveportals/verification/CommandPermissionCheck.java b/src/mixinAudit/java/org/immersiveportals/verification/CommandPermissionCheck.java
+index ba4f007..d1dc1c3 100644
+--- a/src/mixinAudit/java/org/immersiveportals/verification/CommandPermissionCheck.java
++++ b/src/mixinAudit/java/org/immersiveportals/verification/CommandPermissionCheck.java
+@@ -85,7 +85,7 @@ public final class CommandPermissionCheck {
+     private static CommandSourceStack source(PermissionSet permissions) {
+         // Only canUse() reads this source. No level, server or entity is needed.
+         return new CommandSourceStack(CommandSource.NULL, Vec3.ZERO, Vec2.ZERO, null,
+-            permissions, "permission-check", Component.literal("permission-check"), null, null);
++            permissions, Component.literal("permission-check"), null);
+     }
+ 
+     private static void expect(boolean condition, String message) {
+diff --git a/src/mixinAudit/java/org/immersiveportals/verification/MirrorPipelineCheck.java b/src/mixinAudit/java/org/immersiveportals/verification/MirrorPipelineCheck.java
+index db24e02..7c25796 100644
+--- a/src/mixinAudit/java/org/immersiveportals/verification/MirrorPipelineCheck.java
++++ b/src/mixinAudit/java/org/immersiveportals/verification/MirrorPipelineCheck.java
+@@ -1,23 +1,23 @@
+ package org.immersiveportals.verification;
+ 
+-import com.mojang.blaze3d.GpuFormat;
+-import com.mojang.blaze3d.PrimitiveTopology;
+-import com.mojang.blaze3d.pipeline.BindGroupLayout;
+-import com.mojang.blaze3d.pipeline.BlendFunction;
+-import com.mojang.blaze3d.pipeline.ColorTargetState;
+-import com.mojang.blaze3d.pipeline.DepthStencilState;
+-import com.mojang.blaze3d.pipeline.RenderPipeline;
+-import com.mojang.blaze3d.platform.CompareOp;
+-import com.mojang.blaze3d.platform.PolygonMode;
+-import com.mojang.blaze3d.shaders.UniformType;
++import com.mojang.renderpearl.api.GpuFormat;
++import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
++import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
++import com.mojang.renderpearl.api.pipeline.BlendFunction;
++import com.mojang.renderpearl.api.pipeline.ColorTargetState;
++import com.mojang.renderpearl.api.pipeline.DepthStencilState;
++import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import com.mojang.renderpearl.api.pipeline.CompareOp;
++import com.mojang.renderpearl.api.pipeline.PolygonMode;
++import com.mojang.renderpearl.api.pipeline.UniformType;
+ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+-import com.mojang.blaze3d.vertex.VertexFormat;
++import com.mojang.renderpearl.api.vertex.VertexFormat;
+ import net.minecraft.client.renderer.ShaderDefines;
+ import net.minecraft.client.renderer.rendertype.PreparedRenderType;
+ import net.minecraft.resources.Identifier;
+ import qouteall.imm_ptl.core.render.MirrorRendering;
+ 
+-import java.util.Arrays;
++import com.mojang.renderpearl.api.pipeline.ShaderType;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.Optional;
+@@ -45,15 +45,15 @@ public final class MirrorPipelineCheck {
+         require(original.isCull(), "Original pipeline was mutated");
+         require(!variant.getLocation().equals(original.getLocation()), "Variant reused original pipeline location");
+         require(variant.getLocation().getNamespace().equals("immersive_portals"), "Variant location has wrong namespace");
+-        require(variant.getVertexShader().equals(original.getVertexShader()), "Vertex shader changed");
+-        require(variant.getFragmentShader().equals(original.getFragmentShader()), "Fragment shader changed");
++        require(variant.getShaders().equals(original.getShaders()), "Shaders changed");
++        require(variant.pushConstantSize() == original.pushConstantSize(), "Push constant size changed");
+         require(variant.getShaderDefines().equals(original.getShaderDefines()), "Shader defines changed");
+         require(variant.getBindGroupLayouts().equals(original.getBindGroupLayouts()), "Bind group layouts changed");
+-        require(Arrays.equals(variant.getColorTargetStates(), original.getColorTargetStates()), "Color targets changed");
++        require(variant.getColorTargetStates().equals(original.getColorTargetStates()), "Color targets changed");
+         require(variant.getColorTargetStates() != original.getColorTargetStates(), "Color target array is shared");
+         require(variant.getDepthStencilState() == original.getDepthStencilState(), "Depth state changed");
+         require(variant.getPolygonMode() == original.getPolygonMode(), "Polygon mode changed");
+-        require(Arrays.equals(variant.getVertexFormatBindings(), original.getVertexFormatBindings()), "Vertex bindings changed");
++        require(variant.getVertexFormatBindings().equals(original.getVertexFormatBindings()), "Vertex bindings changed");
+         require(variant.getVertexFormatBindings() != original.getVertexFormatBindings(), "Vertex binding array is shared");
+         require(variant.getPrimitiveTopology() == original.getPrimitiveTopology(), "Primitive topology changed");
+         require(variant.getSortKey() == original.getSortKey(), "Pipeline sort key changed");
+@@ -97,7 +97,7 @@ public final class MirrorPipelineCheck {
+     private static void checkDeferredSnapshot() {
+         RenderPipeline original = new TestPipeline(true, true, false);
+         PreparedRenderType mirrored = MirrorRendering.withViewPolicy(true, () -> new PreparedRenderType(
+-            MirrorRendering.getPipelineForCurrentView(original), null, null, null, List.of()
++            "test", MirrorRendering.getPipelineForCurrentView(original), null, null, null, List.of()
+         ));
+         require(!MirrorRendering.shouldDisableCull(), "Preparation left live mirror scope enabled");
+         MirrorRendering.withViewPolicy(false, () -> {
+@@ -158,17 +158,17 @@ public final class MirrorPipelineCheck {
+         private TestPipeline(boolean cull, boolean guiFlag, boolean noDepth) {
+             super(
+                 Identifier.fromNamespaceAndPath("test", "mirror_policy"),
+-                Identifier.fromNamespaceAndPath("test", "vertex"),
+-                Identifier.fromNamespaceAndPath("test", "fragment"),
++                Map.of(ShaderType.VERTEX, Identifier.fromNamespaceAndPath("test", "vertex"),
++                    ShaderType.FRAGMENT, Identifier.fromNamespaceAndPath("test", "fragment")),
+                 new ShaderDefines(Map.of("STRING_DEFINE", "vec3(1.0, 2.0, 3.0)", "NUMBER_DEFINE", "7"), Set.of("FLAG")),
+-                List.of(BindGroupLayout.builder().withSampler("Sampler0").withUniform("TestUniform", UniformType.UNIFORM_BUFFER).build()),
++                List.of(BindGroupLayout.builder().withUniform("Sampler0", UniformType.COMBINED_IMAGE_SAMPLER).withUniform("TestUniform", UniformType.UNIFORM_BUFFER).build()),
+                 new ColorTargetState[] {
+                     new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_COLOR),
+                     null,
+                     new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), GpuFormat.RGBA16_FLOAT, ColorTargetState.WRITE_ALPHA)
+                 },
+                 noDepth ? null : new DepthStencilState(CompareOp.GREATER_THAN, false, 0.25f, 1.5f),
+-                PolygonMode.WIREFRAME, cull, vertexBindings(), PrimitiveTopology.TRIANGLE_STRIP, 917
++                PolygonMode.WIREFRAME, cull, vertexBindings(), PrimitiveTopology.TRIANGLE_STRIP, 16, 917
+             );
+             this.guiFlag = guiFlag;
+         }
+diff --git a/src/sodium/java/qouteall/imm_ptl/core/compat/mixin/sodium/MixinSodiumFrustum.java b/src/sodium/java/qouteall/imm_ptl/core/compat/mixin/sodium/MixinSodiumFrustum.java
+index 1f46f5e..f4163ff 100644
+--- a/src/sodium/java/qouteall/imm_ptl/core/compat/mixin/sodium/MixinSodiumFrustum.java
++++ b/src/sodium/java/qouteall/imm_ptl/core/compat/mixin/sodium/MixinSodiumFrustum.java
+@@ -2,8 +2,12 @@ package qouteall.imm_ptl.core.compat.mixin.sodium;
+ 
+ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
++import net.caffeinemc.mods.sodium.client.render.chunk.map.ChunkTrackerHolder;
+ import net.caffeinemc.mods.sodium.client.render.viewport.Viewport;
+ import net.caffeinemc.mods.sodium.client.render.viewport.frustum.Frustum;
++import net.minecraft.client.Minecraft;
++import net.minecraft.core.SectionPos;
++import net.minecraft.world.level.ChunkPos;
+ import org.joml.Vector3d;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+@@ -18,6 +22,17 @@ public class MixinSodiumFrustum {
+     private Viewport ip_portalViewport(Frustum frustum, Vector3d eye, Operation<Viewport> original) {
+         var outside = ((IEFrustum) this).ip_getOutsideOpeningTest();
+         var center = PortalRendering.boxTerrainCenter();
++        // A transformed eye can be outside the streamed chunks even for a flat
++        // portal. Sodium cannot start traversing from a missing origin section.
++        if (center == null && PortalRendering.isRendering() && !PortalRendering.getRenderingPortal().getIsGlobal()) {
++            var ready = ChunkTrackerHolder.get(Minecraft.getInstance().level).getReadyChunks();
++            long origin = ChunkPos.pack(SectionPos.blockToSectionCoord(eye.x), SectionPos.blockToSectionCoord(eye.z));
++            if (!ready.contains(origin)) {
++                var exit = PortalRendering.getRenderingPortal().getDestPos();
++                long destination = ChunkPos.pack(SectionPos.blockToSectionCoord(exit.x), SectionPos.blockToSectionCoord(exit.z));
++                if (ready.contains(destination)) center = exit;
++            }
++        }
+         if (center == null) {
+             return original.call(outside == null ? frustum : new OpeningFrustum(frustum, outside, 0, 0, 0), eye);
+         }

@@ -1,6 +1,6 @@
 package qouteall.imm_ptl.core.portal.nether_portal;
 
-import net.minecraft.Util;
+// // Util removed in MC 26.2  // removed in MC 26.2
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
@@ -12,6 +12,7 @@ import qouteall.q_misc_util.MiscHelper;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ForkJoinPool;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -57,7 +58,7 @@ public class FrameSearching {
                     onNotFound.run();
                 }
             },
-            Util.backgroundExecutor()
+            ForkJoinPool.commonPool()
         );
         
     }
@@ -104,7 +105,7 @@ public class FrameSearching {
                 cy++
             ) {
                 LevelChunkSection chunkSection = fastBlockAccess.getSection(
-                    chunkPos.x, cy, chunkPos.z
+                    chunkPos.x(), cy, chunkPos.z()
                 );
                 if (chunkSection != null && !chunkSection.hasOnlyAir()) {
                     int localYStart = Math.max(0, yRangeStart - cy * 16);

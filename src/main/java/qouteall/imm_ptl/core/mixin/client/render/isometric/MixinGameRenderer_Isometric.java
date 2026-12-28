@@ -1,26 +1,24 @@
 package qouteall.imm_ptl.core.mixin.client.render.isometric;
 
 import net.minecraft.client.renderer.GameRenderer;
-import org.joml.Matrix4f;
+import com.mojang.blaze3d.ProjectionType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import qouteall.imm_ptl.core.render.TransformationManager;
 
 @Mixin(GameRenderer.class)
 public class MixinGameRenderer_Isometric {
-    @Inject(
-        method = "getProjectionMatrix",
-        at = @At("HEAD"),
-        cancellable = true
+    @ModifyArg(
+        method = "renderLevel",
+        at = @At(
+            value = "INVOKE",
+            target = "Lcom/mojang/blaze3d/systems/RenderSystem;setProjectionMatrix(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lcom/mojang/blaze3d/ProjectionType;)V",
+            ordinal = 0
+        ),
+        index = 1
     )
-    private void onGetBasicProjectionMatrix(
-        double d,
-        CallbackInfoReturnable<Matrix4f> cir
-    ) {
-        if (TransformationManager.isIsometricView) {
-            cir.setReturnValue(TransformationManager.getIsometricProjection());
-        }
+    private ProjectionType ip_worldProjectionType(ProjectionType original) {
+        return TransformationManager.isIsometricView ? ProjectionType.ORTHOGRAPHIC : original;
     }
 }

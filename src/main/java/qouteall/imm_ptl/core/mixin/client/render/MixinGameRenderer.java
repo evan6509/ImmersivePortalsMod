@@ -2,51 +2,58 @@ package qouteall.imm_ptl.core.mixin.client.render;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
+import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
+import com.mojang.blaze3d.systems.CommandEncoder;
+import com.mojang.blaze3d.textures.GpuTexture;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.Lightmap;
+import net.minecraft.client.renderer.ScreenEffectRenderer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.util.Mth;
+import net.minecraft.util.profiling.Profiler;
+import net.minecraft.world.effect.MobEffects;
 import org.joml.Matrix4f;
-import org.joml.Quaternionfc;
-import org.slf4j.Logger;
+import org.joml.Matrix4fc;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.IPCGlobal;
 import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.ducks.IEGameRenderer;
+import qouteall.imm_ptl.core.miscellaneous.IPVanillaCopy;
 import qouteall.imm_ptl.core.portal.animation.ClientPortalAnimationManagement;
 import qouteall.imm_ptl.core.portal.animation.StableClientTimer;
-import qouteall.imm_ptl.core.render.CrossPortalViewRendering;
 import qouteall.imm_ptl.core.render.GuiPortalRendering;
-import qouteall.imm_ptl.core.render.MyGameRenderer;
 import qouteall.imm_ptl.core.render.MyRenderHelper;
-import qouteall.imm_ptl.core.render.TransformationManager;
-import qouteall.imm_ptl.core.render.context_management.PortalRendering;
+import qouteall.imm_ptl.core.render.SinglePortalView;
 import qouteall.imm_ptl.core.render.context_management.RenderStates;
+import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 import qouteall.imm_ptl.core.render.renderer.PortalRenderer;
 import qouteall.imm_ptl.core.teleportation.ClientTeleportationManager;
-import qouteall.q_misc_util.Helper;
 
 @Mixin(GameRenderer.class)
 public abstract class MixinGameRenderer implements IEGameRenderer {
     @Shadow
     @Final
     @Mutable
-    private LightTexture lightTexture;
-    
-    @Shadow
-    private boolean renderHand;
+    private Lightmap lightmap;
     @Shadow
     @Final
     @Mutable
@@ -56,31 +63,69 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     @Final
     private Minecraft minecraft;
     
+    @Inject(method = "extract", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LightmapRenderStateExtractor;extract(Lnet/minecraft/client/renderer/state/LightmapRenderState;F)V"))
+    private void ip_extractPortal(DeltaTracker delta, boolean advance, CallbackInfo ci) {
+        SinglePortalView.beforeExtraction();
+    }
+
     @Shadow
-    private boolean panoramicMode;
-    
+    private void bobHurt(CameraRenderState camera, PoseStack poseStack) {
+        throw new AssertionError();
+    }
+
     @Shadow
-    public abstract void resetProjectionMatrix(Matrix4f matrix4f);
-    
+    private void bobView(CameraRenderState camera, PoseStack poseStack) {
+        throw new AssertionError();
+    }
+
     @Shadow
-    protected abstract void bobView(PoseStack matrices, float f);
-    
-    @Shadow @Final private static Logger LOGGER;
-    
-    @Inject(method = "render", at = @At("HEAD"))
-    private void onFarBeforeRendering(
-        DeltaTracker deltaTracker, boolean renderWorldIn, CallbackInfo ci
-    ) {
-        minecraft.getProfiler().push("ip_pre_total_render");
+    private float spinningEffectTime;
+
+    @Shadow
+    private float spinningEffectSpeed;
+
+    /** {@link GameRenderer#renderLevel} */
+    @IPVanillaCopy
+    @Override
+    public Matrix4f ip_getViewEffects(CameraRenderState camera, float worldPartialTicks) {
+        var options = ((GameRenderer) (Object) this).gameRenderState().optionsRenderState;
+        PoseStack bobStack = new PoseStack();
+        bobHurt(camera, bobStack);
+        if (options.bobView) {
+            bobView(camera, bobStack);
+        }
+        Matrix4f result = new Matrix4f(bobStack.last().pose());
+        float portalIntensity = Mth.lerp(
+            worldPartialTicks, minecraft.player.oPortalEffectIntensity, minecraft.player.portalEffectIntensity);
+        float nauseaIntensity = minecraft.player.getEffectBlendFactor(MobEffects.NAUSEA, worldPartialTicks);
+        float intensity = Math.max(portalIntensity, nauseaIntensity)
+            * (options.screenEffectScale * options.screenEffectScale);
+        if (intensity > 0) {
+            float skew = 5 / (intensity * intensity + 5) - intensity * 0.04f;
+            skew *= skew;
+            Vector3f axis = new Vector3f(0, Mth.SQRT_OF_TWO / 2, Mth.SQRT_OF_TWO / 2);
+            float angle = (spinningEffectTime + worldPartialTicks * spinningEffectSpeed) * (float) (Math.PI / 180);
+            result.rotate(angle, axis);
+            result.scale(1 / skew, 1, 1);
+            result.rotate(-angle, axis);
+        }
+        return result;
+    }
+
+    @Inject(method = "close", at = @At("HEAD"))
+    private void ip_closePortalView(CallbackInfo ci) {
+        SinglePortalView.cleanUp();
+    }
+
+    @Override
+    public void ip_prepareFrame(DeltaTracker deltaTracker, boolean renderWorldIn) {
+        Profiler.get().push("ip_pre_total_render");
         IPGlobal.PRE_TOTAL_RENDER_TASK_LIST.processTasks();
-        minecraft.getProfiler().pop();
-        if (minecraft.level == null) {
+        Profiler.get().pop();
+        if (minecraft.level == null || !renderWorldIn || !minecraft.isGameLoadFinished()) {
             return;
         }
-        if (!renderWorldIn) { // when respawning, it will runTick and execute rendering
-            return;
-        }
-        minecraft.getProfiler().push("ip_pre_render");
+        Profiler.get().push("ip_pre_render");
         // Note do not use delta tick. use partial tick.
         float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
         RenderStates.updatePreRenderInfo(partialTick);
@@ -93,7 +138,7 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         if (IPCGlobal.earlyRemoteUpload) {
             MyRenderHelper.earlyRemoteUpload();
         }
-        minecraft.getProfiler().pop();
+        Profiler.get().pop();
         
         RenderStates.frameIndex++;
     }
@@ -133,28 +178,10 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         GuiPortalRendering._onGameRenderEnd();
         
         if (IPCGlobal.lateClientLightUpdate) {
-            minecraft.getProfiler().push("ip_late_update_light");
+            Profiler.get().push("ip_late_update_light");
             MyRenderHelper.lateUpdateLight();
-            minecraft.getProfiler().pop();
+            Profiler.get().pop();
         }
-    }
-    
-    //special rendering in third person view
-    @Redirect(
-        method = "render",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/GameRenderer;renderLevel(Lnet/minecraft/client/DeltaTracker;)V"
-        )
-    )
-    private void redirectRenderingWorld(
-        GameRenderer gameRenderer, DeltaTracker deltaTracker
-    ) {
-        if (CrossPortalViewRendering.renderCrossPortalView()) {
-            return;
-        }
-        
-        gameRenderer.renderLevel(deltaTracker);
     }
     
     @Inject(method = "renderLevel", at = @At("TAIL"))
@@ -168,22 +195,41 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         method = "renderLevel",
         at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/LevelRenderer;renderLevel(Lnet/minecraft/client/DeltaTracker;ZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;)V"
+            target = "Lnet/minecraft/client/renderer/LevelRenderer;render(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;Lnet/minecraft/client/DeltaTracker;ZLnet/minecraft/client/renderer/state/level/CameraRenderState;Lorg/joml/Matrix4fc;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V"
         )
     )
     private void wrapRenderLevel(
-        LevelRenderer instance, DeltaTracker deltaTracker, boolean bl, Camera camera, GameRenderer gameRenderer, LightTexture lightTexture, Matrix4f modelView, Matrix4f projection, Operation<Void> original
+        LevelRenderer instance, GraphicsResourceAllocator allocator, DeltaTracker deltaTracker,
+        boolean renderBlockOutline, CameraRenderState camera, Matrix4fc modelView,
+        GpuBufferSlice fog, Vector4f fogColor, boolean renderSky, Operation<Void> original
     ) {
         original.call(
-            instance, deltaTracker, bl, camera, gameRenderer, lightTexture, modelView, projection
+            instance, allocator, deltaTracker, renderBlockOutline, camera, modelView,
+            fog, fogColor, renderSky && (!WorldRenderInfo.isRendering() || WorldRenderInfo.getTopRenderInfo().doRenderSky)
         );
+        if (!WorldRenderInfo.isRendering()) {
+            SinglePortalView.compositeFullScreen();
+        }
         
-        IPCGlobal.renderer.onBeforeHandRendering(modelView);
+        IPCGlobal.renderer.onBeforeHandRendering(new Matrix4f(modelView));
+    }
+
+    @WrapWithCondition(method = "renderLevel", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/CommandEncoder;clearDepthTexture(Lcom/mojang/blaze3d/textures/GpuTexture;D)V"))
+    private boolean ip_keepPortalDepth(CommandEncoder encoder, GpuTexture texture, double depth) {
+        return !WorldRenderInfo.isRendering() || WorldRenderInfo.getTopRenderInfo().doRenderHand;
+    }
+
+    @WrapWithCondition(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ScreenEffectRenderer;submit(ZZFLnet/minecraft/client/renderer/SubmitNodeCollector;Z)V"))
+    private boolean ip_noScreenEffectsInPortal(ScreenEffectRenderer effects, boolean firstPerson, boolean sleeping, float partial, SubmitNodeCollector collector, boolean hidden) {
+        return !WorldRenderInfo.isRendering();
     }
     
     //resize all world renderers when resizing window
     @Inject(method = "Lnet/minecraft/client/renderer/GameRenderer;resize(II)V", at = @At("RETURN"))
     private void onOnResized(int int_1, int int_2, CallbackInfo ci) {
+        for (var view : qouteall.imm_ptl.core.render.PortalViewState.liveViews()) {
+            view.renderer.resize(int_1, int_2);
+        }
         if (ClientWorldLoader.getIsInitialized()) {
             ClientWorldLoader.WORLD_RENDERER_MAP.values().stream()
                 .filter(
@@ -195,16 +241,40 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         }
     }
     
-    private static boolean portal_isRenderingHand = false;
-    
-    @Inject(method = "renderItemInHand", at = @At("HEAD"))
-    private void onRenderHandBegins(Camera camera, float f, Matrix4f matrix4f, CallbackInfo ci) {
-        portal_isRenderingHand = true;
+    @Unique
+    private boolean ip_renderingHand;
+
+    @WrapOperation(
+        method = "renderLevel",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GameRenderer;renderItemInHand(Lnet/minecraft/client/renderer/state/level/CameraRenderState;FLorg/joml/Matrix4fc;)V"
+        )
+    )
+    private void ip_renderHand(
+        GameRenderer renderer, CameraRenderState camera, float partialTick,
+        Matrix4fc modelView, Operation<Void> original
+    ) {
+        if (!ip_getDoRenderHand()) {
+            return;
+        }
+        boolean previous = ip_renderingHand;
+        ip_renderingHand = true;
+        try {
+            original.call(renderer, camera, partialTick, modelView);
+        }
+        finally {
+            ip_renderingHand = previous;
+        }
     }
-    
-    @Inject(method = "renderItemInHand", at = @At("RETURN"))
-    private void onRenderHandEnds(Camera camera, float f, Matrix4f matrix4f, CallbackInfo ci) {
-        portal_isRenderingHand = false;
+
+    @Inject(method = "bobView", at = @At("HEAD"), cancellable = true)
+    private void ip_checkViewBobbing(
+        CameraRenderState camera, PoseStack poseStack, CallbackInfo ci
+    ) {
+        if (!WorldRenderInfo.isViewBobbingEnabled()) {
+            ci.cancel();
+        }
     }
     
     // not using ModifyArgs because ModifyArgs seems broken on Forge
@@ -214,7 +284,7 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         index = 0
     )
     private float modifyBobViewTranslateX(float f) {
-        if (portal_isRenderingHand) {
+        if (ip_renderingHand) {
             return f;
         }
         else {
@@ -228,7 +298,7 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         index = 1
     )
     private float modifyBobViewTranslateY(float f) {
-        if (portal_isRenderingHand) {
+        if (ip_renderingHand) {
             return f;
         }
         else {
@@ -242,86 +312,26 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         index = 2
     )
     private float modifyBobViewTranslateZ(float f) {
-        if (portal_isRenderingHand) {
+        if (ip_renderingHand) {
             return f;
         }
         else {
             return (float) (f * RenderStates.getViewBobbingOffsetMultiplier());
         }
     }
-
-
-//    @Redirect(
-//        method = "Lnet/minecraft/client/renderer/GameRenderer;bobView(Lcom/mojang/blaze3d/vertex/PoseStack;F)V",
-//        at = @At(
-//            value = "INVOKE",
-//            target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(FFF)V"
-//        )
-//    )
-//    private void redirectBobViewTranslate(PoseStack matrixStack, float x, float y, float z) {
-//        if (portal_isRenderingHand) {
-//            matrixStack.translate(x, y, z);
-//        }
-//        else {
-//            double multiplier = RenderStates.getViewBobbingOffsetMultiplier();
-//            matrixStack.translate(
-//                x * multiplier, y * multiplier, z * multiplier
-//            );
-//        }
-//    }
-    
-    // make sure that the portal rendering basic projection matrix is right
-    // the basic projection matrix does not contain view bobbing
-    @Redirect(
-        method = "renderLevel",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/GameRenderer;getProjectionMatrix(D)Lorg/joml/Matrix4f;",
-            ordinal = 0
-        )
-    )
-    private Matrix4f redirectGetBasicProjectionMatrix(GameRenderer instance, double fov) {
-        if (PortalRendering.isRendering()) {
-            if (RenderStates.basicProjectionMatrix != null) {
-                // replace the basic projection matrix
-                // copy to avoid unwanted modification
-                return new Matrix4f(RenderStates.basicProjectionMatrix);
-            }
-            else {
-                LOGGER.error("[iPortal] Projection matrix state abnormal");
-            }
-        }
-        
-        Matrix4f result = instance.getProjectionMatrix(fov);
-        // copy to avoid unwanted modification
-        RenderStates.basicProjectionMatrix = new Matrix4f(result);
-        
-        return result;
-    }
-    
-    @WrapOperation(
-        method = "renderLevel",
-        at = @At(
-            value = "INVOKE",
-            target = "Lorg/joml/Matrix4f;rotation(Lorg/joml/Quaternionfc;)Lorg/joml/Matrix4f;",
-            remap = false
-        )
-    )
-    private Matrix4f wrapCameraTransformation(
-        Matrix4f instance, Quaternionfc quat, Operation<Matrix4f> original
-    ) {
-        Matrix4f r = original.call(instance, quat);
-        return TransformationManager.processTransformation(mainCamera, r);
-    }
-    
     @Override
-    public void ip_setLightmapTextureManager(LightTexture manager) {
-        lightTexture = manager;
+    public Lightmap ip_getLightmapTextureManager() {
+        return lightmap;
+    }
+
+    @Override
+    public void ip_setLightmapTextureManager(Lightmap manager) {
+        lightmap = manager;
     }
     
     @Override
     public boolean ip_getDoRenderHand() {
-        return renderHand;
+        return !WorldRenderInfo.isRendering() || WorldRenderInfo.getTopRenderInfo().doRenderHand;
     }
     
     @Override
@@ -331,7 +341,12 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     
     @Override
     public void ip_setIsRenderingPanorama(boolean cond) {
-        panoramicMode = cond;
+        if (cond) {
+            mainCamera.enablePanoramicMode();
+        }
+        else {
+            mainCamera.disablePanoramicMode();
+        }
     }
     
 }

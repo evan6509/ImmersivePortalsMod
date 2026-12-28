@@ -1,5 +1,8 @@
 package qouteall.imm_ptl.core.mixin.common.collision;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.network.chat.Component;
@@ -7,6 +10,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -22,17 +26,23 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.IPMcHelper;
 import qouteall.imm_ptl.core.api.ImmPtlEntityExtension;
+import qouteall.imm_ptl.core.collision.ActiveCollisionSweep;
 import qouteall.imm_ptl.core.collision.PortalCollisionHandler;
+import qouteall.imm_ptl.core.compat.GravityChangerInterface;
 import qouteall.imm_ptl.core.ducks.IEEntity;
 import qouteall.imm_ptl.core.miscellaneous.IPVanillaCopy;
 import qouteall.imm_ptl.core.portal.EndPortalEntity;
 import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.q_misc_util.Helper;
 import qouteall.q_misc_util.my_util.CountDownInt;
+import qouteall.q_misc_util.my_util.Plane;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Mixin(Entity.class)
 public abstract class MixinEntity implements IEEntity, ImmPtlEntityExtension {
@@ -40,12 +50,16 @@ public abstract class MixinEntity implements IEEntity, ImmPtlEntityExtension {
     @Nullable
     @Unique
     private PortalCollisionHandler ip_portalCollisionHandler;
+
+    @Unique private @Nullable ActiveCollisionSweep ip_blockEffectSweep;
+    @Unique private @Nullable Vec3 ip_blockEffectFrom;
+    @Unique private @Nullable Vec3 ip_blockEffectTo;
+
+    @Shadow
+    protected abstract AABB makeBoundingBox(Vec3 position);
     
     @Shadow
     private Level level;
-    
-    @Shadow
-    protected abstract Vec3 collide(Vec3 vec3d_1);
     
     @Shadow
     public abstract Component getName();
@@ -80,21 +94,21 @@ public abstract class MixinEntity implements IEEntity, ImmPtlEntityExtension {
     @Unique
     private static final CountDownInt IMM_PTL_LOG_COUNTER = new CountDownInt(20);
     
-    @Redirect(
+    @WrapOperation(
         method = "Lnet/minecraft/world/entity/Entity;move(Lnet/minecraft/world/entity/MoverType;Lnet/minecraft/world/phys/Vec3;)V",
         at = @At(
             value = "INVOKE",
             target = "Lnet/minecraft/world/entity/Entity;collide(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"
         )
     )
-    private Vec3 redirectHandleCollisions(Entity entity, Vec3 attemptedMove) {
+    private Vec3 ip_handleCollisions(Entity entity, Vec3 attemptedMove, Operation<Vec3> original) {
         if (!IPGlobal.enableServerCollision) {
             if (!entity.level().isClientSide()) {
                 if (entity instanceof Player) {
-                    return attemptedMove;
+                    return ip_recordCustomCollision(entity, attemptedMove, attemptedMove);
                 }
                 else {
-                    return Vec3.ZERO;
+                    return ip_recordCustomCollision(entity, attemptedMove, Vec3.ZERO);
                 }
             }
         }
@@ -109,15 +123,14 @@ public abstract class MixinEntity implements IEEntity, ImmPtlEntityExtension {
                 );
             }
             
-            return Vec3.ZERO;
+            return ip_recordCustomCollision(entity, attemptedMove, Vec3.ZERO);
         }
         
         if (!IPGlobal.crossPortalCollision
             || ip_portalCollisionHandler == null
             || !ip_portalCollisionHandler.hasCollisionEntry()
         ) {
-            Vec3 normalCollisionResult = collide(attemptedMove);
-            return normalCollisionResult;
+            return original.call(entity, attemptedMove);
         }
         
         Vec3 result = ip_portalCollisionHandler.handleCollision(
@@ -131,9 +144,15 @@ public abstract class MixinEntity implements IEEntity, ImmPtlEntityExtension {
                     this, attemptedMove, result
                 );
             }
-            return Vec3.ZERO;
+            return ip_recordCustomCollision(entity, attemptedMove, Vec3.ZERO);
         }
         
+        return ip_recordCustomCollision(entity, attemptedMove, result);
+    }
+
+    @Unique
+    private static Vec3 ip_recordCustomCollision(Entity entity, Vec3 attemptedMove, Vec3 result) {
+        GravityChangerInterface.invoker.recordCollisionMovement(entity, attemptedMove, result);
         return result;
     }
     
@@ -151,31 +170,89 @@ public abstract class MixinEntity implements IEEntity, ImmPtlEntityExtension {
         }
     }
     
-    @Redirect(
-        method = "Lnet/minecraft/world/entity/Entity;checkInsideBlocks()V",
+    @WrapOperation(
+        method = "checkInsideBlocks(Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/entity/InsideBlockEffectApplier$StepBasedCollector;Lit/unimi/dsi/fastutil/longs/LongSet;I)I",
         at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/world/entity/Entity;getBoundingBox()Lnet/minecraft/world/phys/AABB;"
+            target = "Lnet/minecraft/world/level/BlockGetter;forEachBlockIntersectedBetween(Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;Lnet/minecraft/world/level/BlockGetter$BlockStepVisitor;)Z"
         )
     )
-    private AABB redirectBoundingBoxInCheckingBlockCollision(Entity entity) {
-        return ip_getActiveCollisionBox(entity.getBoundingBox());
-    }
-    
-    @Inject(
-        method = "checkInsideBlocks",
-        at = @At(
-            value = "INVOKE_ASSIGN",
-            target = "Lnet/minecraft/world/entity/Entity;getBoundingBox()Lnet/minecraft/world/phys/AABB;",
-            shift = At.Shift.AFTER
-        ),
-        locals = LocalCapture.CAPTURE_FAILHARD,
-        cancellable = true
-    )
-    private void onCheckInsideBlocks(CallbackInfo ci, AABB box) {
-        if (box == null) {
-            ci.cancel();
+    private boolean ip_checkActiveBlockEffects(
+        Vec3 from, Vec3 to, AABB deflatedTargetBox, BlockGetter.BlockStepVisitor visitor,
+        Operation<Boolean> operation,
+        @Local AtomicInteger iterations,
+        @Local(argsOnly = true) int maxMovementIterations
+    ) {
+        if (ip_portalCollisionHandler == null || !ip_portalCollisionHandler.hasCollisionEntry()) {
+            return operation.call(from, to, deflatedTargetBox, visitor);
         }
+
+        Entity entity = (Entity) (Object) this;
+        List<Plane> planes = new ArrayList<>();
+        for (Portal portal : ip_portalCollisionHandler.getCollidingPortals()) {
+            planes.addAll(portal.getPortalShape().getEntityActiveCollisionPlanes(portal, entity));
+        }
+        Vec3 travel = to.subtract(from);
+        // Vanilla still selects cells with its deflated traversal box. Gate those
+        // cells using raw active bounds, so thin partial-block/fluid overlaps are
+        // not lost before their less aggressively deflated narrow phase runs.
+        ActiveCollisionSweep sweep = new ActiveCollisionSweep(makeBoundingBox(from), travel, planes);
+        ActiveCollisionSweep previousSweep = ip_blockEffectSweep;
+        Vec3 previousFrom = ip_blockEffectFrom;
+        Vec3 previousTo = ip_blockEffectTo;
+        ip_blockEffectSweep = sweep;
+        ip_blockEffectFrom = from;
+        ip_blockEffectTo = to;
+        try {
+            return operation.call(from, to, deflatedTargetBox, (BlockGetter.BlockStepVisitor) (pos, step) -> {
+                // Even suppressed cells consume vanilla's traversal budget. They must
+                // not enter its effects visited set, because later segments may expose them.
+                if (!entity.isAlive() || step >= maxMovementIterations) {
+                    return false;
+                }
+                iterations.set(step);
+                if (!sweep.intersectsWithinRaw(new AABB(pos), 1.0E-7)) {
+                    return true;
+                }
+                return visitor.visit(pos, step);
+            });
+        }
+        finally {
+            ip_blockEffectSweep = previousSweep;
+            ip_blockEffectFrom = previousFrom;
+            ip_blockEffectTo = previousTo;
+        }
+    }
+
+    @WrapOperation(
+        method = "collidedWithShapeMovingFrom(Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Ljava/util/List;)Z",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/world/phys/AABB;collidedAlongVector(Lnet/minecraft/world/phys/Vec3;Ljava/util/List;)Z"
+        )
+    )
+    private boolean ip_checkActiveEffectShape(
+        AABB rawBox, Vec3 travel, List<AABB> shape, Operation<Boolean> operation,
+        @Local(argsOnly = true, ordinal = 0) Vec3 from,
+        @Local(argsOnly = true, ordinal = 1) Vec3 to
+    ) {
+        boolean vanillaResult = operation.call(rawBox, travel, shape);
+        if (!vanillaResult || ip_blockEffectSweep == null
+            || !from.equals(ip_blockEffectFrom) || !to.equals(ip_blockEffectTo)) {
+            return vanillaResult;
+        }
+        // Fluid AABBs arrive here already in world coordinates and retain their real
+        // height. Partial block shapes use the same undeflated sweep and vanilla epsilon.
+        return shape.stream().anyMatch(box -> ip_blockEffectSweep.intersectsWithinRaw(box, 1.0E-7));
+    }
+
+    @Redirect(
+        method = "lambda$checkInsideBlocks$0",
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/AABB;intersects(Lnet/minecraft/core/BlockPos;)Z")
+    )
+    private boolean ip_isInsideActiveTarget(AABB deflatedTargetBox, BlockPos pos) {
+        AABB activeTarget = ip_getActiveCollisionBox(deflatedTargetBox);
+        return activeTarget != null && activeTarget.intersects(pos);
     }
     
     // avoid suffocation when colliding with a portal on wall
@@ -272,7 +349,7 @@ public abstract class MixinEntity implements IEEntity, ImmPtlEntityExtension {
             ip_portalCollisionHandler.update(this_);
         }
         
-        if (level.isClientSide) {
+        if (level.isClientSide()) {
             IPMcHelper.onClientEntityTick(this_);
         }
     }
@@ -330,10 +407,10 @@ public abstract class MixinEntity implements IEEntity, ImmPtlEntityExtension {
             ) {
                 this.blockPosition = new BlockPos(bx, by, bz);
                 this.inBlockState = null;
-                if (SectionPos.blockToSectionCoord(bx) != this.chunkPosition.x
-                    || SectionPos.blockToSectionCoord(bz) != this.chunkPosition.z
+                if (SectionPos.blockToSectionCoord(bx) != this.chunkPosition.x()
+                    || SectionPos.blockToSectionCoord(bz) != this.chunkPosition.z()
                 ) {
-                    this.chunkPosition = new ChunkPos(this.blockPosition);
+                    this.chunkPosition = ChunkPos.containing(this.blockPosition);
                 }
             }
         }

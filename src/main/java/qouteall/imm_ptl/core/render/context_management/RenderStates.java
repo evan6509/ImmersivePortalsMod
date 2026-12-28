@@ -64,7 +64,6 @@ public class RenderStates {
     public static Vec3 lastCameraPos = Vec3.ZERO;
     public static Vec3 cameraPosDelta = Vec3.ZERO;
     
-    public static boolean shouldForceDisableCull = false;
     
     public static long renderStartNanoTime;
     
@@ -89,7 +88,7 @@ public class RenderStates {
     ) {
         ClientWorldLoader.initializeIfNeeded();
         
-        Entity cameraEntity = MyRenderHelper.client.cameraEntity;
+        Entity cameraEntity = MyRenderHelper.client.getCameraEntity();
         
         if (cameraEntity == null) {
             return;
@@ -114,7 +113,7 @@ public class RenderStates {
         updateViewBobbingFactor(cameraEntity);
         
         basicProjectionMatrix = null;
-        originalCamera = MyRenderHelper.client.gameRenderer.getMainCamera();
+        originalCamera = MyRenderHelper.client.gameRenderer.mainCamera();
         
         updateIsLaggy();
         
@@ -145,7 +144,7 @@ public class RenderStates {
         else {
             if (lastPortalRenderInfos.size() > 10) {
                 if (ClientPerformanceMonitor.getAverageFps() < 8 || ClientPerformanceMonitor.getMinimumFps() < 6) {
-                    MyRenderHelper.client.gui.setOverlayMessage(
+                    MyRenderHelper.client.gui.hud.setOverlayMessage(
                         Component.translatable("imm_ptl.laggy"),
                         false
                     );
@@ -210,7 +209,7 @@ public class RenderStates {
         gameRenderer.ip_setLightmapTextureManager(ClientWorldLoader
             .getDimensionRenderHelper(client.level.dimension()).lightmapTexture);
         
-        Vec3 currCameraPos = client.gameRenderer.getMainCamera().getPosition();
+        Vec3 currCameraPos = client.gameRenderer.mainCamera().position();
         cameraPosDelta = currCameraPos.subtract(lastCameraPos);
         if (cameraPosDelta.lengthSqr() > 1) {
             cameraPosDelta = Vec3.ZERO;
@@ -220,6 +219,12 @@ public class RenderStates {
         
     }
     
+    /** Portal views of an earlier extraction must not count against the limit of this one. */
+    public static void resetPortalCount() {
+        portalRenderInfos.clear();
+        portalsRenderedThisFrame = 0;
+    }
+
     public static int getRenderedPortalNum() {
         return portalRenderInfos.size();
     }

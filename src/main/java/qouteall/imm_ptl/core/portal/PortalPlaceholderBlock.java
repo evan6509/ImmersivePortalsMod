@@ -1,13 +1,15 @@
 package qouteall.imm_ptl.core.portal;
 
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
-import net.fabricmc.fabric.api.object.builder.v1.block.FabricBlockSettings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.util.RandomSource;
+import net.minecraft.util.profiling.Profiler;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.SoundType;
@@ -24,6 +26,9 @@ import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.core.portal.nether_portal.BreakablePortalEntity;
 
 public class PortalPlaceholderBlock extends Block {
+    public static final ResourceKey<Block> ID = ResourceKey.create(
+        Registries.BLOCK, McHelper.newResourceLocation("immersive_portals", "nether_portal_block")
+    );
     public static final EnumProperty<Direction.Axis> AXIS = BlockStateProperties.AXIS;
     public static final VoxelShape X_AABB = Block.box(
         6.0D,
@@ -51,8 +56,9 @@ public class PortalPlaceholderBlock extends Block {
     );
     
     public static final PortalPlaceholderBlock instance = new PortalPlaceholderBlock(
-        FabricBlockSettings.create()
-            .noCollission()
+        Block.Properties.of()
+            .setId(ID)
+            .noCollision()
             .sound(SoundType.GLASS)
             .strength(1.0f, 0)
             .noOcclusion()
@@ -92,17 +98,18 @@ public class PortalPlaceholderBlock extends Block {
     @Override
     public BlockState updateShape(
         BlockState thisState,
-        Direction direction,
-        BlockState neighborState,
-        LevelAccessor worldAccess,
+        LevelReader levelReader,
+        ScheduledTickAccess tickAccess,
         BlockPos blockPos,
-        BlockPos neighborPos
+        Direction direction,
+        BlockPos neighborPos,
+        BlockState neighborState,
+        RandomSource random
     ) {
-        if (!worldAccess.isClientSide()) {
-            if (worldAccess instanceof Level) {
-                Level world = (Level) worldAccess;
+        if (levelReader instanceof Level world) {
+            if (!world.isClientSide()) {
                 
-                world.getProfiler().push("portal_placeholder");
+                Profiler.get().push("portal_placeholder");
                 
                 Direction.Axis axis = thisState.getValue(AXIS);
                 if (direction.getAxis() != axis) {
@@ -119,17 +126,14 @@ public class PortalPlaceholderBlock extends Block {
                     );
                 }
                 
-                world.getProfiler().pop();
+                Profiler.get().pop();
             }
         }
+
         
         return super.updateShape(
-            thisState,
-            direction,
-            neighborState,
-            worldAccess,
-            blockPos,
-            neighborPos
+            thisState, levelReader, tickAccess, blockPos,
+            direction, neighborPos, neighborState, random
         );
     }
     
@@ -143,28 +147,13 @@ public class PortalPlaceholderBlock extends Block {
         return false;
     }
     
-    //---------These are copied from BlockBarrier
     @Override
-    public boolean propagatesSkylightDown(
-        BlockState blockState_1,
-        BlockGetter blockView_1,
-        BlockPos blockPos_1
-    ) {
+    public boolean propagatesSkylightDown(BlockState state) {
         return true;
     }
     
     @Override
-    public RenderShape getRenderShape(BlockState blockState_1) {
+    public RenderShape getRenderShape(BlockState state) {
         return RenderShape.INVISIBLE;
-    }
-    
-    @Environment(EnvType.CLIENT)
-    @Override
-    public float getShadeBrightness(
-        BlockState blockState_1,
-        BlockGetter blockView_1,
-        BlockPos blockPos_1
-    ) {
-        return 1.0F;
     }
 }

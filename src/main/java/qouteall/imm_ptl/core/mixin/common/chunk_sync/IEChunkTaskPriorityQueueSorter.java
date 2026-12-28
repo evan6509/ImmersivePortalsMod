@@ -1,13 +1,15 @@
 package qouteall.imm_ptl.core.mixin.common.chunk_sync;
 
-import net.minecraft.server.level.ChunkTaskPriorityQueueSorter;
-import net.minecraft.util.thread.ProcessorMailbox;
-import net.minecraft.util.thread.StrictQueue;
+// TODO: ChunkTaskPriorityQueueSorter and ProcessorMailbox removed in MC 26.2
+// The mailbox concept no longer exists. This accessor needs re-implementation.
+// // ChunkTaskPriorityQueueSorter removed in MC 26.2
+// // ProcessorMailbox removed in MC 26.2
+// import net.minecraft.util.thread.StrictQueue;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-@Mixin(ChunkTaskPriorityQueueSorter.class)
+// @Mixin(ChunkTaskPriorityQueueSorter.class)
 public interface IEChunkTaskPriorityQueueSorter {
-    @Accessor("mailbox")
-    ProcessorMailbox<StrictQueue.IntRunnable> ip_getMailBox();
+//    @Accessor("mailbox")
+//    ProcessorMailbox<StrictQueue.IntRunnable> ip_getMailBox();
 }

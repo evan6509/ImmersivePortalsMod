@@ -14,7 +14,7 @@ import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.progress.ChunkProgressListener;
+import net.minecraft.server.level.progress.LevelLoadListener;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.thread.BlockableEventLoop;
 import net.minecraft.world.level.StructureManager;
@@ -31,8 +31,11 @@ import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
 import net.minecraft.world.level.chunk.LightChunkGetter;
 import net.minecraft.world.level.entity.ChunkStatusUpdateListener;
 import net.minecraft.world.level.levelgen.DensityFunction;
+import net.minecraft.world.level.levelgen.DensityFunctions;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+import net.minecraft.world.level.levelgen.NoiseRouter;
+import net.minecraft.world.level.levelgen.Noises;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
@@ -41,6 +44,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import net.minecraft.world.level.storage.LevelStorageSource;
 import org.jetbrains.annotations.NotNull;
+import qouteall.imm_ptl.core.miscellaneous.IPVanillaCopy;
 import qouteall.imm_ptl.peripheral.mixin.common.alternate_dimension.IEChunkAccess_AlternateDim;
 import qouteall.imm_ptl.peripheral.mixin.common.alternate_dimension.IEChunkGenerator_AlternateDim;
 import qouteall.imm_ptl.peripheral.mixin.common.alternate_dimension.IENoiseRouterData;
@@ -54,7 +58,7 @@ import java.util.stream.Stream;
 
 /**
  * It extends NoiseBasedChunkGenerator, because in
- * {@link ChunkMap#ChunkMap(ServerLevel, LevelStorageSource.LevelStorageAccess, DataFixer, StructureTemplateManager, Executor, BlockableEventLoop, LightChunkGetter, ChunkGenerator, ChunkProgressListener, ChunkStatusUpdateListener, Supplier, int, boolean)}
+ * {@link ChunkMap#ChunkMap(ServerLevel, LevelStorageSource.LevelStorageAccess, DataFixer, StructureTemplateManager, Executor, BlockableEventLoop, LightChunkGetter, ChunkGenerator, LevelLoadListener, ChunkStatusUpdateListener, Supplier, int, boolean)}
  * it uses instanceof to initialize random source.
  */
 public class NormalSkylandGenerator extends NoiseBasedChunkGenerator {
@@ -76,7 +80,7 @@ public class NormalSkylandGenerator extends NoiseBasedChunkGenerator {
     private final HolderGetter<Biome> biomeHolderGetter;
     private final HolderGetter<DensityFunction> densityFunctionHolderGetter;
     private final HolderGetter<NormalNoise.NoiseParameters> noiseParametersHolderGetter;
-    private final long seed;
+    private long seed;
     
     public NormalSkylandGenerator(
         BiomeSource biomeSource,
@@ -130,7 +134,7 @@ public class NormalSkylandGenerator extends NoiseBasedChunkGenerator {
             intrinsicSkylandNGS.noiseSettings(),
             intrinsicSkylandNGS.defaultBlock(),
             intrinsicSkylandNGS.defaultFluid(),
-            IENoiseRouterData.ip_noNewCaves(
+            createSkylandNoiseRouter(
                 densityFunctionHolderGetter,
                 noiseParametersHolderGetter,
                 IENoiseRouterData.ip_slideEndLike(IENoiseRouterData.ip_getFunction(
@@ -178,6 +182,38 @@ public class NormalSkylandGenerator extends NoiseBasedChunkGenerator {
         
         return result;
     }
+
+    /**
+     * Preserve the old noNewCaves router's overworld climate for biome selection.
+     * The 26.2 floating-islands router zeros those climate fields.
+     */
+    @IPVanillaCopy
+    private static NoiseRouter createSkylandNoiseRouter(
+        HolderGetter<DensityFunction> densityFunctions,
+        HolderGetter<NormalNoise.NoiseParameters> noiseParameters,
+        DensityFunction density
+    ) {
+        DensityFunction shiftX = IENoiseRouterData.ip_getFunction(
+            densityFunctions, IENoiseRouterData.get_SHIFT_X()
+        );
+        DensityFunction shiftZ = IENoiseRouterData.ip_getFunction(
+            densityFunctions, IENoiseRouterData.get_SHIFT_Z()
+        );
+        DensityFunction temperature = DensityFunctions.shiftedNoise2d(
+            shiftX, shiftZ, 0.25, noiseParameters.getOrThrow(Noises.TEMPERATURE)
+        );
+        DensityFunction vegetation = DensityFunctions.shiftedNoise2d(
+            shiftX, shiftZ, 0.25, noiseParameters.getOrThrow(Noises.VEGETATION)
+        );
+        DensityFunction zero = DensityFunctions.zero();
+        return new NoiseRouter(
+            zero, zero, zero, zero,
+            temperature, vegetation,
+            zero, zero, zero, zero,
+            zero, IENoiseRouterData.ip_postProcess(density),
+            zero, zero, zero
+        );
+    }
     
     private final NoiseBasedChunkGenerator delegate;
     
@@ -203,13 +239,21 @@ public class NormalSkylandGenerator extends NoiseBasedChunkGenerator {
     
     @Override
     public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> structureSetLookup, RandomState randomState, long seed) {
+        // Bundled dimension JSON cannot embed the world's seed. ChunkMap provides it here,
+        // before biome/noise generation begins, including when an existing world is reopened.
+        this.seed = seed;
+        delegatedRandomState = RandomState.create(
+            delegate.generatorSettings().value(),
+            (HolderLookup.RegistryLookup<NormalNoise.NoiseParameters>) noiseParametersHolderGetter,
+            seed
+        );
         // filter the mineshaft out
         // cannot use HolderLookup.filterElements because it does not provide id in predicate
         HolderLookup<StructureSet> structureSetLookupDelegate = new HolderLookup<StructureSet>() {
             @Override
             public Stream<Holder.Reference<StructureSet>> listElements() {
                 return structureSetLookup.listElements().filter(
-                    holder -> !holder.key().location().getPath().equals("mineshafts")
+                    holder -> !holder.key().identifier().getPath().equals("mineshafts")
                 );
             }
             

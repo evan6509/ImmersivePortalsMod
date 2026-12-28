@@ -4,7 +4,7 @@ import com.mojang.logging.LogUtils;
 import me.shedaniel.autoconfig.AutoConfig;
 import me.shedaniel.autoconfig.serializer.GsonConfigSerializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityType;
 import org.slf4j.Logger;
@@ -51,7 +51,8 @@ import qouteall.imm_ptl.core.teleportation.ServerTeleportationManager;
 import qouteall.imm_ptl.peripheral.platform_specific.IPFeatureControl;
 import qouteall.q_misc_util.Helper;
 
-import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.BiConsumer;
 
@@ -130,17 +131,7 @@ public class IPModMain {
     private static void loadConfig() {
         // upgrade old config
         Path gameDir = O_O.getGameDir();
-        File oldConfigFile = gameDir.resolve("config").resolve("immersive_portals_fabric.json").toFile();
-        if (oldConfigFile.exists()) {
-            File dest = gameDir.resolve("config").resolve("immersive_portals.json").toFile();
-            boolean succeeded = oldConfigFile.renameTo(dest);
-            if (succeeded) {
-                Helper.log("Upgraded old config file");
-            }
-            else {
-                Helper.err("Failed to upgrade old config file");
-            }
-        }
+        migrateLegacyConfig(gameDir.resolve("config"));
         
         Helper.log("Loading Immersive Portals config");
         IPGlobal.configHolder = AutoConfig.register(IPConfig.class, GsonConfigSerializer::new);
@@ -151,15 +142,31 @@ public class IPModMain {
         IPConfig ipConfig = IPConfig.getConfig();
         ipConfig.onConfigChanged();
     }
+
+    public static void migrateLegacyConfig(Path configDirectory) {
+        Path legacy = configDirectory.resolve("immersive_portals_fabric.json");
+        Path current = configDirectory.resolve("immersive_portals.json");
+        if (!Files.isRegularFile(legacy) || Files.exists(current)) {
+            return;
+        }
+        try {
+            // No REPLACE_EXISTING: a current file created concurrently wins too.
+            Files.move(legacy, current);
+            Helper.log("Upgraded old config file");
+        }
+        catch (IOException e) {
+            LOGGER.warn("Could not migrate legacy config; leaving it in place", e);
+        }
+    }
     
-    public static void registerBlocks(BiConsumer<ResourceLocation, PortalPlaceholderBlock> regFunc) {
+    public static void registerBlocks(BiConsumer<Identifier, PortalPlaceholderBlock> regFunc) {
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "nether_portal_block"),
+            PortalPlaceholderBlock.ID.identifier(),
             PortalPlaceholderBlock.instance
         );
     }
     
-    public static void registerEntityTypes(BiConsumer<ResourceLocation, EntityType<?>> regFunc) {
+    public static void registerEntityTypes(BiConsumer<Identifier, EntityType<?>> regFunc) {
         
         regFunc.accept(
             McHelper.newResourceLocation("immersive_portals", "portal"),

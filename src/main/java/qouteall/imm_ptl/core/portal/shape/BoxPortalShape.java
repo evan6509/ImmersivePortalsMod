@@ -10,7 +10,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import qouteall.imm_ptl.core.IPGlobal;
-import qouteall.imm_ptl.core.collision.CollisionHelper;
 import qouteall.imm_ptl.core.collision.PortalCollisionHandler;
 import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.portal.animation.UnilateralPortalState;
@@ -22,6 +21,9 @@ import qouteall.q_misc_util.my_util.Plane;
 import qouteall.q_misc_util.my_util.Range;
 import qouteall.q_misc_util.my_util.RayTraceResult;
 import qouteall.q_misc_util.my_util.TriangleConsumer;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public final class BoxPortalShape implements PortalShape {
     
@@ -40,7 +42,7 @@ public final class BoxPortalShape implements PortalShape {
     }
     
     private static BoxPortalShape deserialize(CompoundTag tag) {
-        boolean facingOutwards1 = tag.getBoolean("facingOutwards");
+        boolean facingOutwards1 = tag.getBooleanOr("facingOutwards", true);
         if (facingOutwards1) {
             return FACING_OUTWARDS;
         }
@@ -304,62 +306,56 @@ public final class BoxPortalShape implements PortalShape {
     }
     
     @Override
-    public @Nullable AABB transformEntityActiveCollisionBox(Portal portal, AABB box, Entity entity) {
+    public List<Plane> getEntityActiveCollisionPlanes(Portal portal, Entity entity) {
         Vec3 eyePos = entity.getEyePosition(1);
         UnilateralPortalState thisSideState = portal.getThisSideState();
         Vec3 localEyePos = thisSideState.transformGlobalToLocal(eyePos);
         
-        AABB currBox = box;
+        List<Plane> planes = new ArrayList<>(3);
         
-        if (currBox != null && localEyePos.x() < -thisSideState.width() / 2) {
-            currBox = CollisionHelper.clipBox(
-                currBox,
+        if (localEyePos.x() < -thisSideState.width() / 2) {
+            planes.add(new Plane(
                 thisSideState.transformLocalToGlobal(new Vec3(-thisSideState.width() / 2, 0, 0)),
                 thisSideState.transformVecLocalToGlobal(new Vec3(-1, 0, 0))
-            );
+            ));
         }
         
-        if (currBox != null && localEyePos.x() > thisSideState.width() / 2) {
-            currBox = CollisionHelper.clipBox(
-                currBox,
+        if (localEyePos.x() > thisSideState.width() / 2) {
+            planes.add(new Plane(
                 thisSideState.transformLocalToGlobal(new Vec3(thisSideState.width() / 2, 0, 0)),
                 thisSideState.transformVecLocalToGlobal(new Vec3(1, 0, 0))
-            );
+            ));
         }
         
-        if (currBox != null && localEyePos.y() < -thisSideState.height() / 2) {
-            currBox = CollisionHelper.clipBox(
-                currBox,
+        if (localEyePos.y() < -thisSideState.height() / 2) {
+            planes.add(new Plane(
                 thisSideState.transformLocalToGlobal(new Vec3(0, -thisSideState.height() / 2, 0)),
                 thisSideState.transformVecLocalToGlobal(new Vec3(0, -1, 0))
-            );
+            ));
         }
         
-        if (currBox != null && localEyePos.y() > thisSideState.height() / 2) {
-            currBox = CollisionHelper.clipBox(
-                currBox,
+        if (localEyePos.y() > thisSideState.height() / 2) {
+            planes.add(new Plane(
                 thisSideState.transformLocalToGlobal(new Vec3(0, thisSideState.height() / 2, 0)),
                 thisSideState.transformVecLocalToGlobal(new Vec3(0, 1, 0))
-            );
+            ));
         }
         
-        if (currBox != null && localEyePos.z() < -thisSideState.thickness() / 2) {
-            currBox = CollisionHelper.clipBox(
-                currBox,
+        if (localEyePos.z() < -thisSideState.thickness() / 2) {
+            planes.add(new Plane(
                 thisSideState.transformLocalToGlobal(new Vec3(0, 0, -thisSideState.thickness() / 2)),
                 thisSideState.transformVecLocalToGlobal(new Vec3(0, 0, -1))
-            );
+            ));
         }
         
-        if (currBox != null && localEyePos.z() > thisSideState.thickness() / 2) {
-            currBox = CollisionHelper.clipBox(
-                currBox,
+        if (localEyePos.z() > thisSideState.thickness() / 2) {
+            planes.add(new Plane(
                 thisSideState.transformLocalToGlobal(new Vec3(0, 0, thisSideState.thickness() / 2)),
                 thisSideState.transformVecLocalToGlobal(new Vec3(0, 0, 1))
-            );
+            ));
         }
         
-        return currBox;
+        return planes;
     }
     
     @Override
@@ -424,14 +420,9 @@ public final class BoxPortalShape implements PortalShape {
         float hy = (float) ((innerSectionRange.hInclusive.y() + 1) * 16 - cameraPos.y);
         float hz = (float) ((innerSectionRange.hInclusive.z() + 1) * 16 - cameraPos.z);
         
-        return (minX, minY, minZ, maxX, maxY, maxZ) -> {
-            float midX = (minX + maxX) / 2;
-            float midY = (minY + maxY) / 2;
-            float midZ = (minZ + maxZ) / 2;
-            
-            return !(midX > lx && midX < hx &&
-                midY > ly && midY < hy &&
-                midZ > lz && midZ < hz);
-        };
+        // The section tree also tests large parent nodes. Their centers
+        // can lie outside the box while their children are visible inside.
+        return (minX, minY, minZ, maxX, maxY, maxZ) ->
+            maxX <= lx || minX >= hx || maxY <= ly || minY >= hy || maxZ <= lz || minZ >= hz;
     }
 }

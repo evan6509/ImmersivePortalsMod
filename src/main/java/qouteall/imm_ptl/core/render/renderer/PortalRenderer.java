@@ -1,11 +1,11 @@
 package qouteall.imm_ptl.core.render.renderer;
 
-import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.opengl.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.EventFactory;
-import net.minecraft.client.GraphicsStatus;
+import net.minecraft.client.GraphicsPreset;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -19,10 +19,7 @@ import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.IPCGlobal;
 import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.compat.IPModInfoChecking;
-import qouteall.imm_ptl.core.compat.iris_compatibility.ExperimentalIrisPortalRenderer;
-import qouteall.imm_ptl.core.compat.iris_compatibility.IrisCompatibilityPortalRenderer;
 import qouteall.imm_ptl.core.compat.iris_compatibility.IrisInterface;
-import qouteall.imm_ptl.core.compat.iris_compatibility.IrisPortalRenderer;
 import qouteall.imm_ptl.core.portal.Mirror;
 import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage;
@@ -84,13 +81,18 @@ public abstract class PortalRenderer {
     public abstract boolean replaceFrameBufferClearing();
     
     protected List<Portal> getPortalsToRender(Matrix4f modelView) {
+        return getPortalsToRender(modelView,
+            client.gameRenderer.gameRenderState().levelRenderState.cameraRenderState.projectionMatrix);
+    }
+    
+    /**
+     * @return The portals of the current world visible to the current camera, nearest first.
+     */
+    public static List<Portal> getPortalsToRender(Matrix4f modelView, Matrix4f projection) {
         Supplier<Frustum> frustumSupplier = Helper.cached(() -> {
-            Frustum frustum = new Frustum(
-                modelView,
-                RenderSystem.getProjectionMatrix()
-            );
+            Frustum frustum = new Frustum(modelView, projection);
             
-            Vec3 cameraPos = client.gameRenderer.getMainCamera().getPosition();
+            Vec3 cameraPos = client.gameRenderer.mainCamera().position();
             frustum.prepare(cameraPos.x, cameraPos.y, cameraPos.z);
             
             return frustum;
@@ -212,7 +214,7 @@ public abstract class PortalRenderer {
         invokeWorldRendering(
             new WorldRenderInfo.Builder()
                 .setWorld(newWorld)
-                .setCameraPos(PortalRendering.getRenderingCameraPos())
+                .setCameraPos(portal.transformPoint(CHelper.getCurrentCameraPos()))
                 .setCameraTransformation(portal.getAdditionalCameraTransformation())
                 .setOverwriteCameraTransformation(false)
                 .setDescription(portal.getDiscriminator())
@@ -224,12 +226,6 @@ public abstract class PortalRenderer {
         );
         
         PortalRendering.onEndPortalWorldRendering();
-        
-        GlStateManager._enableDepthTest();
-        
-        MyRenderHelper.restoreViewPort();
-        
-        
     }
     
     private static int getPortalRenderDistance(Portal portal) {
@@ -315,7 +311,7 @@ public abstract class PortalRenderer {
             return;
         }
         
-        if (Minecraft.getInstance().options.graphicsMode().get() == GraphicsStatus.FABULOUS) {
+        if (Minecraft.getInstance().options.graphicsPreset().get() == GraphicsPreset.FABULOUS) {
             if (!fabulousWarned) {
                 fabulousWarned = true;
                 CHelper.printChat(Component.translatable("imm_ptl.fabulous_warning"));
@@ -326,18 +322,11 @@ public abstract class PortalRenderer {
         
         if (IrisInterface.invoker.isIrisPresent()) {
             if (IrisInterface.invoker.isShaders()) {
-                if (IPCGlobal.experimentalIrisPortalRenderer) {
-                    switchRenderer(ExperimentalIrisPortalRenderer.instance);
+                PortalRenderer irisRenderer = IrisInterface.invoker.getPortalRenderer();
+                if (irisRenderer != null) {
+                    switchRenderer(irisRenderer);
                     return;
                 }
-                
-                switch (IPGlobal.renderMode) {
-                    case normal -> switchRenderer(IrisPortalRenderer.instance);
-                    case compatibility -> switchRenderer(IrisCompatibilityPortalRenderer.instance);
-                    case debug -> switchRenderer(IrisCompatibilityPortalRenderer.debugModeInstance);
-                    case none -> switchRenderer(IPCGlobal.rendererDummy);
-                }
-                return;
             }
         }
         

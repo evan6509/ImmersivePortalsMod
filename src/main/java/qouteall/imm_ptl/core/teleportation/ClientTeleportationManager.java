@@ -4,10 +4,13 @@ import com.mojang.logging.LogUtils;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
 import net.minecraft.resources.ResourceKey;
@@ -30,11 +33,16 @@ import qouteall.imm_ptl.core.collision.CollisionHelper;
 import qouteall.imm_ptl.core.collision.PortalCollisionHandler;
 import qouteall.imm_ptl.core.compat.GravityChangerInterface;
 import qouteall.imm_ptl.core.ducks.IEAbstractClientPlayer;
+import qouteall.imm_ptl.core.ducks.IECamera;
 import qouteall.imm_ptl.core.ducks.IEClientPlayNetworkHandler;
+import qouteall.imm_ptl.core.ducks.IEClientWorld;
 import qouteall.imm_ptl.core.ducks.IEEntity;
+import qouteall.imm_ptl.core.ducks.IEGameRenderState;
 import qouteall.imm_ptl.core.ducks.IEGameRenderer;
 import qouteall.imm_ptl.core.ducks.IEMinecraftClient;
 import qouteall.imm_ptl.core.ducks.IEParticleManager;
+import qouteall.imm_ptl.core.ducks.IEWorldRenderer;
+import qouteall.imm_ptl.core.mixin.client.accessor.IEGameRenderer_Accessor;
 import qouteall.imm_ptl.core.network.ImmPtlNetworking;
 import qouteall.imm_ptl.core.network.PacketRedirectionClient;
 import qouteall.imm_ptl.core.platform_specific.O_O;
@@ -44,7 +52,9 @@ import qouteall.imm_ptl.core.portal.animation.ClientPortalAnimationManagement;
 import qouteall.imm_ptl.core.portal.animation.StableClientTimer;
 import qouteall.imm_ptl.core.render.FrontClipping;
 import qouteall.imm_ptl.core.render.MyGameRenderer;
+import qouteall.imm_ptl.core.render.SinglePortalView;
 import qouteall.imm_ptl.core.render.TransformationManager;
+import qouteall.imm_ptl.core.render.context_management.DimensionRenderHelper;
 import qouteall.imm_ptl.core.render.context_management.FogRendererContext;
 import qouteall.imm_ptl.core.render.context_management.RenderStates;
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
@@ -139,9 +149,7 @@ public class ClientTeleportationManager {
             return;
         }
         
-        client.getProfiler().push("ip_teleport");
-        
-        ClientPortalAnimationManagement.foreachCustomAnimatedPortals(
+    ClientPortalAnimationManagement.foreachCustomAnimatedPortals(
             portal -> {
                 // update teleportation-related data
                 PortalExtension.forClusterPortals(
@@ -199,7 +207,6 @@ public class ClientTeleportationManager {
         lastRecordStableTickTime = StableClientTimer.getStableTickTime();
         lastRecordStablePartialTicks = StableClientTimer.getStablePartialTicks();
         
-        client.getProfiler().pop();
     }
     
     private static record TeleportationRec(
@@ -291,9 +298,7 @@ public class ClientTeleportationManager {
             Portal portal = teleportation.portal();
             Vec3 collidingPos = teleportation.worldCollisionPoint();
             
-            client.getProfiler().push("portal_teleport");
             teleportPlayer(teleportation, partialTicks);
-            client.getProfiler().pop();
             
             boolean allowOverlappedTeleport = portal.respectParallelOrientedPortal();
             
@@ -347,9 +352,9 @@ public class ClientTeleportationManager {
         ClientLevel fromWorld = client.level;
         ResourceKey<Level> fromDimension = fromWorld.dimension();
         
+        ClientLevel toWorld = ClientWorldLoader.getWorld(toDimension);
+        SinglePortalView.onPlayerCrossing(portal, fromWorld, thisTickEyePos, toWorld, newThisTickEyePos);
         if (fromDimension != toDimension) {
-            ClientLevel toWorld = ClientWorldLoader.getWorld(toDimension);
-            
             changePlayerDimension(player, fromWorld, toWorld, newThisTickEyePos);
         }
         
@@ -369,7 +374,7 @@ public class ClientTeleportationManager {
         
         ScaleUtils.onClientPlayerTeleported(portal);
         
-        player.connection.send(ClientPlayNetworking.createC2SPacket(
+        player.connection.send(ClientPlayNetworking.createServerboundPacket(
             new ImmPtlNetworking.TeleportPacket(
                 PortalAPI.clientDimKeyToInt(fromDimension),
                 thisTickEyePos,
@@ -430,7 +435,7 @@ public class ClientTeleportationManager {
     }
     
     public static void forceTeleportPlayer(ResourceKey<Level> toDimension, Vec3 destination) {
-        LOGGER.info("client player force teleported {} {}", toDimension.location(), destination);
+        LOGGER.info("client player force teleported {} {}", toDimension.identifier(), destination);
         
         ClientLevel fromWorld = client.level;
         assert fromWorld != null;
@@ -462,11 +467,19 @@ public class ClientTeleportationManager {
         Validate.isTrue(!FrontClipping.isClippingEnabled);
         Validate.isTrue(!PacketRedirectionClient.getIsProcessingRedirectedMessage());
         
-        Entity vehicle = player.getVehicle();
-        player.unRide();
-        
         ResourceKey<Level> toDimension = toWorld.dimension();
         ResourceKey<Level> fromDimension = fromWorld.dimension();
+
+        LevelRenderer destinationRenderer = ClientWorldLoader.getWorldRenderer(toDimension);
+        LevelExtractor destinationExtractor = ((IEClientWorld) toWorld).ip_getLevelExtractor();
+        Validate.notNull(destinationExtractor, "destination level extractor is missing");
+
+        DimensionRenderHelper previousRenderHelper = ClientWorldLoader.getDimensionRenderHelper(fromDimension);
+        DimensionRenderHelper destinationRenderHelper = ClientWorldLoader.getDimensionRenderHelper(toDimension);
+
+        Entity vehicle = player.getVehicle();
+        Vec3 vehicleOffset = vehicle == null ? null : McHelper.getVehicleOffsetFromPassenger(vehicle, player);
+        player.unRide();
         
         ((IEClientPlayNetworkHandler) client.getConnection()).ip_setWorld(toWorld);
         
@@ -483,40 +496,48 @@ public class ClientTeleportationManager {
         ((IEAbstractClientPlayer) player).ip_setClientLevel(toWorld);
         
         IEGameRenderer gameRenderer = (IEGameRenderer) Minecraft.getInstance().gameRenderer;
-        gameRenderer.ip_setLightmapTextureManager(ClientWorldLoader
-            .getDimensionRenderHelper(toDimension).lightmapTexture);
+        gameRenderer.ip_setLightmapTextureManager(destinationRenderHelper.lightmapTexture);
+        previousRenderHelper.takeLightmapOwnership();
         
         client.level = toWorld;
-        ((IEMinecraftClient) client).ip_setWorldRenderer(
-            ClientWorldLoader.getWorldRenderer(toDimension)
+        ((IEMinecraftClient) client).ip_setWorldRenderer(destinationRenderer);
+        ((IEMinecraftClient) client).ip_setLevelExtractor(destinationExtractor);
+        ((IEGameRenderState) client.gameRenderer.gameRenderState()).ip_setLevelRenderState(
+            ((IEWorldRenderer) destinationRenderer).ip_getLevelRenderState()
         );
+
+        client.gameRenderer.setLevel(toWorld);
+        Camera camera = client.gameRenderer.mainCamera();
+        ((IECamera) camera).portal_setPos(newEyePos);
+        camera.attributeProbe().reset();
+        camera.attributeProbe().tick(toWorld, newEyePos);
+        ((IEGameRenderer_Accessor) client.gameRenderer).ip_getLightmapRenderStateExtractor().tick();
         
         if (client.particleEngine != null) {
             // avoid clearing all particles
             ((IEParticleManager) client.particleEngine).ip_setWorld(toWorld);
         }
         
-        client.getBlockEntityRenderDispatcher().setLevel(toWorld);
+        // client.getBlockEntityRenderDispatcher().setLevel(toWorld); // MC 26.2: API removed
         
         if (vehicle != null) {
-            Vec3 offset = McHelper.getVehicleOffsetFromPassenger(vehicle, player);
-            Vec3 vehiclePos = player.position().add(offset);
+            Vec3 vehiclePos = player.position().add(vehicleOffset);
             moveClientEntityAcrossDimension(
                 vehicle, toWorld,
                 vehiclePos
             );
             McHelper.setPosAndLastTickPos(
                 vehicle,
-                player.position().add(offset),
-                McHelper.lastTickPosOf(player).add(offset)
+                player.position().add(vehicleOffset),
+                McHelper.lastTickPosOf(player).add(vehicleOffset)
             );
-            player.startRiding(vehicle, true);
+            player.startRiding(vehicle, true, false);
         }
         
         Helper.log(String.format(
             "Client Changed Dimension from %s to %s time: %s age: %s",
-            fromDimension.location(),
-            toDimension.location(),
+            fromDimension.identifier(),
+            toDimension.identifier(),
             tickTimeForTeleportation,
             player.tickCount
         ));
@@ -634,7 +655,7 @@ public class ClientTeleportationManager {
             return;
         }
         
-        Vec3 levitationVec = Vec3.atLowerCornerOf(levitationDir.getNormal());
+        Vec3 levitationVec = Vec3.atLowerCornerOf(levitationDir.getUnitVec3i());
         
         Vec3 offset = levitationVec.scale(delta);
         
@@ -709,12 +730,6 @@ public class ClientTeleportationManager {
             }
             
             // both of them are important for Minecart
-            entity.setPos(pos);
-            entity.lerpTo(
-                pos.x, pos.y, pos.z,
-                entity.getYRot(), entity.getXRot(),
-                0
-            );
             entity.setPos(pos);
         }
     }

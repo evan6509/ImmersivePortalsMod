@@ -11,15 +11,16 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.EndPortalBlock;
-import net.minecraft.world.level.dimension.end.EndDragonFight;
+import net.minecraft.world.level.dimension.end.EnderDragonFight;
 import net.minecraft.world.level.levelgen.feature.EndPlatformFeature;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -85,10 +86,10 @@ public class EndPortalEntity extends Portal {
         
         // for toObsidianPlatform mode, if the platform does not get generated before
         // going through portal, the player may fall into void
-        doCreateEndPlatform(world);
+        doCreateEndPlatform(endDim);
         
         // update dragon fight info
-        EndDragonFight dragonFight = world.getDragonFight();
+        EnderDragonFight dragonFight = endDim.getDragonFight();
         if (dragonFight == null) {
             return;
         }
@@ -102,7 +103,7 @@ public class EndPortalEntity extends Portal {
      */
     private static void doCreateEndPlatform(ServerLevel world) {
         EndPlatformFeature.createEndPlatform(
-            world, BlockPos.containing(ServerLevel.END_SPAWN_POINT.getBottomCenter()).below(),
+            world, ServerLevel.END_SPAWN_POINT.below(),
             true
         );
     }
@@ -147,7 +148,7 @@ public class EndPortalEntity extends Portal {
         
         Vec3 portalCenter = thisSideBox.getCenter();
         
-        EndPortalEntity portal = EndPortalEntity.ENTITY_TYPE.create(world);
+        EndPortalEntity portal = EndPortalEntity.ENTITY_TYPE.create(world, EntitySpawnReason.COMMAND);
         assert portal != null;
         
         portal.setOriginPos(portalCenter);
@@ -263,7 +264,7 @@ public class EndPortalEntity extends Portal {
             );
         }
         
-        MinecraftServer server = getServer();
+        MinecraftServer server = level().getServer();
         assert server != null;
         ServerLevel endWorld = server.getLevel(Level.END);
         if (endWorld != null) {
@@ -342,7 +343,7 @@ public class EndPortalEntity extends Portal {
         if (!level().isClientSide()) {
             if (entity instanceof ServerPlayer) {
                 if (IPGlobal.endPortalMode == IPGlobal.EndPortalMode.toObsidianPlatform) {
-                    MinecraftServer server = getServer();
+                    MinecraftServer server = level().getServer();
                     assert server != null;
                     ServerLevel endWorld = server.getLevel(Level.END);
                     if (endWorld != null) {

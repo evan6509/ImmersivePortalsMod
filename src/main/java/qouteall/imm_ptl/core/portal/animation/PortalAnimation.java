@@ -4,7 +4,8 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import org.apache.commons.lang3.Validate;
@@ -63,91 +64,67 @@ public class PortalAnimation {
     public PortalState clientCurrentFramePortalState;
     public long clientCurrentFramePortalStateCounter = -1;
     
-    public void readFromTag(CompoundTag tag) {
-        if (tag.contains("animation")) {
-            defaultAnimation = DefaultPortalAnimation.fromNbt(tag.getCompound("animation"));
-        }
-        else if (tag.contains("defaultAnimation")) {
-            defaultAnimation = DefaultPortalAnimation.fromNbt(tag.getCompound("defaultAnimation"));
-        }
-        else {
-            defaultAnimation = DefaultPortalAnimation.createDefault();
-        }
+    public void readFromTag(ValueInput tag) {
+        defaultAnimation = tag.read("animation", CompoundTag.CODEC)
+            .or(() -> tag.read("defaultAnimation", CompoundTag.CODEC))
+            .map(DefaultPortalAnimation::fromNbt)
+            .orElseGet(DefaultPortalAnimation::createDefault);
         
-        if (tag.contains("thisSideAnimations")) {
-            ListTag listTag = tag.getList("thisSideAnimations", 10);
-            thisSideAnimations = Helper.listTagToList(listTag, PortalAnimationDriver::fromTag);
-        }
-        else {
-            thisSideAnimations.clear();
-        }
+        tag.list("thisSideAnimations", CompoundTag.CODEC).ifPresentOrElse(list -> {
+            thisSideAnimations = new ArrayList<>();
+            for (CompoundTag ct : list) {
+                PortalAnimationDriver d = PortalAnimationDriver.fromTag(ct);
+                if (d != null) {
+                    thisSideAnimations.add(d);
+                }
+            }
+        }, () -> thisSideAnimations.clear());
         
-        if (tag.contains("otherSideAnimations")) {
-            ListTag listTag = tag.getList("otherSideAnimations", 10);
-            otherSideAnimations = Helper.listTagToList(listTag, PortalAnimationDriver::fromTag);
-        }
-        else {
-            otherSideAnimations.clear();
-        }
+        tag.list("otherSideAnimations", CompoundTag.CODEC).ifPresentOrElse(list -> {
+            otherSideAnimations = new ArrayList<>();
+            for (CompoundTag ct : list) {
+                PortalAnimationDriver d = PortalAnimationDriver.fromTag(ct);
+                if (d != null) {
+                    otherSideAnimations.add(d);
+                }
+            }
+        }, () -> otherSideAnimations.clear());
         
-        if (tag.contains("pauseTime")) {
-            pauseTime = tag.getLong("pauseTime");
-        }
-        else {
-            pauseTime = 0;
-        }
+        pauseTime = tag.getLongOr("pauseTime", 0L);
+        timeOffset = tag.getLongOr("timeOffset", 0L);
         
-        if (tag.contains("timeOffset")) {
-            timeOffset = tag.getLong("timeOffset");
-        }
-        else {
-            timeOffset = 0;
-        }
+        tag.read("thisSideReferenceState", CompoundTag.CODEC)
+            .ifPresentOrElse(c -> thisSideReferenceState = UnilateralPortalState.fromTag(c),
+                            () -> thisSideReferenceState = null);
         
-        if (tag.contains("thisSideReferenceState")) {
-            thisSideReferenceState = UnilateralPortalState.fromTag(tag.getCompound("thisSideReferenceState"));
-        }
-        else {
-            thisSideReferenceState = null;
-        }
+        tag.read("otherSideReferenceState", CompoundTag.CODEC)
+            .ifPresentOrElse(c -> otherSideReferenceState = UnilateralPortalState.fromTag(c),
+                            () -> otherSideReferenceState = null);
         
-        if (tag.contains("otherSideReferenceState")) {
-            otherSideReferenceState = UnilateralPortalState.fromTag(tag.getCompound("otherSideReferenceState"));
-        }
-        else {
-            otherSideReferenceState = null;
-        }
+        tag.read("pausedThisSideState", CompoundTag.CODEC)
+            .ifPresentOrElse(c -> pausedThisSideState = UnilateralPortalState.fromTag(c),
+                            () -> pausedThisSideState = null);
         
-        if (tag.contains("pausedThisSideState")) {
-            pausedThisSideState = UnilateralPortalState.fromTag(tag.getCompound("pausedThisSideState"));
-        }
-        else {
-            pausedThisSideState = null;
-        }
-        
-        if (tag.contains("pausedOtherSideState")) {
-            pausedOtherSideState = UnilateralPortalState.fromTag(tag.getCompound("pausedOtherSideState"));
-        }
-        else {
-            pausedOtherSideState = null;
-        }
+        tag.read("pausedOtherSideState", CompoundTag.CODEC)
+            .ifPresentOrElse(c -> pausedOtherSideState = UnilateralPortalState.fromTag(c),
+                            () -> pausedOtherSideState = null);
     }
     
-    public void writeToTag(CompoundTag tag) {
-        tag.put("defaultAnimation", defaultAnimation.toNbt());
+    public void writeToTag(ValueOutput tag) {
+        tag.store("defaultAnimation", CompoundTag.CODEC, defaultAnimation.toNbt());
         
         if (!thisSideAnimations.isEmpty()) {
-            tag.put(
-                "thisSideAnimations",
-                Helper.listToListTag(thisSideAnimations, PortalAnimationDriver::toTag)
-            );
+            var listWriter = tag.list("thisSideAnimations", CompoundTag.CODEC);
+            for (PortalAnimationDriver driver : thisSideAnimations) {
+                listWriter.add(driver.toTag());
+            }
         }
         
         if (!otherSideAnimations.isEmpty()) {
-            tag.put(
-                "otherSideAnimations",
-                Helper.listToListTag(otherSideAnimations, PortalAnimationDriver::toTag)
-            );
+            var listWriter = tag.list("otherSideAnimations", CompoundTag.CODEC);
+            for (PortalAnimationDriver driver : otherSideAnimations) {
+                listWriter.add(driver.toTag());
+            }
         }
         
         if (pauseTime != 0) {
@@ -158,17 +135,17 @@ public class PortalAnimation {
         }
         
         if (thisSideReferenceState != null) {
-            tag.put("thisSideReferenceState", thisSideReferenceState.toTag());
+            tag.store("thisSideReferenceState", CompoundTag.CODEC, thisSideReferenceState.toTag());
         }
         if (otherSideReferenceState != null) {
-            tag.put("otherSideReferenceState", otherSideReferenceState.toTag());
+            tag.store("otherSideReferenceState", CompoundTag.CODEC, otherSideReferenceState.toTag());
         }
         
         if (pausedThisSideState != null) {
-            tag.put("pausedThisSideState", pausedThisSideState.toTag());
+            tag.store("pausedThisSideState", CompoundTag.CODEC, pausedThisSideState.toTag());
         }
         if (pausedOtherSideState != null) {
-            tag.put("pausedOtherSideState", pausedOtherSideState.toTag());
+            tag.store("pausedOtherSideState", CompoundTag.CODEC, pausedOtherSideState.toTag());
         }
     }
     

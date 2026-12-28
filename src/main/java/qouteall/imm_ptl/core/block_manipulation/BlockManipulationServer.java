@@ -7,13 +7,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.network.protocol.game.ServerboundPickItemFromBlockPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
-import net.minecraft.util.Tuple;
+import org.apache.commons.lang3.tuple.Pair;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -67,7 +68,7 @@ public class BlockManipulationServer {
                 return true;
             });
     
-    private static boolean canPlayerReach(
+    public static boolean canPlayerReach(
         ResourceKey<Level> dimension,
         ServerPlayer player,
         BlockPos requestPos
@@ -97,12 +98,12 @@ public class BlockManipulationServer {
         );
     }
     
-    public static Tuple<BlockHitResult, ResourceKey<Level>> getHitResultForPlacing(
+    public static Pair<BlockHitResult, ResourceKey<Level>> getHitResultForPlacing(
         Level world,
         BlockHitResult blockHitResult
     ) {
         Direction side = blockHitResult.getDirection();
-        Vec3 sideVec = Vec3.atLowerCornerOf(side.getNormal());
+        Vec3 sideVec = Vec3.atLowerCornerOf(side.getUnitVec3i());
         BlockPos hitPos = blockHitResult.getBlockPos();
         Vec3 hitCenter = Vec3.atCenterOf(hitPos);
         
@@ -117,7 +118,7 @@ public class BlockManipulationServer {
         ).findFirst().orElse(null);
         
         if (portal == null) {
-            return new Tuple<>(blockHitResult, world.dimension());
+            return Pair.of(blockHitResult, world.dimension());
         }
         
         Vec3 newCenter = portal.transformPoint(hitCenter.add(sideVec.scale(0.501)));
@@ -130,10 +131,35 @@ public class BlockManipulationServer {
             blockHitResult.isInside()
         );
         
-        return new Tuple<>(newHitResult, portal.getDestDim());
+        return Pair.of(newHitResult, portal.getDestDim());
     }
     
     public static class RemoteCallables {
+        public static void processPickItemFromBlock(
+            ServerPlayer player, ResourceKey<Level> dimension,
+            BlockPos pos, boolean includeData
+        ) {
+            ServerLevel world = player.level().getServer().getLevel(dimension);
+            if (player.isRemoved() || world == null || !world.isLoaded(pos) ||
+                !canPlayerReach(dimension, player, pos)) {
+                return;
+            }
+
+            // Reuse vanilla picking, including creative-only block data and
+            // inventory rules. Inventory replies belong to the player's active
+            // world, so this context does not force packet redirection.
+            Context previous = REDIRECT_CONTEXT.get();
+            REDIRECT_CONTEXT.set(new Context(world, null));
+            try {
+                player.connection.handlePickItemFromBlock(
+                    new ServerboundPickItemFromBlockPacket(pos, includeData)
+                );
+            }
+            finally {
+                REDIRECT_CONTEXT.set(previous);
+            }
+        }
+
         /**
          * {@link qouteall.imm_ptl.core.mixin.client.interaction.MixinMultiPlayerGameMode#ip_redirectPacket}
          */
@@ -146,8 +172,8 @@ public class BlockManipulationServer {
             FriendlyByteBuf buf = IPMcHelper.bytesToBuf(packetBytes);
             ServerboundPlayerActionPacket packet = ServerboundPlayerActionPacket.STREAM_CODEC.decode(buf);
             
-            ServerLevel world = player.server.getLevel(dimension);
-            Validate.notNull(world, "missing %s", dimension.location());
+            ServerLevel world = player.level().getServer().getLevel(dimension);
+            Validate.notNull(world, "missing %s", dimension.identifier());
             
             withRedirect(
                 new Context(world, null),
@@ -169,8 +195,8 @@ public class BlockManipulationServer {
             FriendlyByteBuf buf = IPMcHelper.bytesToBuf(packetBytes);
             ServerboundUseItemOnPacket packet = ServerboundUseItemOnPacket.STREAM_CODEC.decode(buf);
             
-            ServerLevel world = player.server.getLevel(dimension);
-            Validate.notNull(world, "missing %s", dimension.location());
+            ServerLevel world = player.level().getServer().getLevel(dimension);
+            Validate.notNull(world, "missing %s", dimension.identifier());
             
             withRedirect(
                 new Context(world, packet.getHitResult()),
@@ -185,7 +211,7 @@ public class BlockManipulationServer {
     
     }
     
-    private static void withRedirect(
+    public static void withRedirect(
         Context context,
         Runnable runnable
     ) {
@@ -218,7 +244,7 @@ public class BlockManipulationServer {
         if (isAttackingAction(action)) {
             player.gameMode.handleBlockBreakAction(
                 blockPos, action, packet.getDirection(),
-                world.getMaxBuildHeight(), packet.getSequence()
+                world.getMaxY(), packet.getSequence()
             );
             player.connection.ackBlockChangesUpTo(packet.getSequence());
         }
@@ -264,7 +290,7 @@ public class BlockManipulationServer {
                 hand,
                 blockHitResult
             );
-            if (actionResult.shouldSwing()) {
+            if (actionResult instanceof InteractionResult.Success success && success.swingSource() == InteractionResult.SwingSource.SERVER) {
                 player.swing(hand, true);
             }
         }
@@ -276,7 +302,7 @@ public class BlockManipulationServer {
         );
         
         BlockPos offseted = blockPos.relative(direction);
-        if (offseted.getY() >= world.getMinBuildHeight() && offseted.getY() < world.getMaxBuildHeight()) {
+        if (offseted.getY() >= world.getMinY() && offseted.getY() < world.getMaxY()) {
             PacketRedirection.sendRedirectedMessage(
                 player,
                 dimension,

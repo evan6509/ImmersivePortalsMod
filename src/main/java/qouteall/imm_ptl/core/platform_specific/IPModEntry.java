@@ -6,6 +6,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import qouteall.imm_ptl.core.IPModMain;
 import qouteall.imm_ptl.core.compat.GravityChangerInterface;
+import qouteall.imm_ptl.core.compat.ReflectiveGravityInvoker;
 import qouteall.q_misc_util.Helper;
 
 public class IPModEntry implements ModInitializer {
@@ -29,9 +30,23 @@ public class IPModEntry implements ModInitializer {
             Helper.log("Dimensional Threading is not present");
         }
         
-        if (FabricLoader.getInstance().isModLoaded("gravity_changer_q")) {
-            GravityChangerInterface.invoker = new GravityChangerInterface.OnGravityChangerPresent();
+        if (FabricLoader.getInstance().isModLoaded("gravity_changer") ||
+            FabricLoader.getInstance().isModLoaded("gravity_changer_q")) {
             Helper.log("Gravity API is present");
+            try {
+                GravityChangerInterface.invoker = (GravityChangerInterface.Invoker)
+                    Class.forName("qouteall.imm_ptl.core.compat.GravityChangerInterfaceOnPresent")
+                        .getDeclaredConstructor().newInstance();
+            }
+            catch (Exception e) {
+                try {
+                    GravityChangerInterface.invoker = new ReflectiveGravityInvoker();
+                    Helper.log("Using attribute-based GravityChanger compatibility from the core build");
+                }
+                catch (ReflectiveOperationException failure) {
+                    throw new IllegalStateException("Unsupported GravityChanger API", failure);
+                }
+            }
         }
         else {
             Helper.log("Gravity API is not present");

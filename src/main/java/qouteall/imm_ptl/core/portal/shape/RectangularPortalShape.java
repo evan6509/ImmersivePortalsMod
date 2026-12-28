@@ -9,7 +9,6 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
-import qouteall.imm_ptl.core.collision.CollisionHelper;
 import qouteall.imm_ptl.core.collision.PortalCollisionHandler;
 import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.portal.animation.UnilateralPortalState;
@@ -21,6 +20,8 @@ import qouteall.q_misc_util.my_util.Plane;
 import qouteall.q_misc_util.my_util.Range;
 import qouteall.q_misc_util.my_util.RayTraceResult;
 import qouteall.q_misc_util.my_util.TriangleConsumer;
+
+import java.util.List;
 
 public final class RectangularPortalShape implements PortalShape {
     public static final RectangularPortalShape INSTANCE = new RectangularPortalShape();
@@ -149,6 +150,15 @@ public final class RectangularPortalShape implements PortalShape {
         final double w = Math.min(portalState.width(), 23333);
         final double h = Math.min(portalState.height(), 23333);
         
+        if (isGlobalPortal) {
+            // Stack connectors span the world. Keep the bounded mesh near the
+            // camera even millions of blocks from the connector's origin.
+            Vec3 x = portalState.getAxisW(), y = portalState.getAxisH();
+            double dx = (portalState.width() - w) / 2, dy = (portalState.height() - h) / 2;
+            portalOriginRelativeToCamera = portalOriginRelativeToCamera
+                .subtract(x.scale(Math.clamp(portalOriginRelativeToCamera.dot(x), -dx, dx)))
+                .subtract(y.scale(Math.clamp(portalOriginRelativeToCamera.dot(y), -dy, dy)));
+        }
         Vec3 localXAxis = portalState.getAxisW().scale(w / 2);
         Vec3 localYAxis = portalState.getAxisH().scale(h / 2);
         
@@ -267,9 +277,7 @@ public final class RectangularPortalShape implements PortalShape {
     }
     
     @Override
-    public @Nullable AABB transformEntityActiveCollisionBox(Portal portal, AABB box, Entity entity) {
-        return CollisionHelper.clipBox(
-            box, portal.getOriginPos(), portal.getNormal()
-        );
+    public List<Plane> getEntityActiveCollisionPlanes(Portal portal, Entity entity) {
+        return List.of(new Plane(portal.getOriginPos(), portal.getNormal()));
     }
 }

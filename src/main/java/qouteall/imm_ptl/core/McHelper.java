@@ -7,11 +7,13 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
-import net.minecraft.Util;
+import java.net.URI;
+import java.util.concurrent.ForkJoinPool;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.ClickEvent;
@@ -19,16 +21,20 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.util.AbortableIterationConsumer;
 import net.minecraft.util.Mth;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
@@ -37,8 +43,12 @@ import net.minecraft.world.level.entity.EntitySectionStorage;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.entity.LevelEntityGetter;
 import net.minecraft.world.level.storage.LevelStorageSource;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.Validate;
@@ -86,12 +96,12 @@ public class McHelper {
     
     public static final Placeholder placeholder = new Placeholder();
     
-    public static ResourceLocation newResourceLocation(String a, String b) {
-        return ResourceLocation.fromNamespaceAndPath(a, b);
+    public static Identifier newResourceLocation(String a, String b) {
+        return Identifier.fromNamespaceAndPath(a, b);
     }
     
-    public static ResourceLocation newResourceLocation(String a) {
-        return ResourceLocation.parse(a);
+    public static Identifier newResourceLocation(String a) {
+        return Identifier.parse(a);
     }
     
     @Deprecated
@@ -120,7 +130,7 @@ public class McHelper {
         String text
     ) {
         Helper.log(text);
-        player.displayClientMessage(Component.literal(text), false);
+        player.sendSystemMessage(Component.literal(text), false);
     }
     
     public static long getServerGameTime() {
@@ -165,7 +175,7 @@ public class McHelper {
                     };
                 }
             },
-            Util.backgroundExecutor()
+            ForkJoinPool.commonPool()
         );
         ServerTaskList.of(server).addTask(() -> {
             if (future.isDone()) {
@@ -239,8 +249,9 @@ public class McHelper {
     @SuppressWarnings("JavadocReference")
     @IPVanillaCopy
     public static int getPlayerLoadDistance(ServerPlayer player) {
-        assert player.getServer() != null;
-        int loadDistanceOnServer = getLoadDistanceOnServer(player.getServer());
+        MinecraftServer server = player.level().getServer();
+        assert server != null;
+        int loadDistanceOnServer = getLoadDistanceOnServer(server);
         return Mth.clamp(player.requestedViewDistance(), 2, loadDistanceOnServer);
     }
     
@@ -294,12 +305,22 @@ public class McHelper {
     
     /**
      * {@link Entity#positionRider(Entity)}
-     * TODO fix for non-default gravity
      */
     public static Vec3 getVehicleOffsetFromPassenger(Entity vehicle, Entity passenger) {
         Vec3 vehicleAttachmentPoint = passenger.getVehicleAttachmentPoint(vehicle);
-        
-        return vehicleAttachmentPoint;
+        Vec3 passengerAttachmentPoint = vehicle.getPassengerRidingPosition(passenger)
+            .subtract(vehicle.position());
+        // The unofficial GravityChanger port rotates both local attachments by
+        // the mount's gravity before positioning its rider.
+        Direction gravity = GravityChangerInterface.invoker.getGravityDirection(vehicle);
+        Vec3 worldVehicleAttachment = GravityChangerInterface.invoker.transformPlayerToWorld(
+            gravity, vehicleAttachmentPoint
+        );
+        Vec3 worldPassengerAttachment = GravityChangerInterface.invoker.transformPlayerToWorld(
+            gravity, passengerAttachmentPoint
+        );
+        // Invert Entity.positionRider: rider = mount + seat - rider attachment.
+        return worldVehicleAttachment.subtract(worldPassengerAttachment);
     }
     
     public static void adjustVehicle(Entity entity) {
@@ -318,10 +339,6 @@ public class McHelper {
         // minecarts, boats and LivingEntity use position interpolation
         // don't make interpolate, or it may interpolate into unloaded chunks
         vehicle.setPos(newVehiclePos.x(), newVehiclePos.y(), newVehiclePos.z());
-        vehicle.lerpTo(
-            newVehiclePos.x(), newVehiclePos.y(), newVehiclePos.z(),
-            vehicle.getYRot(), vehicle.getXRot(), 0
-        );
         
         McHelper.setPosAndLastTickPos(
             vehicle, newVehiclePos, newVehicleLastTickPos
@@ -335,7 +352,7 @@ public class McHelper {
         ResourceKey<Level> dimension,
         int x, int z
     ) {
-        ChunkHolder chunkHolder_ = getIEChunkMap(dimension).ip_getChunkHolder(ChunkPos.asLong(x, z));
+        ChunkHolder chunkHolder_ = getIEChunkMap(dimension).ip_getChunkHolder(ChunkPos.pack(x, z));
         if (chunkHolder_ == null) {
             return null;
         }
@@ -347,7 +364,7 @@ public class McHelper {
     ) {
         ChunkHolder chunkHolder_ = ((IEChunkMap) (
             (ServerChunkCache) world.getChunkSource()
-        ).chunkMap).ip_getChunkHolder(ChunkPos.asLong(x, z));
+        ).chunkMap).ip_getChunkHolder(ChunkPos.pack(x, z));
         if (chunkHolder_ == null) {
             return null;
         }
@@ -396,11 +413,17 @@ public class McHelper {
     
     
     public static Portal copyEntity(Portal portal) {
-        Portal newPortal = ((Portal) portal.getType().create(portal.level()));
+        Portal newPortal = ((Portal) portal.getType().create(portal.level(), EntitySpawnReason.COMMAND));
         
         Validate.notNull(newPortal);
         
-        newPortal.load(portal.saveWithoutId(new CompoundTag()));
+        TagValueOutput tagOutput = TagValueOutput.createWithoutContext(ProblemReporter.DISCARDING);
+        portal.saveWithoutId(tagOutput);
+        CompoundTag tag = tagOutput.buildResult();
+        ValueInput valueInput = TagValueInput.create(
+            ProblemReporter.DISCARDING, portal.level().registryAccess(), tag
+        );
+        newPortal.load(valueInput);
         return newPortal;
     }
     
@@ -410,7 +433,7 @@ public class McHelper {
      * Only check whether the region file exists now.
      */
     public static boolean getDoesRegionFileExist(ResourceKey<Level> toDimension, BlockPos toPos) {
-        ChunkPos chunkPos = new ChunkPos(toPos);
+        ChunkPos chunkPos = ChunkPos.containing(toPos);
         
         LevelStorageSource.LevelStorageAccess storageSource = MiscHelper.getServer().storageSource;
         
@@ -422,8 +445,8 @@ public class McHelper {
     
     public static MutableComponent getLinkText(String link) {
         return Component.literal(link).withStyle(
-            style -> style.withClickEvent(new ClickEvent(
-                ClickEvent.Action.OPEN_URL, link
+            style -> style.withClickEvent(new ClickEvent.OpenUrl(
+                URI.create(link)
             )).withUnderlined(true)
         );
     }
@@ -433,8 +456,16 @@ public class McHelper {
     }
     
     public static void invokeCommandAs(Entity commandSender, List<String> commandList) {
-        CommandSourceStack commandSource = commandSender.createCommandSourceStack().withPermission(2).withSuppressedOutput();
-        MinecraftServer server = commandSender.getServer();
+        CommandSourceStack commandSource;
+        if (commandSender instanceof ServerPlayer sp) {
+            commandSource = sp.createCommandSourceStack().withSuppressedOutput();
+        } else {
+            commandSource = commandSender.createCommandSourceStackForNameResolution(
+                (ServerLevel) commandSender.level()
+            ).withSuppressedOutput();
+        }
+        commandSource = commandSource.withPermission(LevelBasedPermissionSet.GAMEMASTER);
+        MinecraftServer server = commandSender.level().getServer();
         assert server != null;
         Commands commandManager = server.getCommands();
         
@@ -455,7 +486,7 @@ public class McHelper {
             return;
         }
         
-        entityTracker.broadcastAndSend(packet);
+        entityTracker.sendToTrackingPlayers((Packet<? super net.minecraft.network.protocol.game.ClientGamePacketListener>) packet);
     }
     
     //it's a little bit incorrect with corner glass pane
@@ -481,14 +512,14 @@ public class McHelper {
     
     public static boolean isServerChunkFullyLoaded(ServerLevel world, ChunkPos chunkPos) {
         LevelChunk chunk = getServerChunkIfPresent(
-            world.dimension(), chunkPos.x, chunkPos.z
+            world.dimension(), chunkPos.x(), chunkPos.z()
         );
         
         if (chunk == null) {
             return false;
         }
         
-        boolean entitiesLoaded = world.areEntitiesLoaded(chunkPos.toLong());
+        boolean entitiesLoaded = world.areEntitiesLoaded(chunkPos.pack());
         
         return entitiesLoaded;
     }
@@ -740,8 +771,8 @@ public class McHelper {
     }
     
     
-    public static ResourceLocation dimensionTypeId(ResourceKey<Level> dimType) {
-        return dimType.location();
+    public static Identifier dimensionTypeId(ResourceKey<Level> dimType) {
+        return dimType.identifier();
     }
     
     public static <T> String serializeToJson(T object, Codec<T> codec) {
@@ -808,7 +839,7 @@ public class McHelper {
             }
             
             for (ServerPlayer player : playerList) {
-                player.displayClientMessage(text, false);
+                player.sendSystemMessage(text, false);
             }
             
             return true;
@@ -852,7 +883,7 @@ public class McHelper {
     ) {
         ServerLevel world = server.getLevel(dim);
         if (world == null) {
-            throw new RuntimeException("Missing dimension " + dim.location());
+            throw new RuntimeException("Missing dimension " + dim.identifier());
         }
         return world;
     }
@@ -862,11 +893,11 @@ public class McHelper {
     }
     
     public static int getMinY(LevelAccessor world) {
-        return world.getMinBuildHeight();
+        return world.dimensionType().minY();
     }
     
     public static int getMaxYExclusive(LevelAccessor world) {
-        return world.getMaxBuildHeight();
+        return world.dimensionType().minY() + world.dimensionType().height();
     }
     
     public static int getMaxContentYExclusive(LevelAccessor world) {
@@ -874,11 +905,11 @@ public class McHelper {
     }
     
     public static int getMinSectionY(LevelAccessor world) {
-        return world.getMinSection();
+        return SectionPos.blockToSectionCoord(world.dimensionType().minY());
     }
     
     public static int getMaxSectionYExclusive(LevelAccessor world) {
-        return world.getMaxSection();
+        return SectionPos.blockToSectionCoord(world.dimensionType().minY() + world.dimensionType().height() - 1) + 1;
     }
     
     public static int getYSectionNumber(LevelAccessor world) {
@@ -893,7 +924,7 @@ public class McHelper {
         );
     }
     
-    public static String readTextResource(ResourceLocation identifier) {
+    public static String readTextResource(Identifier identifier) {
         String result = null;
         try {
             InputStream inputStream =
@@ -944,8 +975,8 @@ public class McHelper {
      * TODO possibly infer dimension name from dimension type
      */
     public static Component getDimensionName(ResourceKey<Level> dimension) {
-        String namespace = dimension.location().getNamespace();
-        String path = dimension.location().getPath();
+        String namespace = dimension.identifier().getNamespace();
+        String path = dimension.identifier().getPath();
         String translationkey = "dimension." + namespace + "." + path;
         MutableComponent component = Component.translatable(translationkey);
         
@@ -957,7 +988,7 @@ public class McHelper {
                     "imm_ptl.a_dimension_of",
                     modName != null ? modName : namespace
                 )
-                .append(" (" + dimension.location() + ")");
+                .append(" (" + dimension.identifier() + ")");
         }
         
         return component;

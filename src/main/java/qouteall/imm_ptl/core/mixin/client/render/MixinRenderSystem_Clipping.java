@@ -1,44 +1,9 @@
 package qouteall.imm_ptl.core.mixin.client.render;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.renderer.ShaderInstance;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import qouteall.imm_ptl.core.IPGlobal;
-import qouteall.imm_ptl.core.compat.iris_compatibility.IrisInterface;
-import qouteall.imm_ptl.core.render.CrossPortalEntityRenderer;
-import qouteall.imm_ptl.core.render.FrontClipping;
-import qouteall.imm_ptl.core.render.context_management.RenderStates;
-
-import java.util.function.Supplier;
-
-@Mixin(value = RenderSystem.class, remap = false)
-public class MixinRenderSystem_Clipping {
-    @Inject(
-        method = "Lcom/mojang/blaze3d/systems/RenderSystem;setShader(Ljava/util/function/Supplier;)V",
-        at = @At("RETURN")
-    )
-    private static void onSetShader(Supplier<ShaderInstance> supplier, CallbackInfo ci) {
-        if (IPGlobal.enableClippingMechanism) {
-            if (!IrisInterface.invoker.isIrisPresent()) {
-                if (CrossPortalEntityRenderer.isRenderingEntityNormally ||
-                    CrossPortalEntityRenderer.isRenderingEntityProjection
-                ) {
-                    FrontClipping.updateClippingEquationUniformForCurrentShader(true);
-                }
-                else if (RenderStates.isRenderingPortalWeather) {
-                    FrontClipping.updateClippingEquationUniformForCurrentShader(false);
-                }
-                else {
-                    FrontClipping.unsetClippingUniform();
-                }
-            }
-            else {
-                FrontClipping.unsetClippingUniform();
-            }
-        }
-        
-    }
-}
+// REMOVED in MC 26.2: RenderSystem.setShader(Supplier<ShaderInstance>)
+// no longer exists. The shader lifecycle in the new RenderPipeline/
+// ShaderManager API does not provide an equivalent hook. The clipping
+// equation uniform approach is not portable to MC 26.2's shader system.
+//
+// FrontClipping's GL_CLIP_PLANE0 approach (enableClipping/disableClipping/
+// setupInnerClipping) still works as it uses raw OpenGL calls.

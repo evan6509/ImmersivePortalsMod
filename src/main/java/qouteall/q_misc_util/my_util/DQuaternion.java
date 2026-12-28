@@ -3,8 +3,8 @@ package qouteall.q_misc_util.my_util;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.util.Tuple;
 import net.minecraft.world.phys.Vec3;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
@@ -340,7 +340,7 @@ public class DQuaternion {
      * The inverse of {@link DQuaternion#getCameraRotation1(double, double)}
      * Also roughly works for non-camera transformation
      */
-    public static Tuple<Double, Double> getPitchYawFromRotation(DQuaternion quaternion) {
+    public static Pair<Double, Double> getPitchYawFromRotation(DQuaternion quaternion) {
         double x = quaternion.getX();
         double y = quaternion.getY();
         double z = quaternion.getZ();
@@ -352,7 +352,7 @@ public class DQuaternion {
         double cosPitch = 1 - 2 * (x * x + z * z);
         double sinPitch = (x * w + y * z) * 2;
         
-        return new Tuple<>(
+        return Pair.of(
             Math.toDegrees(Math.atan2(sinPitch, cosPitch)),
             Math.toDegrees(Math.atan2(sinYaw, cosYaw))
         );
@@ -450,10 +450,10 @@ public class DQuaternion {
             return DQuaternion.identity;
         }
         return new DQuaternion(
-            compoundTag.getDouble("x"),
-            compoundTag.getDouble("y"),
-            compoundTag.getDouble("z"),
-            compoundTag.getDouble("w")
+            compoundTag.getDouble("x").orElse(0.0),
+            compoundTag.getDouble("y").orElse(0.0),
+            compoundTag.getDouble("z").orElse(0.0),
+            compoundTag.getDouble("w").orElse(1.0)
         );
     }
     

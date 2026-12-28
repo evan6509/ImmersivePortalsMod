@@ -1,0 +1,26 @@
+// A real clean of generated code/artifacts, preserving disposable runtime worlds,
+// every smoke EULA/config, and all historical evidence for review.
+gradle.projectsEvaluated {
+    def project = gradle.rootProject
+    project.tasks.named('clean') {
+        setDelete([])
+        doFirst {
+            project.fileTree(project.layout.buildDirectory.dir('client-loopback-smoke')).matching {
+                include '*/commands.json'
+            }.files.each { commands ->
+                new groovy.json.JsonSlurper().parse(commands).each { command ->
+                    if (command.launcherPid && ProcessHandle.of(command.launcherPid as long).map { it.isAlive() }.orElse(false)) {
+                        throw new GradleException("Refusing clean while smoke JVM launcher ${command.launcherPid} is alive")
+                    }
+                }
+            }
+        }
+        doLast {
+            project.layout.buildDirectory.get().asFile.listFiles()?.each { child ->
+                if (!child.name.contains('smoke') && child.name != 'runtime-slice-evidence') {
+                    project.delete(child)
+                }
+            }
+        }
+    }
+}

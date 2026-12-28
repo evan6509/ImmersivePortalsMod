@@ -43,8 +43,6 @@ public class CrossPortalSound {
             return null;
         }
         
-        soundWorld.getProfiler().push("cross_portal_sound");
-        
         double soundRadius = Math.min(64, Math.max(VOLUME_RADIUS_MULT * soundVol, MIN_SOUND_RADIUS));
         Vec3 playerCameraPos = RenderStates.originalPlayerPos.add(
             McHelper.getEyeOffset(client.player)
@@ -85,8 +83,6 @@ public class CrossPortalSound {
                 );
             }
         ).orElse(null);
-        
-        soundWorld.getProfiler().pop();
         
         return result;
     }

@@ -1,0 +1,2 @@
+# Patch context retains the upstream indentation, including blank lines.
+versions/*/port.patch -whitespace

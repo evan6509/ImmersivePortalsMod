@@ -5,9 +5,12 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.Tuple;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import org.apache.commons.lang3.tuple.Pair;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import qouteall.imm_ptl.core.McHelper;
@@ -33,19 +36,15 @@ public class WorldWrappingPortal extends GlobalTrackedPortal {
     }
     
     @Override
-    protected void readAdditionalSaveData(CompoundTag compoundTag) {
+    protected void readAdditionalSaveData(ValueInput compoundTag) {
         super.readAdditionalSaveData(compoundTag);
         
-        if (compoundTag.contains("isInward")) {
-            isInward = compoundTag.getBoolean("isInward");
-        }
-        if (compoundTag.contains("zoneId")) {
-            zoneId = compoundTag.getInt("zoneId");
-        }
+        isInward = compoundTag.getBooleanOr("isInward", true);
+        zoneId = compoundTag.getIntOr("zoneId", -1);
     }
     
     @Override
-    protected void addAdditionalSaveData(CompoundTag compoundTag) {
+    protected void addAdditionalSaveData(ValueOutput compoundTag) {
         super.addAdditionalSaveData(compoundTag);
         
         compoundTag.putBoolean("isInward", isInward);
@@ -59,7 +58,7 @@ public class WorldWrappingPortal extends GlobalTrackedPortal {
         int zoneId,
         boolean isInward
     ) {
-        WorldWrappingPortal portal = WorldWrappingPortal.ENTITY_TYPE.create(serverWorld);
+        WorldWrappingPortal portal = WorldWrappingPortal.ENTITY_TYPE.create(serverWorld, EntitySpawnReason.COMMAND);
         portal.isInward = isInward;
         portal.zoneId = zoneId;
         
@@ -77,7 +76,7 @@ public class WorldWrappingPortal extends GlobalTrackedPortal {
     ) {
         Vec3 areaSize = Helper.getBoxSize(area);
         
-        Tuple<Direction, Direction> axises = Helper.getPerpendicularDirections(
+        Pair<Direction, Direction> axises = Helper.getPerpendicularDirections(
             isInward ? direction : direction.getOpposite()
         );
         AABB boxSurface = Helper.getBoxSurfaceInversed(area, direction);
@@ -87,10 +86,10 @@ public class WorldWrappingPortal extends GlobalTrackedPortal {
         portal.setPos(center.x, center.y, center.z);
         portal.setDestination(destination);
         
-        portal.setAxisW(Vec3.atLowerCornerOf(axises.getA().getNormal()));
-        portal.setAxisH(Vec3.atLowerCornerOf(axises.getB().getNormal()));
-        portal.setWidth(Helper.getCoordinate(areaSize, axises.getA().getAxis()));
-        portal.setHeight(Helper.getCoordinate(areaSize, axises.getB().getAxis()));
+        portal.setAxisW(Vec3.atLowerCornerOf(axises.getLeft().getUnitVec3i()));
+        portal.setAxisH(Vec3.atLowerCornerOf(axises.getRight().getUnitVec3i()));
+        portal.setWidth(Helper.getCoordinate(areaSize, axises.getLeft().getAxis()));
+        portal.setHeight(Helper.getCoordinate(areaSize, axises.getRight().getAxis()));
         
         portal.setDestDim(serverWorld.dimension());
     }

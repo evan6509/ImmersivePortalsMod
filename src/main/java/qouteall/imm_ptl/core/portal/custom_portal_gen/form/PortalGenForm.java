@@ -3,7 +3,7 @@ package qouteall.imm_ptl.core.portal.custom_portal_gen.form;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.Lifecycle;
 import com.mojang.serialization.MapCodec;
-import net.minecraft.Util;
+// // Util removed in MC 26.2  // removed in MC 26.2
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
@@ -17,7 +17,9 @@ import qouteall.imm_ptl.core.portal.custom_portal_gen.CustomPortalGeneration;
 import java.util.function.Function;
 
 public abstract class PortalGenForm {
-    public static final Registry<MapCodec<? extends PortalGenForm>> CODEC_REGISTRY = Util.make(() -> {
+    public static final Registry<MapCodec<? extends PortalGenForm>> CODEC_REGISTRY = createCodecRegistry();
+
+    private static Registry<MapCodec<? extends PortalGenForm>> createCodecRegistry() {
         MappedRegistry<MapCodec<? extends PortalGenForm>> registry = new MappedRegistry<>(
             ResourceKey.createRegistryKey(McHelper.newResourceLocation("imm_ptl:custom_portal_gen_form")),
             Lifecycle.stable()
@@ -49,7 +51,7 @@ public abstract class PortalGenForm {
         );
         
         return registry;
-    });
+    }
     
     public static final Codec<PortalGenForm> GENERAL_CODEC =
         CODEC_REGISTRY.byNameCodec().dispatchStable(

@@ -9,7 +9,6 @@ import net.minecraft.server.level.ThreadedLevelLightEngine;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -69,12 +68,10 @@ public abstract class MixinChunkMap_C implements IEChunkMap {
         ci.cancel();
     }
     
-    /**
-     * @author qouteall
-     * @reason
-     */
-    @Overwrite
-    private void onChunkReadyToSend(LevelChunk chunk) {
+    // Keep vanilla's broadcast and debug bookkeeping. Its pending-send operation is
+    // disabled by MixinPlayerChunkSender, and PlayerChunkLoading sends the packets.
+    @Inject(method = "onChunkReadyToSend", at = @At("TAIL"))
+    private void onChunkReadyToSend(ChunkHolder chunkHolder, LevelChunk chunk, CallbackInfo ci) {
         ImmPtlChunkTracking.onChunkProvidedDeferred(chunk);
     }
 }

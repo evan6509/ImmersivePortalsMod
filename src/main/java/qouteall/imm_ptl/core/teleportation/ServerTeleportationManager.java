@@ -10,9 +10,11 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.util.profiling.Profiler;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.pathfinder.Path;
@@ -20,7 +22,6 @@ import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.Validate;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
-import qouteall.dimlib.api.DimensionAPI;
 import qouteall.imm_ptl.core.IPMcHelper;
 import qouteall.imm_ptl.core.IPPerServerInfo;
 import qouteall.imm_ptl.core.McHelper;
@@ -32,6 +33,7 @@ import qouteall.imm_ptl.core.ducks.IEEntity;
 import qouteall.imm_ptl.core.ducks.IEServerPlayNetworkHandler;
 import qouteall.imm_ptl.core.ducks.IEServerPlayerEntity;
 import qouteall.imm_ptl.core.mc_utils.ServerTaskList;
+import qouteall.imm_ptl.core.network.PositionCorrection;
 import qouteall.imm_ptl.core.platform_specific.IPConfig;
 import qouteall.imm_ptl.core.platform_specific.O_O;
 import qouteall.imm_ptl.core.portal.Portal;
@@ -47,7 +49,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
-import java.util.stream.Collectors;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 public class ServerTeleportationManager {
@@ -69,16 +71,17 @@ public class ServerTeleportationManager {
         
         Portal.SERVER_PORTAL_TICK_SIGNAL.register(
             (portal) -> {
-                ServerTeleportationManager serverTeleportationManager = of(portal.getServer());
+                ServerTeleportationManager serverTeleportationManager = of(portal.level().getServer());
                 getEntitiesToTeleport(portal).forEach(entity -> {
                     serverTeleportationManager.startTeleportingRegularEntity(portal, entity);
                 });
             }
         );
         
-        DimensionAPI.SERVER_PRE_REMOVE_DIMENSION_EVENT.register(
-            world -> of(world.getServer()).evacuatePlayersFromDimension(world)
-        );
+        // FIXME: dimlib removed
+//        DimensionAPI.SERVER_PRE_REMOVE_DIMENSION_EVENT.register(
+//            world -> of(world.getServer()).evacuatePlayersFromDimension(world)
+//        );
     }
     
     public ServerTeleportationManager() {
@@ -118,7 +121,7 @@ public class ServerTeleportationManager {
         if (entity.isRemoved()) {
             return;
         }
-        if (!entity.canChangeDimensions(entity.level(), portal.getDestinationWorld())) {
+        if (!entity.canTeleport(entity.level(), portal.getDestinationWorld())) {
             return;
         }
         if (isJustTeleported(entity, 1)) {
@@ -134,7 +137,7 @@ public class ServerTeleportationManager {
         if (motion > 20) {
             return;
         }
-        ServerTaskList.of(portal.getServer()).addTask(() -> {
+        ServerTaskList.of(portal.level().getServer()).addTask(() -> {
             try {
                 teleportRegularEntity(entity, portal);
             }
@@ -168,24 +171,33 @@ public class ServerTeleportationManager {
             return;
         }
         
-        Portal portal = findPortal(player.server, dimensionBefore, portalId);
+        Portal portal = findPortal(player.level().getServer(), dimensionBefore, portalId);
         
         if (portal == null) {
             LOGGER.error(
                 "Unable to find portal {} in {} to teleport {}",
-                portalId, dimensionBefore.location(), player
+                portalId, dimensionBefore.identifier(), player
             );
             return;
         }
-        
-        lastTeleportGameTime.put(player, McHelper.getServerGameTime());
         
         Vec3 oldFeetPos = eyePosBeforeTeleportation.subtract(McHelper.getEyeOffset(player));
         
         String failReason = validatePlayerTeleportationAndGetReason(
             player, dimensionBefore, oldFeetPos, portal
         );
+        Vec3 newEyePos = null;
         if (failReason == null) {
+            newEyePos = portal.transformPoint(eyePosBeforeTeleportation);
+            if (!PositionCorrection.isFinite(newEyePos)) {
+                failReason = "non-finite destination position";
+            }
+            else if (player.level().getServer().getLevel(portal.getDestDim()) == null) {
+                failReason = "destination dimension is not loaded";
+            }
+        }
+        if (failReason == null) {
+            lastTeleportGameTime.put(player, McHelper.getServerGameTime());
             if (isTeleporting(player)) {
                 LOGGER.info("{} is teleporting frequently", player);
             }
@@ -193,7 +205,6 @@ public class ServerTeleportationManager {
             notifyChasersForPlayer(player, portal);
             
             ResourceKey<Level> dimensionTo = portal.getDestDim();
-            Vec3 newEyePos = portal.transformPoint(eyePosBeforeTeleportation);
             
             recordLastPosition(player, dimensionBefore, oldFeetPos);
             
@@ -214,7 +225,7 @@ public class ServerTeleportationManager {
         else {
             LOGGER.error(
                 "Player {} {} {} cannot teleport through portal {}\nReason: {}",
-                player, player.level().dimension().location(), player.position(),
+                player, player.level().dimension().identifier(), player.position(),
                 portal, failReason
             );
             teleportEntityGeneral(player, player.position(), ((ServerLevel) player.level()));
@@ -232,7 +243,7 @@ public class ServerTeleportationManager {
         ServerLevel originalWorld = server.getLevel(dimensionBefore);
         
         if (originalWorld == null) {
-            LOGGER.error("Missing world {} when finding portal", dimensionBefore.location());
+            LOGGER.error("Missing world {} when finding portal", dimensionBefore.identifier());
             return null;
         }
         
@@ -267,8 +278,8 @@ public class ServerTeleportationManager {
         Vec3 posBefore,
         Portal portal
     ) {
-        if (player.getVehicle() != null) {
-            return null;
+        if (!PositionCorrection.isFinite(posBefore)) {
+            return "non-finite position in packet";
         }
         
         // cannot teleport if having awaiting teleport
@@ -331,11 +342,13 @@ public class ServerTeleportationManager {
         ResourceKey<Level> dimensionTo,
         Vec3 newEyePos
     ) {
-        MinecraftServer server = player.server;
-        server.getProfiler().push("portal_teleport");
+        Validate.isTrue(PositionCorrection.isFinite(newEyePos), "non-finite player teleport position");
+        MinecraftServer server = player.level().getServer();
+        Profiler.get().push("portal_teleport");
         
         ServerLevel fromWorld = (ServerLevel) player.level();
         ServerLevel toWorld = server.getLevel(dimensionTo);
+        Validate.notNull(toWorld, "missing player teleport dimension %s", dimensionTo.identifier());
         
         if (player.level().dimension() == dimensionTo) {
             McHelper.setEyePos(player, newEyePos, newEyePos);
@@ -354,7 +367,7 @@ public class ServerTeleportationManager {
             player, newEyePos, newEyePos, 1
         );
         
-        server.getProfiler().pop();
+        Profiler.get().pop();
     }
     
     public void forceTeleportPlayer(
@@ -369,20 +382,21 @@ public class ServerTeleportationManager {
         ServerPlayer player, ResourceKey<Level> dimensionTo, Vec3 newPos,
         boolean sendPacket
     ) {
+        Validate.isTrue(PositionCorrection.isFinite(newPos), "non-finite forced player teleport position");
         if (IPConfig.getConfig().serverTeleportLogging) {
             LOGGER.info(
                 "Force teleporting {} to {} {}",
-                player, dimensionTo.location(), newPos
+                player, dimensionTo.identifier(), newPos
             );
         }
         
         ServerLevel fromWorld = (ServerLevel) player.level();
-        ServerLevel toWorld = player.server.getLevel(dimensionTo);
+        ServerLevel toWorld = player.level().getServer().getLevel(dimensionTo);
         
         if (toWorld == null) {
             LOGGER.error(
                 "Cannot teleport player {} to non-existing dimension {}",
-                player, dimensionTo.location()
+                player, dimensionTo.identifier()
             );
             return;
         }
@@ -429,6 +443,7 @@ public class ServerTeleportationManager {
         teleportingEntities.add(player);
         
         Entity vehicle = player.getVehicle();
+        Vec3 vehicleOffset = vehicle == null ? null : McHelper.getVehicleOffsetFromPassenger(vehicle, player);
         if (vehicle != null) {
             ((IEServerPlayerEntity) player).ip_stopRidingWithoutTeleportRequest();
         }
@@ -447,8 +462,7 @@ public class ServerTeleportationManager {
         toWorld.addDuringTeleport(player);
         
         if (vehicle != null) {
-            Vec3 offset = McHelper.getVehicleOffsetFromPassenger(vehicle, player);
-            Vec3 vehiclePos = player.position().add(offset);
+            Vec3 vehiclePos = player.position().add(vehicleOffset);
             vehicle = teleportVehicleAcrossDimensions(
                 vehicle,
                 toWorld.dimension(),
@@ -456,8 +470,8 @@ public class ServerTeleportationManager {
             );
             McHelper.setPosAndLastTickPos(
                 vehicle,
-                player.position().add(offset),
-                McHelper.lastTickPosOf(player).add(offset)
+                player.position().add(vehicleOffset),
+                McHelper.lastTickPosOf(player).add(vehicleOffset)
             );
             ((IEServerPlayerEntity) player).ip_startRidingWithoutTeleportRequest(vehicle);
             McHelper.adjustVehicle(player);
@@ -467,9 +481,9 @@ public class ServerTeleportationManager {
             LOGGER.info(
                 "{} :: ({} {} {} {})->({} {} {} {})",
                 player.getName().getContents(),
-                fromWorld.dimension().location(),
+                fromWorld.dimension().identifier(),
                 oldPos.x(), oldPos.y(), oldPos.z(),
-                toWorld.dimension().location(),
+                toWorld.dimension().identifier(),
                 (int) player.getX(), (int) player.getY(), (int) player.getZ()
             );
         }
@@ -535,27 +549,22 @@ public class ServerTeleportationManager {
             return;
         }
         
-        Vec3 velocity = entity.getDeltaMovement();
-        Vec3 oldPos = entity.position();
-        
-        List<Entity> passengerList = entity.getPassengers();
-        
+        Vec3 oldEyePos = McHelper.getEyePos(entity);
         Vec3 newEyePos = getRegularEntityTeleportedEyePos(entity, portal);
-        
-        TeleportationUtil.transformEntityVelocity(
-            portal, entity, TeleportationUtil.PortalPointVelocity.ZERO, oldPos
-        );
+        Validate.isTrue(PositionCorrection.isFinite(newEyePos), "non-finite entity portal destination");
+        Vec3 destinationAdjustment = newEyePos.subtract(portal.transformPoint(oldEyePos));
+        entity.getSelfAndPassengers().forEach(member -> TeleportationUtil.transformEntityVelocity(
+            portal, member, TeleportationUtil.PortalPointVelocity.ZERO, member.position()
+        ));
         
         if (portal.getDestDim() != entity.level().dimension()) {
-            entity = changeEntityDimension(entity, portal.getDestDim(), newEyePos, true);
-            
-            Entity newEntity = entity;
-            
-            passengerList.stream().map(
-                e -> changeEntityDimension(e, portal.getDestDim(), newEyePos, true)
-            ).collect(Collectors.toList()).forEach(e -> {
-                e.startRiding(newEntity, true);
-            });
+            entity = changeEntityDimension(
+                entity, portal.getDestDim(), newEyePos, true,
+                position -> portal.transformPoint(position).add(destinationAdjustment)
+            );
+            if (entity.level().dimension() != portal.getDestDim()) {
+                return;
+            }
         }
         
         McHelper.setEyePos(entity, newEyePos, newEyePos);
@@ -564,22 +573,22 @@ public class ServerTeleportationManager {
         // living entities do position interpolation
         // it may interpolate into unloaded chunks and stuck
         // avoid position interpolation
-        McHelper.sendToTrackers(
-            entity,
-            McRemoteProcedureCall.createPacketToSendToClient(
-                "qouteall.imm_ptl.core.teleportation.ClientTeleportationManager.RemoteCallables.updateEntityPos",
-                entity.level().dimension(),
-                entity.getId(),
-                entity.position()
-            )
-        );
-        
-        portal.onEntityTeleportedOnServer(entity);
-        
-        ScaleUtils.onServerEntityTeleported(entity, portal);
-        
-        // a new entity may be created
-        this.lastTeleportGameTime.put(entity, currGameTime);
+        entity.getSelfAndPassengers().forEach(member -> {
+            if (member.getVehicle() != null) {
+                member.getVehicle().positionRider(member);
+                McHelper.setPosAndLastTickPos(member, member.position(), member.position());
+            }
+            McHelper.sendToTrackers(
+                member,
+                McRemoteProcedureCall.createPacketToSendToClient(
+                    "qouteall.imm_ptl.core.teleportation.ClientTeleportationManager.RemoteCallables.updateEntityPos",
+                    member.level().dimension(), member.getId(), member.position()
+                )
+            );
+            portal.onEntityTeleportedOnServer(member);
+            ScaleUtils.onServerEntityTeleported(member, portal);
+            this.lastTeleportGameTime.put(member, currGameTime);
+        });
     }
     
     private static Vec3 getRegularEntityTeleportedEyePos(Entity entity, Portal portal) {
@@ -602,7 +611,7 @@ public class ServerTeleportationManager {
         }
         
         Vec3 result = portal.transformPoint(collidingPoint)
-            .add(deltaMovementDirection.scale(0.05));
+            .add(portal.transformLocalVecNonScale(deltaMovementDirection).scale(0.05));
         return result;
     }
     
@@ -618,12 +627,27 @@ public class ServerTeleportationManager {
         Vec3 newEyePos,
         boolean recreateEntity
     ) {
+        Validate.isTrue(PositionCorrection.isFinite(newEyePos), "non-finite entity teleport position");
+        Vec3 offset = newEyePos.subtract(McHelper.getEyePos(entity));
+        return changeEntityDimension(entity, toDimension, newEyePos, recreateEntity, pos -> pos.add(offset));
+    }
+
+    private record PassengerDestination(Entity entity, Vec3 eyePos) {}
+
+    private Entity changeEntityDimension(
+        Entity entity,
+        ResourceKey<Level> toDimension,
+        Vec3 newEyePos,
+        boolean recreateEntity,
+        Function<Vec3, Vec3> transformPassengerEyePos
+    ) {
+        Validate.isTrue(PositionCorrection.isFinite(newEyePos), "non-finite entity teleport position");
         if (entity.getRemovalReason() != null) {
             LOGGER.error("Trying to teleport a removed entity {}", entity, new Throwable());
             return entity;
         }
         
-        MinecraftServer server = entity.getServer();
+        MinecraftServer server = entity.level().getServer();
         Validate.notNull(server, "server is null");
         
         ServerLevel fromWorld = (ServerLevel) entity.level();
@@ -632,20 +656,39 @@ public class ServerTeleportationManager {
         if (toWorld == null) {
             LOGGER.error(
                 "Invalid dest dimension {} to teleport entity {} to",
-                toDimension.location(), entity
+                toDimension.identifier(), entity
             );
             return entity;
         }
         
-        entity.unRide();
-        
-        if (recreateEntity) {
-            Entity oldEntity = entity;
-            Entity newEntity;
-            newEntity = entity.getType().create(toWorld);
+        Entity newEntity = entity;
+        if (recreateEntity && !(entity instanceof ServerPlayer)) {
+            newEntity = entity.getType().create(toWorld, EntitySpawnReason.DIMENSION_TRAVEL);
             if (newEntity == null) {
-                return oldEntity;
+                return entity;
             }
+        }
+
+        List<PassengerDestination> passengers = entity.getPassengers().stream().map(passenger ->
+            new PassengerDestination(passenger, transformPassengerEyePos.apply(McHelper.getEyePos(passenger)))
+        ).toList();
+        // ServerPlayer.stopRiding requests another correction. This transfer
+        // already owns the correction and must detach without that extra packet.
+        for (PassengerDestination passenger : passengers) {
+            if (passenger.entity() instanceof ServerPlayer player) {
+                ((IEServerPlayerEntity) player).ip_stopRidingWithoutTeleportRequest();
+            }
+        }
+        if (entity instanceof ServerPlayer player) {
+            ((IEServerPlayerEntity) player).ip_stopRidingWithoutTeleportRequest();
+        }
+        entity.unRide();
+
+        if (entity instanceof ServerPlayer player) {
+            forceTeleportPlayer(player, toDimension, newEyePos.subtract(McHelper.getEyeOffset(player)));
+        }
+        else if (recreateEntity) {
+            Entity oldEntity = entity;
             
             newEntity.restoreFrom(oldEntity);
             newEntity.setId(oldEntity.getId());
@@ -658,7 +701,6 @@ public class ServerTeleportationManager {
             
             toWorld.addDuringTeleport(newEntity);
             
-            return newEntity;
         }
         else {
             entity.remove(Entity.RemovalReason.CHANGED_DIMENSION);
@@ -673,8 +715,24 @@ public class ServerTeleportationManager {
             
             Validate.isTrue(!entity.isRemoved());
             
-            return entity;
         }
+
+        for (PassengerDestination passenger : passengers) {
+            Entity teleportedPassenger = changeEntityDimension(
+                passenger.entity(), toDimension, passenger.eyePos(), recreateEntity, transformPassengerEyePos
+            );
+            if (teleportedPassenger.level() != toWorld) {
+                LOGGER.error("Unable to transfer passenger {} of {}", teleportedPassenger, entity);
+                continue;
+            }
+            if (teleportedPassenger instanceof ServerPlayer player) {
+                ((IEServerPlayerEntity) player).ip_startRidingWithoutTeleportRequest(newEntity);
+            }
+            else {
+                teleportedPassenger.startRiding(newEntity, true, false);
+            }
+        }
+        return newEntity;
     }
     
     public Entity teleportVehicleAcrossDimensions(
@@ -685,26 +743,7 @@ public class ServerTeleportationManager {
         // avoid sending the remove entity packet
         teleportingEntities.add(entity);
         
-        ServerLevel fromWorld = (ServerLevel) entity.level();
-        ServerLevel toWorld = MiscHelper.getServer().getLevel(toDimension);
-        
-        Entity oldEntity = entity;
-        Entity newEntity;
-        newEntity = entity.getType().create(toWorld);
-        Validate.isTrue(newEntity != null);
-        
-        newEntity.restoreFrom(oldEntity);
-        newEntity.setId(oldEntity.getId());
-        McHelper.setEyePos(newEntity, newEyePos, newEyePos);
-        McHelper.updateBoundingBox(newEntity);
-        newEntity.setYHeadRot(oldEntity.getYHeadRot());
-        
-        oldEntity.remove(Entity.RemovalReason.CHANGED_DIMENSION);
-        ((IEEntity) oldEntity).ip_unsetRemoved();
-        
-        toWorld.addDuringTeleport(newEntity);
-        
-        return newEntity;
+        return changeEntityDimension(entity, toDimension, newEyePos, true);
     }
     
     private boolean doesEntityClusterContainPlayer(Entity entity) {
@@ -726,7 +765,7 @@ public class ServerTeleportationManager {
     
     public static Entity teleportEntityGeneral(Entity entity, Vec3 targetPos, ServerLevel targetWorld) {
         if (entity instanceof ServerPlayer serverPlayer) {
-            of(serverPlayer.server).forceTeleportPlayer(
+            of(serverPlayer.level().getServer()).forceTeleportPlayer(
                 serverPlayer, targetWorld.dimension(), targetPos
             );
             return entity;
@@ -740,19 +779,16 @@ public class ServerTeleportationManager {
     public static <E extends Entity> E teleportRegularEntityTo(
         E entity, ResourceKey<Level> targetDim, Vec3 targetPos
     ) {
+        Validate.isTrue(PositionCorrection.isFinite(targetPos), "non-finite regular entity teleport position");
         if (entity.level().dimension() == targetDim) {
-            entity.moveTo(
-                targetPos.x,
-                targetPos.y,
-                targetPos.z,
-                entity.getYRot(),
-                entity.getXRot()
-            );
+            entity.setPos(targetPos.x, targetPos.y, targetPos.z);
+            entity.setYRot(entity.getYRot());
+            entity.setXRot(entity.getXRot());
             entity.setYHeadRot(entity.getYRot());
             return entity;
         }
         
-        return (E) of(entity.getServer()).changeEntityDimension(
+        return (E) of(entity.level().getServer()).changeEntityDimension(
             entity,
             targetDim,
             targetPos.add(McHelper.getEyeOffset(entity)),
@@ -790,7 +826,7 @@ public class ServerTeleportationManager {
         UUID chaserId = chaser.getUUID();
         ServerLevel destWorld = ((ServerLevel) portal.getDestinationWorld());
         
-        ServerTaskList.of(player.server).addTask(MyTaskList.withRetryNumberLimit(
+        ServerTaskList.of(player.level().getServer()).addTask(MyTaskList.withRetryNumberLimit(
             140,
             () -> {
                 if (chaser.isRemoved()) {
@@ -831,14 +867,14 @@ public class ServerTeleportationManager {
         for (ServerPlayer player : players) {
             if (player.level().dimension() == world.dimension()) {
                 ServerLevel overWorld = McHelper.getOverWorldOnServer();
-                BlockPos spawnPos = overWorld.getSharedSpawnPos();
+                BlockPos spawnPos = overWorld.getRespawnData().pos();
                 
                 forceTeleportPlayer(
                     player, Level.OVERWORLD, Vec3.atCenterOf(spawnPos)
                 );
                 
                 player.sendSystemMessage(Component.literal(
-                    "Teleported to spawn pos because dimension %s had been removed".formatted(world.dimension().location())
+                    "Teleported to spawn pos because dimension %s had been removed".formatted(world.dimension().identifier())
                 ));
             }
         }

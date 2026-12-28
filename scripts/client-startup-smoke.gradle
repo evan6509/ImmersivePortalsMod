@@ -1,0 +1,11 @@
+// Real client startup in an isolated run directory. Close the window after
+// inspection; the timeout bounds a failed or unattended launch.
+gradle.projectsEvaluated {
+    def project = gradle.rootProject
+    def clientRun = project.extensions.getByName('loom').runs.getByName('client')
+    clientRun.runDirectory.set(project.layout.buildDirectory.dir('client-startup-smoke/run'))
+    clientRun.programArguments.addAll(['--width', '854', '--height', '480'])
+    project.tasks.named('runClient') {
+        timeout = java.time.Duration.ofMinutes(3)
+    }
+}

@@ -1,9 +1,11 @@
 package qouteall.imm_ptl.core.ducks;
 
 import net.minecraft.client.multiplayer.prediction.BlockStatePredictionHandler;
+import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.world.TickRateManager;
 import net.minecraft.world.level.entity.EntityTickList;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
+import net.minecraft.world.level.saveddata.maps.MapId;
 import org.jetbrains.annotations.Nullable;
 import qouteall.imm_ptl.core.portal.Portal;
 
@@ -18,12 +20,14 @@ public interface IEClientWorld {
     void ip_setGlobalPortals(List<Portal> arg);
     
     void ip_resetWorldRendererRef();
+
+    LevelExtractor ip_getLevelExtractor();
     
     EntityTickList ip_getEntityList();
     
-    Map<String, MapItemSavedData> ip_getAllMapData();
+    Map<MapId, MapItemSavedData> ip_getAllMapData();
     
-    void ip_addMapData(Map<String, MapItemSavedData> map);
+    void ip_addMapData(Map<MapId, MapItemSavedData> map);
     
     BlockStatePredictionHandler ip_getBlockStatePredictionHandler();
     

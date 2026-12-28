@@ -1,157 +1,73 @@
 package qouteall.imm_ptl.core.render;
 
-import com.mojang.datafixers.util.Pair;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import qouteall.imm_ptl.core.ClientWorldLoader;
-import qouteall.imm_ptl.core.IPCGlobal;
 import qouteall.imm_ptl.core.IPGlobal;
-import qouteall.imm_ptl.core.ScaleUtils;
-import qouteall.imm_ptl.core.commands.PortalCommand;
-import qouteall.imm_ptl.core.ducks.IECamera;
 import qouteall.imm_ptl.core.portal.Portal;
+import qouteall.imm_ptl.core.portal.PortalUtils;
 import qouteall.imm_ptl.core.render.context_management.RenderStates;
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
-import qouteall.imm_ptl.core.teleportation.ClientTeleportationManager;
 
-// in third person view it may render cross portal.
-// if view bobbing make the camera go through portal before the actual player go through portal,
-//  it will also render cross-portal
+/** Continues the third-person camera on the other side of a portal between it and the player. */
 public class CrossPortalViewRendering {
-    public static final Minecraft client = Minecraft.getInstance();
-    
-    // if rendered, return true
-    public static boolean renderCrossPortalView() {
-        if (!IPGlobal.enableCrossPortalView) {
-            return false;
+    private static final Minecraft client = Minecraft.getInstance();
+    /** The camera stays this far from blocks, as in {@link Camera#getMaxZoom}. */
+    private static final double BLOCK_MARGIN = 0.15;
+
+    public record View(Portal portal, WorldRenderInfo info) {}
+
+    /** The view behind the portal, or null if the camera is on the player's side. */
+    static @Nullable View getView() {
+        Entity cameraEntity = client.getCameraEntity();
+        if (!IPGlobal.enableCrossPortalView || cameraEntity == null || client.options.getCameraType().isFirstPerson()) {
+            return null;
         }
-        
-        Entity cameraEntity = client.cameraEntity;
-        
-        Camera camera1 = new Camera();
-        float cameraY = ((IECamera) RenderStates.originalCamera).ip_getCameraY();
-        float lastCameraY = ((IECamera) RenderStates.originalCamera).ip_getLastCameraY();
-        ((IECamera) camera1).ip_setCameraY(cameraY, lastCameraY);
-        Camera camera = camera1;
-        camera.setup(
-            client.level, cameraEntity,
-            isThirdPerson(),
-            isFrontView(),
-            RenderStates.getPartialTick()
-        );
-    
-        Vec3 realCameraPos = camera.getPosition();
-        Vec3 isometricAdjustedOriginalCameraPos =
-            TransformationManager.getIsometricAdjustedCameraPos(camera);
-        
-        Vec3 physicalPlayerHeadPos = ClientTeleportationManager.getPlayerEyePos(RenderStates.getPartialTick());
-        
-        Pair<Portal, Vec3> portalHit = PortalCommand.raytracePortals(
-            client.level, physicalPlayerHeadPos, isometricAdjustedOriginalCameraPos, true
-        ).orElse(null);
-        
-        if (portalHit == null) {
-            return false;
-        }
-        
-        Portal portal = portalHit.getFirst();
-        Vec3 hitPos = portalHit.getSecond();
-        
-        if (!portal.canTeleportEntity(cameraEntity)) {
-            return false;
-        }
-        
-        Vec3 renderingCameraPos;
-        
-        if (isThirdPerson()) {
-            double distance = getThirdPersonMaxDistance();
-            
-            Vec3 thirdPersonPos = realCameraPos.subtract(physicalPlayerHeadPos).normalize()
-                .scale(distance).add(physicalPlayerHeadPos);
-            
-            renderingCameraPos = getThirdPersonCameraPos(thirdPersonPos, portal, hitPos);
-        }
-        else {
-            renderingCameraPos = portal.transformPoint(realCameraPos);
-        }
-        
-        ((IECamera) RenderStates.originalCamera).portal_setPos(renderingCameraPos);
-        
-        WorldRenderInfo worldRenderInfo = new WorldRenderInfo.Builder()
+        Vec3 cameraPos = client.gameRenderer.mainCamera().position();
+        Vec3 headPos = cameraEntity.getEyePosition(RenderStates.getPartialTick());
+        double zoom = cameraPos.distanceTo(headPos);
+        if (zoom < 1.0e-4) return null;
+        // The vanilla camera stops at blocks behind the portal, so look at its full distance.
+        Vec3 end = headPos.add(cameraPos.subtract(headPos).scale(Math.max(zoom, getMaxZoom(cameraEntity)) / zoom));
+        var hit = PortalUtils.raytracePortals(client.level, headPos, end, true, p -> p.canTeleportEntity(cameraEntity)).orElse(null);
+        if (hit == null) return null;
+        Portal portal = hit.getFirst();
+        Vec3 crossing = hit.getSecond().hitPos();
+        if (crossing.distanceTo(headPos) > zoom + BLOCK_MARGIN) return null;
+
+        return new View(portal, new WorldRenderInfo.Builder()
             .setWorld(ClientWorldLoader.getWorld(portal.getDestDim()))
-            .setCameraPos(renderingCameraPos)
+            .setCameraPos(stopAtBlock(portal, cameraEntity, portal.transformPoint(crossing), portal.transformPoint(end)))
             .setCameraTransformation(portal.getAdditionalCameraTransformation())
             .setOverwriteCameraTransformation(false)
-            .setDescription(null)
             .setRenderDistance(client.options.getEffectiveRenderDistance())
             .setDoRenderHand(false)
-            .setEnableViewBobbing(false)
-            .build();
-        
-        IPCGlobal.renderer.invokeWorldRendering(worldRenderInfo);
-        
-        return true;
+            .build());
     }
-    
-    private static boolean isFrontView() {
-        return client.options.getCameraType().isMirrored();
-    }
-    
-    private static boolean isThirdPerson() {
-        return !client.options.getCameraType().isFirstPerson();
-    }
-    
-    /**
-     * {@link Camera#getMaxZoom}
-     */
-    @SuppressWarnings("JavadocReference")
-    private static Vec3 getThirdPersonCameraPos(Vec3 endPos, Portal portal, Vec3 startPos) {
-        Vec3 rtStart = portal.transformPoint(startPos);
-        Vec3 rtEnd = portal.transformPoint(endPos);
-        assert client.cameraEntity != null;
-        BlockHitResult blockHitResult = portal.getDestinationWorld().clip(
-            new ClipContext(
-                rtStart,
-                rtEnd,
-                ClipContext.Block.VISUAL,
-                ClipContext.Fluid.NONE,
-                client.cameraEntity
-            )
+
+    private static Vec3 stopAtBlock(Portal portal, Entity cameraEntity, Vec3 start, Vec3 end) {
+        var hit = portal.getDestinationWorld().clip(
+            new ClipContext(start, end, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, cameraEntity)
         );
-        
-        if (blockHitResult.getType() == HitResult.Type.BLOCK) {
-            return rtStart.add(rtEnd.subtract(rtStart).normalize().scale(
-                getThirdPersonMaxDistance()
-            ));
-        }
-        
-        return blockHitResult.getLocation();
+        if (hit.getType() == HitResult.Type.MISS) return end;
+        double distance = hit.getLocation().distanceTo(start), length = end.distanceTo(start);
+        return start.lerp(end, Math.max(distance - BLOCK_MARGIN, 0) / length);
     }
-    
-    private static double getThirdPersonMaxDistance() {
-        return 4.0d * ScaleUtils.computeThirdPersonScale(client.player);
+
+    /** As in {@link Camera#alignWithEntity}. */
+    private static double getMaxZoom(Entity entity) {
+        double distance = entity instanceof LivingEntity living ? getMaxZoom(living) : 4;
+        return entity.getVehicle() instanceof LivingEntity mount ? Math.max(distance, getMaxZoom(mount)) : distance;
     }
-    
-    //    private static Vec3d getThirdPersonCameraPos(Portal portalHit, Camera resuableCamera) {
-//        return CHelper.withWorldSwitched(
-//            client.cameraEntity,
-//            portalHit,
-//            () -> {
-//                World destinationWorld = portalHit.getDestinationWorld();
-//                resuableCamera.update(
-//                    destinationWorld,
-//                    client.cameraEntity,
-//                    true,
-//                    isInverseView(),
-//                    RenderStates.tickDelta
-//                );
-//                return resuableCamera.getPos();
-//            }
-//        );
-//    }
+
+    private static double getMaxZoom(LivingEntity entity) {
+        return entity.getScale() * entity.getAttributeValue(Attributes.CAMERA_DISTANCE);
+    }
 }

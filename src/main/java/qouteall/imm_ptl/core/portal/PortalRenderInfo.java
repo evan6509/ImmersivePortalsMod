@@ -4,7 +4,6 @@ import com.mojang.logging.LogUtils;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
-import net.minecraft.util.profiling.ProfilerFiller;
 import org.apache.commons.lang3.Validate;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -210,8 +209,6 @@ public class PortalRenderInfo implements AutoCloseable {
     }
     
     public static boolean renderAndDecideVisibility(Portal portal, Runnable queryRendering) {
-        ProfilerFiller profiler = Minecraft.getInstance().getProfiler();
-        
         boolean decision;
         if (IPGlobal.offsetOcclusionQuery) {
             PortalRenderInfo renderInfo = get(portal);
@@ -233,9 +230,8 @@ public class PortalRenderInfo implements AutoCloseable {
                 boolean lastFrameVisible = lastFrameQuery.fetchQueryResult();
                 
                 if (!lastFrameVisible && noPredict) {
-                    profiler.push("fetch_this_frame");
+                    // TODO: MC 26.2 port - profiling API changed
                     decision = thisFrameQuery.fetchQueryResult();
-                    profiler.pop();
                     QueryManager.queryStallCounter++;
                 }
                 else {
@@ -244,9 +240,8 @@ public class PortalRenderInfo implements AutoCloseable {
                 }
             }
             else {
-                profiler.push("fetch_this_frame");
+                // TODO: MC 26.2 port - profiling API changed
                 decision = thisFrameQuery.fetchQueryResult();
-                profiler.pop();
                 QueryManager.queryStallCounter++;
             }
         }

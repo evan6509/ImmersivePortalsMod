@@ -11,8 +11,8 @@ import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.IPMcHelper;
 import qouteall.imm_ptl.core.IPModMainClient;
 import qouteall.imm_ptl.core.compat.IPModInfoChecking;
-import qouteall.imm_ptl.core.compat.iris_compatibility.ExperimentalIrisPortalRenderer;
 import qouteall.imm_ptl.core.compat.iris_compatibility.IrisInterface;
+import qouteall.imm_ptl.core.compat.iris_compatibility.ReflectiveIrisInvoker;
 import qouteall.imm_ptl.core.compat.sodium_compatibility.SodiumInterface;
 import qouteall.imm_ptl.core.portal.BreakableMirror;
 import qouteall.imm_ptl.core.portal.EndPortalEntity;
@@ -73,7 +73,16 @@ public class IPModEntryClient implements ClientModInitializer {
         if (isSodiumPresent) {
             Helper.log("Sodium is present");
             
-            SodiumInterface.invoker = new SodiumInterface.OnSodiumPresent();
+            try {
+                SodiumInterface.invoker = (SodiumInterface.Invoker)
+                    Class.forName("qouteall.imm_ptl.core.compat.sodium_compatibility.SodiumInterfaceOnPresent")
+                        .getDeclaredConstructor().newInstance();
+            }
+            catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(
+                    "This build of Immersive Portals does not contain its Sodium support (enable_sodium)", e
+                );
+            }
             
             // Sodium compat is pretty ok now. No warning needed.
 //            IPGlobal.clientTaskList.addTask(MyTaskList.oneShotTask(() -> {
@@ -91,8 +100,22 @@ public class IPModEntryClient implements ClientModInitializer {
         
         if (FabricLoader.getInstance().isModLoaded("iris")) {
             Helper.log("Iris is present");
-            IrisInterface.invoker = new IrisInterface.OnIrisPresent();
-            ExperimentalIrisPortalRenderer.init();
+            
+            try {
+                IrisInterface.invoker = (IrisInterface.Invoker)
+                    Class.forName("qouteall.imm_ptl.core.compat.iris_compatibility.IrisInterfaceOnPresent")
+                        .getDeclaredConstructor().newInstance();
+                IrisInterface.invoker.initIris();
+            }
+            catch (Exception e) {
+                try {
+                    IrisInterface.invoker = new ReflectiveIrisInvoker();
+                    Helper.log("Using Iris pipeline compatibility from the core build");
+                }
+                catch (ReflectiveOperationException failure) {
+                    throw new IllegalStateException("Unsupported Iris pipeline API", failure);
+                }
+            }
             
             IPGlobal.CLIENT_TASK_LIST.addTask(MyTaskList.oneShotTask(() -> {
                 if (IPConfig.getConfig().shouldDisplayWarning("iris")) {

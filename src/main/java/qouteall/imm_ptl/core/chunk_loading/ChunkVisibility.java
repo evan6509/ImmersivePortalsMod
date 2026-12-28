@@ -60,7 +60,9 @@ public class ChunkVisibility {
             cap *= 2;
         }
         
-        int cappedLoadingDistance = Math.min(targetLoadingDistance, cap);
+        // The client draws a chunk only when all chunks around it are loaded. With a radius of 1
+        // only the destination's own chunk would show, and a portal near its edge shows a gap.
+        int cappedLoadingDistance = Math.min(Math.max(2, targetLoadingDistance), cap);
         
         return cappedLoadingDistance;
     }
@@ -110,10 +112,10 @@ public class ChunkVisibility {
                 )
             );
             
-            return new ChunkLoader(
+            return             new ChunkLoader(
                 new DimensionalChunkPos(
                     portal.getDestDim(),
-                    new ChunkPos(BlockPos.containing(
+                    ChunkPos.containing(BlockPos.containing(
                         portal.transformPoint(player.position())
                     ))
                 ),
@@ -132,7 +134,7 @@ public class ChunkVisibility {
             return new ChunkLoader(
                 new DimensionalChunkPos(
                     portal.getDestDim(),
-                    new ChunkPos(BlockPos.containing(portal.getDestPos()))
+                    ChunkPos.containing(BlockPos.containing(portal.getDestPos()))
                 ),
                 getCappedLoadingDistance(
                     portal, player,
@@ -157,7 +159,7 @@ public class ChunkVisibility {
             return new ChunkLoader(
                 new DimensionalChunkPos(
                     portal.getDestDim(),
-                    new ChunkPos(BlockPos.containing(transformedPos))
+                    ChunkPos.containing(BlockPos.containing(transformedPos))
                 ),
                 renderDistance
             );
@@ -166,7 +168,7 @@ public class ChunkVisibility {
             return new ChunkLoader(
                 new DimensionalChunkPos(
                     portal.getDestDim(),
-                    new ChunkPos(BlockPos.containing(portal.getDestPos()))
+                    ChunkPos.containing(BlockPos.containing(portal.getDestPos()))
                 ),
                 getCappedLoadingDistance(
                     portal, player, loadDistance / 4

@@ -5,17 +5,18 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.Lifecycle;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.Util;
+// // Util removed in MC 26.2  // removed in MC 26.2
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.util.profiling.Profiler;
 import org.jetbrains.annotations.Nullable;
 import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.core.portal.Portal;
@@ -80,15 +81,17 @@ public class CustomPortalGeneration {
         });
     
     private static final MappedRegistry<MapCodec<CustomPortalGeneration>> SCHEMA_REGISTRY =
-        Util.make(() -> {
-            MappedRegistry<MapCodec<CustomPortalGeneration>> registry = new MappedRegistry<>(
-                SCHEMA_KEY, Lifecycle.stable()
-            );
-            Registry.register(
-                registry, McHelper.newResourceLocation("imm_ptl:v1"), codecV1
-            );
-            return registry;
-        });
+        createSchemaRegistry();
+
+    private static MappedRegistry<MapCodec<CustomPortalGeneration>> createSchemaRegistry() {
+        MappedRegistry<MapCodec<CustomPortalGeneration>> registry = new MappedRegistry<>(
+            SCHEMA_KEY, Lifecycle.stable()
+        );
+        Registry.register(
+            registry, McHelper.newResourceLocation("imm_ptl:v1"), codecV1
+        );
+        return registry;
+    }
     
     public static final MapCodec<CustomPortalGeneration> MAP_CODEC =
         SCHEMA_REGISTRY.byNameCodec().dispatchMap(
@@ -107,7 +110,7 @@ public class CustomPortalGeneration {
     public final List<String> postInvokeCommands;
     public final List<List<String>> commandsOnGenerated;
     
-    public ResourceLocation identifier = null;
+    public Identifier identifier = null;
     
     public CustomPortalGeneration(
         List<ResourceKey<Level>> fromDimensions, ResourceKey<Level> toDimension,
@@ -190,7 +193,7 @@ public class CustomPortalGeneration {
     ) implements InitializationResult {
         @Override
         public String toString() {
-            return "Destination dimension %s not loaded".formatted(dimId.location());
+            return "Destination dimension %s not loaded".formatted(dimId.identifier());
         }
     }
     
@@ -200,7 +203,7 @@ public class CustomPortalGeneration {
         @Override
         public String toString() {
             return "No source dimension is loaded %s"
-                .formatted(srcDimIds.stream().map(ResourceKey::location).collect(Collectors.toList()));
+                .formatted(srcDimIds.stream().map(ResourceKey::identifier).collect(Collectors.toList()));
         }
     }
     
@@ -258,13 +261,13 @@ public class CustomPortalGeneration {
         ServerLevel toWorld = MiscHelper.getServer().getLevel(destDimension);
         
         if (toWorld == null) {
-            Helper.err("Missing dimension " + destDimension.location());
+            Helper.err("Missing dimension " + destDimension.identifier());
             return false;
         }
         
-        world.getProfiler().push("custom_portal_gen_perform");
+        Profiler.get().push("custom_portal_gen_perform");
         boolean result = form.perform(this, world, startPos, toWorld, triggeringEntity);
-        world.getProfiler().pop();
+        Profiler.get().pop();
         return result;
     }
     

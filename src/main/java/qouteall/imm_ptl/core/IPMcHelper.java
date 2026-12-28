@@ -1,6 +1,6 @@
 package qouteall.imm_ptl.core;
 
-import com.mojang.blaze3d.platform.GlUtil;
+import com.mojang.blaze3d.systems.RenderSystem;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -11,7 +11,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.util.Tuple;
+import org.apache.commons.lang3.tuple.Pair;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -26,6 +26,7 @@ import qouteall.q_misc_util.my_util.LimitedLogger;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -117,7 +118,7 @@ public class IPMcHelper {
      * @author LoganDark
      */
     @SuppressWarnings("WeakerAccess")
-    public static List<Tuple<Portal, Vec3>> rayTracePortals(
+    public static List<Pair<Portal, Vec3>> rayTracePortals(
         Level world,
         Vec3 start,
         Vec3 end,
@@ -141,21 +142,21 @@ public class IPMcHelper {
         
         // Make a list of all portals actually intersecting with this line, and then sort them by the distance from the
         // start position. Nearest portals first.
-        List<Tuple<Portal, Vec3>> hits = new ArrayList<>();
+        List<Pair<Portal, Vec3>> hits = new ArrayList<>();
         
         nearby.forEach(portal -> {
             if (filter == null || filter.test(portal)) {
                 Vec3 intersection = portal.rayTrace(start, end);
                 
                 if (intersection != null) {
-                    hits.add(new Tuple<>(portal, intersection));
+                    hits.add(Pair.of(portal, intersection));
                 }
             }
         });
         
         hits.sort((pair1, pair2) -> {
-            Vec3 intersection1 = pair1.getB();
-            Vec3 intersection2 = pair2.getB();
+            Vec3 intersection1 = pair1.getRight();
+            Vec3 intersection2 = pair2.getRight();
             
             // Return a negative number if intersection1 is smaller (should come first)
             return (int) Math.signum(intersection1.distanceToSqr(start) - intersection2.distanceToSqr(
@@ -177,7 +178,7 @@ public class IPMcHelper {
      * @return Whatever {@code func} returned.
      */
     public static <T> T withSwitchedContext(Level world, Supplier<T> func) {
-        if (world.isClientSide) {
+        if (world.isClientSide()) {
             return ClientWorldLoader.withSwitchedWorld((ClientLevel) world, func);
         }
         else {
@@ -189,7 +190,7 @@ public class IPMcHelper {
      * @author LoganDark
      * @see IPMcHelper#rayTrace(World, RaycastContext, boolean, List)
      */
-    private static Tuple<BlockHitResult, List<Portal>> rayTrace(
+    private static Pair<BlockHitResult, List<Portal>> rayTrace(
         Level world,
         ClipContext context,
         boolean includeGlobalPortals,
@@ -202,10 +203,10 @@ public class IPMcHelper {
         if (portals.size() > IPGlobal.maxPortalLayer) {
             Vec3 diff = end.subtract(start);
             
-            return new Tuple<>(
+            return Pair.of(
                 BlockHitResult.miss(
                     end,
-                    Direction.getNearest(diff.x, diff.y, diff.z),
+                    Direction.getNearest((int)Math.round(diff.x), (int)Math.round(diff.y), (int)Math.round(diff.z), Direction.NORTH),
                     BlockPos.containing(end)
                 ),
                 portals
@@ -215,20 +216,20 @@ public class IPMcHelper {
         // First ray trace normally
         BlockHitResult hitResult = world.clip(context);
         
-        List<Tuple<Portal, Vec3>> rayTracedPortals =
+        List<Pair<Portal, Vec3>> rayTracedPortals =
             rayTracePortals(world, start, end, includeGlobalPortals, Portal::isInteractable);
         
         if (rayTracedPortals.isEmpty()) {
-            return new Tuple<>(hitResult, portals);
+            return Pair.of(hitResult, portals);
         }
         
-        Tuple<Portal, Vec3> portalHit = rayTracedPortals.get(0);
-        Portal portal = portalHit.getA();
-        Vec3 intersection = portalHit.getB();
+        Pair<Portal, Vec3> portalHit = rayTracedPortals.get(0);
+        Portal portal = portalHit.getLeft();
+        Vec3 intersection = portalHit.getRight();
         
         // If the portal is not closer, return the hit result we just got
         if (hitResult.getLocation().distanceToSqr(start) < intersection.distanceToSqr(start)) {
-            return new Tuple<>(hitResult, portals);
+            return Pair.of(hitResult, portals);
         }
         
         // If the portal is closer, recurse
@@ -241,7 +242,7 @@ public class IPMcHelper {
         
         portals.add(portal);
         Level destWorld = portal.getDestinationWorld();
-        Tuple<BlockHitResult, List<Portal>> recursion = withSwitchedContext(
+        Pair<BlockHitResult, List<Portal>> recursion = withSwitchedContext(
             destWorld,
             () -> rayTrace(destWorld, context, includeGlobalPortals, portals)
         );
@@ -267,7 +268,7 @@ public class IPMcHelper {
      * @author LoganDark
      */
     @SuppressWarnings("WeakerAccess")
-    public static Tuple<BlockHitResult, List<Portal>> rayTrace(
+    public static Pair<BlockHitResult, List<Portal>> rayTrace(
         Level world,
         ClipContext context,
         boolean includeGlobalPortals
@@ -289,10 +290,9 @@ public class IPMcHelper {
         String command
     ) {
         return component.withStyle(
-            style -> style.withClickEvent(new ClickEvent(
-                ClickEvent.Action.RUN_COMMAND,
-                command
-            )).withUnderlined(true)
+            style -> style.withClickEvent(
+                new ClickEvent.RunCommand(command)
+            ).withUnderlined(true)
         );
     }
     
@@ -312,7 +312,9 @@ public class IPMcHelper {
     
     @Environment(EnvType.CLIENT)
     public static boolean isNvidiaVideocard() {
-        return GlUtil.getVendor().toLowerCase().contains("nvidia");
+        var device = RenderSystem.tryGetDevice();
+        return device != null && device.getDeviceInfo().vendorName()
+            .toLowerCase(Locale.ROOT).contains("nvidia");
     }
     
     public static FriendlyByteBuf bytesToBuf(byte[] packetBytes) {

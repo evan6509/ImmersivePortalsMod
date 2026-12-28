@@ -18,6 +18,8 @@ import qouteall.q_misc_util.my_util.Plane;
 import qouteall.q_misc_util.my_util.RayTraceResult;
 import qouteall.q_misc_util.my_util.TriangleConsumer;
 
+import java.util.List;
+
 public final class SpecialFlatPortalShape implements PortalShape {
     public final @NotNull Mesh2D mesh;
     
@@ -45,7 +47,7 @@ public final class SpecialFlatPortalShape implements PortalShape {
     }
     
     private static @Nullable SpecialFlatPortalShape deserialize(CompoundTag tag) {
-        Mesh2D m = Mesh2D.fromTag(tag.getCompound("shape"));
+        Mesh2D m = Mesh2D.fromTag(tag.getCompound("shape").orElse(null));
         if (m == null) {
             return null;
         }
@@ -281,7 +283,7 @@ public final class SpecialFlatPortalShape implements PortalShape {
     }
     
     @Override
-    public @Nullable AABB transformEntityActiveCollisionBox(Portal portal, AABB box, Entity entity) {
-        return RectangularPortalShape.INSTANCE.transformEntityActiveCollisionBox(portal, box, entity);
+    public List<Plane> getEntityActiveCollisionPlanes(Portal portal, Entity entity) {
+        return RectangularPortalShape.INSTANCE.getEntityActiveCollisionPlanes(portal, entity);
     }
 }

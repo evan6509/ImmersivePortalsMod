@@ -1,12 +1,20 @@
 package qouteall.imm_ptl.core.ducks;
 
-import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.renderer.Lightmap;
 
 public interface IEGameRenderer {
-    void ip_setLightmapTextureManager(LightTexture manager);
+    /** Runs once per Minecraft frame, before camera update and state extraction. */
+    void ip_prepareFrame(DeltaTracker deltaTracker, boolean renderWorld);
+
+    Lightmap ip_getLightmapTextureManager();
+
+    void ip_setLightmapTextureManager(Lightmap manager);
     
+    /** The hurt, bobbing and nausea movement that renderLevel multiplies into the projection. */
+    org.joml.Matrix4f ip_getViewEffects(net.minecraft.client.renderer.state.level.CameraRenderState camera, float worldPartialTicks);
+
     boolean ip_getDoRenderHand();
     
     void ip_setCamera(Camera camera);

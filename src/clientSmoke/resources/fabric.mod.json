@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "immptl_client_smoke",
+  "version": "1.0.0",
+  "name": "Immersive Portals Client Verification",
+  "environment": "client",
+  "entrypoints": {
+    "main": ["org.immersiveportals.verification.InitialChunkAttachmentSmokeCheck"],
+    "fabric-client-gametest": [
+      "org.immersiveportals.verification.ClientStartupSmokeTest",
+      "org.immersiveportals.verification.ClientWorldSmokeTest",
+      "org.immersiveportals.verification.ClientLoopbackSmokeTest"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.0",
+    "minecraft": "${minecraft_version}",
+    "java": ">=25",
+    "immersive_portals": "*",
+    "fabric-client-gametest-api-v1": "*"
+  },
+  "mixins": [
+    "immptl_client_smoke.mixins.json"
+  ]
+}

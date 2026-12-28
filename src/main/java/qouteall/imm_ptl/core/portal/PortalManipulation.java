@@ -1,11 +1,11 @@
 package qouteall.imm_ptl.core.portal;
 
-import com.mojang.datafixers.util.Pair;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.Tuple;
+import org.apache.commons.lang3.tuple.Pair;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -88,7 +88,7 @@ public class PortalManipulation {
     public static <T extends Portal> T createReversePortal(Portal portal, EntityType<T> entityType) {
         Level world = portal.getDestinationWorld();
         
-        T newPortal = entityType.create(world);
+        T newPortal = entityType.create(world, EntitySpawnReason.COMMAND);
         assert newPortal != null;
         newPortal.setDestDim(portal.level().dimension());
         newPortal.setPos(portal.getDestPos().x, portal.getDestPos().y, portal.getDestPos().z);
@@ -131,7 +131,7 @@ public class PortalManipulation {
     
     public static <T extends Portal> T createFlippedPortal(Portal portal, EntityType<T> entityType) {
         Level world = portal.level();
-        T newPortal = entityType.create(world);
+        T newPortal = entityType.create(world, EntitySpawnReason.COMMAND);
         assert newPortal != null;
         newPortal.setDestDim(portal.getDestDim());
         newPortal.setPos(portal.getX(), portal.getY(), portal.getZ());
@@ -158,7 +158,7 @@ public class PortalManipulation {
     //the new portal will not be added into world
     public static Portal copyPortal(Portal portal, EntityType<Portal> entityType) {
         Level world = portal.level();
-        Portal newPortal = entityType.create(world);
+        Portal newPortal = entityType.create(world, EntitySpawnReason.COMMAND);
         newPortal.setDestDim(portal.getDestDim());
         newPortal.setPos(portal.getX(), portal.getY(), portal.getZ());
         newPortal.setDestination(portal.getDestPos());
@@ -167,6 +167,7 @@ public class PortalManipulation {
         newPortal.setWidth(portal.getWidth());
         newPortal.setHeight(portal.getHeight());
         newPortal.setAxisW(portal.getAxisW());
+        newPortal.setThickness(portal.getThickness());
         newPortal.setAxisH(portal.getAxisH());
         
         newPortal.setPortalShape(portal.getPortalShape().cloneIfNecessary());
@@ -253,7 +254,7 @@ public class PortalManipulation {
         Direction facing, AABB portalArea,
         Vec3 destination
     ) {
-        T portal = entityType.create(fromWorld);
+        T portal = entityType.create(fromWorld, EntitySpawnReason.COMMAND);
         
         PortalAPI.setPortalOrthodoxShape(portal, facing, portalArea);
         
@@ -343,7 +344,7 @@ public class PortalManipulation {
     public static Portal placePortal(double width, double height, Entity entity) {
         Vec3 playerLook = entity.getLookAngle();
         
-        Tuple<BlockHitResult, List<Portal>> rayTrace =
+        Pair<BlockHitResult, List<Portal>> rayTrace =
             IPMcHelper.rayTrace(
                 entity.level(),
                 new ClipContext(
@@ -356,8 +357,8 @@ public class PortalManipulation {
                 true
             );
         
-        BlockHitResult hitResult = rayTrace.getA();
-        List<Portal> hitPortals = rayTrace.getB();
+        BlockHitResult hitResult = rayTrace.getLeft();
+        List<Portal> hitPortals = rayTrace.getRight();
         
         if (IPMcHelper.hitResultIsMissedOrNull(hitResult)) {
             return null;
@@ -377,8 +378,8 @@ public class PortalManipulation {
             return null;
         }
         
-        Vec3 axisH = Vec3.atLowerCornerOf(hitResult.getDirection().getNormal());
-        Vec3 axisW = axisH.cross(Vec3.atLowerCornerOf(lookingDirection.getOpposite().getNormal()));
+        Vec3 axisH = Vec3.atLowerCornerOf(hitResult.getDirection().getUnitVec3i());
+        Vec3 axisW = axisH.cross(Vec3.atLowerCornerOf(lookingDirection.getOpposite().getUnitVec3i()));
         Vec3 pos = Vec3.atCenterOf(hitResult.getBlockPos())
             .add(axisH.scale(0.5 + height / 2));
         
@@ -481,7 +482,7 @@ public class PortalManipulation {
      * Use {@link PortalUtils#raytracePortals(Level, Vec3, Vec3, boolean, Predicate)}
      */
     @Deprecated
-    public static Optional<Pair<Portal, Vec3>> raytracePortals(
+    public static Optional<com.mojang.datafixers.util.Pair<Portal, Vec3>> raytracePortals(
         Level world, Vec3 from, Vec3 to, boolean includeGlobalPortal
     ) {
         return PortalCommand.raytracePortals(world, from, to, includeGlobalPortal);

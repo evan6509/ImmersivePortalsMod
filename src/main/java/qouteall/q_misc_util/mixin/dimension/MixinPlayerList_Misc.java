@@ -1,10 +1,12 @@
 package qouteall.q_misc_util.mixin.dimension;
 
 import net.minecraft.network.Connection;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.players.PlayerList;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -12,6 +14,9 @@ import qouteall.q_misc_util.MiscNetworking;
 
 @Mixin(PlayerList.class)
 public class MixinPlayerList_Misc {
+    @Shadow
+    private MinecraftServer server;
+    
     @Inject(
         method = "placeNewPlayer",
         at = @At(
@@ -26,7 +31,7 @@ public class MixinPlayerList_Misc {
         CallbackInfo ci
     ) {
         player.connection.send(
-            MiscNetworking.DimIdSyncPacket.createPacket(player.server)
+            MiscNetworking.DimIdSyncPacket.createPacket(server)
         );
     }
 }

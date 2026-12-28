@@ -1,12 +1,14 @@
 package qouteall.imm_ptl.core.api.example;
 
+import com.mojang.blaze3d.GpuFormat;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -23,6 +25,8 @@ import qouteall.imm_ptl.core.chunk_loading.ChunkLoader;
 import qouteall.imm_ptl.core.chunk_loading.DimensionalChunkPos;
 import qouteall.imm_ptl.core.render.GuiPortalRendering;
 import qouteall.imm_ptl.core.render.MyRenderHelper;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.FilterMode;
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 import qouteall.q_misc_util.api.McRemoteProcedureCall;
 import qouteall.q_misc_util.my_util.DQuaternion;
@@ -81,7 +85,7 @@ public class ExampleGuiPortalRendering {
         
         ChunkLoader chunkLoader = new ChunkLoader(
             new DimensionalChunkPos(
-                world.dimension(), new ChunkPos(BlockPos.containing(pos))
+                world.dimension(), ChunkPos.containing(BlockPos.containing(pos))
             ),
             8
         );
@@ -109,10 +113,10 @@ public class ExampleGuiPortalRendering {
             if (frameBuffer == null) {
                 // the framebuffer size doesn't matter here
                 // because it will be automatically resized when rendering
-                frameBuffer = new TextureTarget(2, 2, true, true);
+                frameBuffer = new TextureTarget("portal_framebuffer", 2, 2, true, GpuFormat.RGBA8_UNORM);
             }
             
-            Minecraft.getInstance().setScreen(new GuiPortalScreen(dimension, position));
+            Minecraft.getInstance().setScreenAndShow(new GuiPortalScreen(dimension, position));
         }
         
         public static void serverRemoveChunkLoader(ServerPlayer player) {
@@ -144,8 +148,8 @@ public class ExampleGuiPortalRendering {
         }
         
         @Override
-        public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
-            super.render(guiGraphics, mouseX, mouseY, delta);
+        public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float delta) {
+            super.extractRenderState(guiGraphics, mouseX, mouseY, delta);
             
             double t1 = CHelper.getSmoothCycles(503);
             double t2 = CHelper.getSmoothCycles(197);
@@ -183,17 +187,14 @@ public class ExampleGuiPortalRendering {
             GuiPortalRendering.submitNextFrameRendering(worldRenderInfo, frameBuffer);
             
             // Draw the framebuffer
-            int h = minecraft.getWindow().getHeight();
-            int w = minecraft.getWindow().getWidth();
-            MyRenderHelper.drawFramebufferWithBounds(
-                frameBuffer,
-                true, // enable alpha blend
-                false, // don't modify alpha
-                (int) (w * 0.2f), (int) (w * 0.8f),
-                (int) (h * 0.2f), (int) (h * 0.8f)
+            guiGraphics.blit(
+                frameBuffer.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR),
+                (int) (width * 0.2f), (int) (height * 0.2f),
+                (int) (width * 0.6f), (int) (height * 0.6f),
+                0, 1, 1, 0
             );
             
-            guiGraphics.drawCenteredString(
+            guiGraphics.centeredText(
                 this.font, this.title, this.width / 2, 70, 16777215
             );
         }
@@ -205,12 +206,12 @@ public class ExampleGuiPortalRendering {
         
         // close when E is pressed
         @Override
-        public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-            if (super.keyPressed(keyCode, scanCode, modifiers)) {
+        public boolean keyPressed(KeyEvent event) {
+            if (super.keyPressed(event)) {
                 return true;
             }
             
-            if (minecraft.options.keyInventory.matches(keyCode, scanCode)) {
+            if (minecraft.options.keyInventory.matches(event)) {
                 this.onClose();
                 return true;
             }

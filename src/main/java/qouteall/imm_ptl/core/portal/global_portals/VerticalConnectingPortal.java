@@ -15,6 +15,7 @@ import qouteall.q_misc_util.my_util.DQuaternion;
 import java.util.function.Predicate;
 
 public class VerticalConnectingPortal extends GlobalTrackedPortal {
+    public static final double PORTAL_SIZE = 23333333333.0d;
     public static final EntityType<VerticalConnectingPortal> ENTITY_TYPE =
         createPortalEntityType(VerticalConnectingPortal::new);
     
@@ -99,8 +100,8 @@ public class VerticalConnectingPortal extends GlobalTrackedPortal {
         );
         
         verticalConnectingPortal.setDestDim(toWorld.dimension());
-        verticalConnectingPortal.setWidth(23333333333.0d);
-        verticalConnectingPortal.setHeight(23333333333.0d);
+        verticalConnectingPortal.setWidth(PORTAL_SIZE);
+        verticalConnectingPortal.setHeight(PORTAL_SIZE);
         
         switch (connectorType) {
             case floor:

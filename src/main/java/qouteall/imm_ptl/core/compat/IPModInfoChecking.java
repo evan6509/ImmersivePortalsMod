@@ -7,7 +7,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.ChatFormatting;
-import net.minecraft.Util;
+// // Util removed in MC 26.2  // removed in MC 26.2
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -19,7 +19,6 @@ import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.IPMcHelper;
 import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.core.compat.iris_compatibility.IrisInterface;
-import qouteall.imm_ptl.core.mc_utils.ServerTaskList;
 import qouteall.imm_ptl.core.platform_specific.IPConfig;
 import qouteall.imm_ptl.core.platform_specific.O_O;
 import qouteall.q_misc_util.Helper;
@@ -29,9 +28,11 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ForkJoinPool;
 
 @SuppressWarnings("resource")
 public class IPModInfoChecking {
@@ -117,9 +118,11 @@ public class IPModInfoChecking {
         }
         
         try {
-            HttpResponse<String> response = HttpClient.newHttpClient().send(
+            HttpResponse<String> response = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5)).build().send(
                 HttpRequest.newBuilder()
                     .uri(URI.create(url))
+                    .timeout(Duration.ofSeconds(10))
                     .header("User-Agent", "Immersive Portals mod")
                     .build(),
                 HttpResponse.BodyHandlers.ofString()
@@ -143,7 +146,7 @@ public class IPModInfoChecking {
     
     @Environment(EnvType.CLIENT)
     public static void initClient() {
-        Util.backgroundExecutor().execute(() -> {
+        ForkJoinPool.commonPool().execute(() -> {
             if (!IPGlobal.checkModInfoFromInternet) {
                 return;
             }
@@ -211,7 +214,8 @@ public class IPModInfoChecking {
                                 }
                                 
                                 if (info.link != null) {
-                                    text1.append(McHelper.getLinkText(" " + info.link));
+                                    text1.append(Component.literal(" "));
+                                    text1.append(McHelper.getLinkText(info.link));
                                 }
                                 
                                 texts.add(text1);
@@ -285,77 +289,54 @@ public class IPModInfoChecking {
             if (!IPGlobal.checkModInfoFromInternet) {
                 return;
             }
-            
-            ImmPtlInfo immPtlInfo = fetchImmPtlInfoFromInternet();
-            
-            if (immPtlInfo == null) {
-                return;
-            }
-            
-            ServerTaskList.of(server).addOneShotTask(() -> {
-                if (IPGlobal.enableUpdateNotification) {
-                    if (O_O.shouldUpdateImmPtl(immPtlInfo.latestReleaseVersion)) {
-                        LOGGER.info("[Immersive Portals] A new version is available. It is recommended to update to " + immPtlInfo.latestReleaseVersion);
-                    }
+
+            ForkJoinPool.commonPool().execute(() -> {
+                ImmPtlInfo immPtlInfo = fetchImmPtlInfoFromInternet();
+                if (immPtlInfo == null || !server.isRunning()) {
+                    return;
                 }
-                
-                for (ModIncompatInfo mod : immPtlInfo.severelyIncompatible) {
-                    if (mod != null && mod.isModLoadedWithinVersion()) {
-                        MutableComponent text1;
-                        if (mod.startVersion != null || mod.endVersion != null) {
-                            text1 = Component.translatable(
-                                "imm_ptl.severely_incompatible_within_version",
-                                mod.modName, mod.modId,
-                                mod.getVersionRangeStr()
-                            ).withStyle(ChatFormatting.RED);
-                            LOGGER.error(
-                                "[Immersive Portals] Detected an incompatible mod: {} {} version range: {} description: {} link: {}",
-                                mod.modName, mod.modId, mod.getVersionRangeStr(), mod.desc, mod.link
-                            );
-                        }
-                        else {
-                            text1 = Component.translatable("imm_ptl.severely_incompatible", mod.modName, mod.modId)
-                                .withStyle(ChatFormatting.RED);
-                            LOGGER.error(
-                                "[Immersive Portals] Detected an incompatible mod: {} {} description: {} link: {}",
-                                mod.modName, mod.modId, mod.desc, mod.link
-                            );
-                        }
-                        
-                        if (mod.desc != null) {
-                            text1.append(Component.literal(" " + mod.desc + " "));
-                        }
-                        
-                        if (mod.link != null) {
-                            text1.append(Component.literal(" "));
-                            text1.append(McHelper.getLinkText(mod.link));
-                        }
-                        
-                        McHelper.sendMessageToFirstLoggedPlayer(
-                            server,
-                            Component.translatable("imm_ptl.message_from_server")
-                                .append(text1)
-                        );
+                server.execute(() -> {
+                    if (!server.isRunning()) {
+                        return;
                     }
-                }
-                
-                for (ModIncompatInfo mod : immPtlInfo.incompatible) {
-                    if (mod != null && mod.isModLoadedWithinVersion()) {
-                        if (IPConfig.getConfig().shouldDisplayWarning(mod.modId)) {
-                            MutableComponent text1 = Component.translatable("imm_ptl.incompatible", mod.modName, mod.modId)
-                                .withStyle(ChatFormatting.RED);
-                            
+                    if (IPGlobal.enableUpdateNotification) {
+                        if (O_O.shouldUpdateImmPtl(immPtlInfo.latestReleaseVersion)) {
+                            LOGGER.info("[Immersive Portals] A new version is available. It is recommended to update to " + immPtlInfo.latestReleaseVersion);
+                        }
+                    }
+
+                    for (ModIncompatInfo mod : immPtlInfo.severelyIncompatible) {
+                        if (mod != null && mod.isModLoadedWithinVersion()) {
+                            MutableComponent text1;
+                            if (mod.startVersion != null || mod.endVersion != null) {
+                                text1 = Component.translatable(
+                                    "imm_ptl.severely_incompatible_within_version",
+                                    mod.modName, mod.modId,
+                                    mod.getVersionRangeStr()
+                                ).withStyle(ChatFormatting.RED);
+                                LOGGER.error(
+                                    "[Immersive Portals] Detected an incompatible mod: {} {} version range: {} description: {} link: {}",
+                                    mod.modName, mod.modId, mod.getVersionRangeStr(), mod.desc, mod.link
+                                );
+                            }
+                            else {
+                                text1 = Component.translatable("imm_ptl.severely_incompatible", mod.modName, mod.modId)
+                                    .withStyle(ChatFormatting.RED);
+                                LOGGER.error(
+                                    "[Immersive Portals] Detected an incompatible mod: {} {} description: {} link: {}",
+                                    mod.modName, mod.modId, mod.desc, mod.link
+                                );
+                            }
+
                             if (mod.desc != null) {
                                 text1.append(Component.literal(" " + mod.desc + " "));
                             }
-                            
+
                             if (mod.link != null) {
-                                text1.append(McHelper.getLinkText(" " + mod.link));
+                                text1.append(Component.literal(" "));
+                                text1.append(McHelper.getLinkText(mod.link));
                             }
-                            
-                            LOGGER.error("[Immersive Portals] Detected a mildly incompatible mod: {} {} description: {} link: {}",
-                                mod.modName, mod.modId, mod.desc, mod.link
-                            );
+
                             McHelper.sendMessageToFirstLoggedPlayer(
                                 server,
                                 Component.translatable("imm_ptl.message_from_server")
@@ -363,11 +344,38 @@ public class IPModInfoChecking {
                             );
                         }
                     }
-                }
+
+                    for (ModIncompatInfo mod : immPtlInfo.incompatible) {
+                        if (mod != null && mod.isModLoadedWithinVersion()) {
+                            if (IPConfig.getConfig().shouldDisplayWarning(mod.modId)) {
+                                MutableComponent text1 = Component.translatable("imm_ptl.incompatible", mod.modName, mod.modId)
+                                    .withStyle(ChatFormatting.RED);
+
+                                if (mod.desc != null) {
+                                    text1.append(Component.literal(" " + mod.desc + " "));
+                                }
+
+                                if (mod.link != null) {
+                                    text1.append(Component.literal(" "));
+                                    text1.append(McHelper.getLinkText(mod.link));
+                                }
+
+                                LOGGER.error("[Immersive Portals] Detected a mildly incompatible mod: {} {} description: {} link: {}",
+                                    mod.modName, mod.modId, mod.desc, mod.link
+                                );
+                                McHelper.sendMessageToFirstLoggedPlayer(
+                                    server,
+                                    Component.translatable("imm_ptl.message_from_server")
+                                        .append(text1)
+                                );
+                            }
+                        }
+                    }
+                });
             });
         });
     }
-    
+
     @Nullable
     private static List<String> incompatibleShaderpacks;
     @Nullable

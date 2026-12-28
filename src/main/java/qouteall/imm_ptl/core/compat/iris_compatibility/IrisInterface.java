@@ -1,13 +1,9 @@
 package qouteall.imm_ptl.core.compat.iris_compatibility;
 
-import net.irisshaders.iris.Iris;
-import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
-import net.irisshaders.iris.shadows.ShadowRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.multiplayer.ClientLevel;
 import org.jetbrains.annotations.Nullable;
-import qouteall.q_misc_util.Helper;
-
-import java.lang.reflect.Field;
+import qouteall.imm_ptl.core.render.renderer.PortalRenderer;
 
 public class IrisInterface {
     
@@ -29,66 +25,32 @@ public class IrisInterface {
         }
         
         public void setPipeline(LevelRenderer worldRenderer, Object pipeline) {
-        
+        }
+
+        public Object beginView(ClientLevel world, LevelRenderer renderer) {
+            return null;
+        }
+
+        public void endView(Object savedContext) {
+        }
+
+        public void closeView(LevelRenderer renderer) {
         }
         
-        public void reloadPipelines() {}
-    
+        public void reloadPipelines() {
+        }
+        
         @Nullable
         public String getShaderpackName() {
             return null;
         }
-    }
-    
-    public static class OnIrisPresent extends Invoker {
         
-        private Field worldRendererPipelineField = Helper.noError(() -> {
-            Field field = LevelRenderer.class.getDeclaredField("pipeline");
-            field.setAccessible(true);
-            return field;
-        });
-        
-        @Override
-        public boolean isIrisPresent() {
-            return true;
+        public void initIris() {
         }
         
-        @Override
-        public boolean isShaders() {
-            return Iris.getCurrentPack().isPresent();
-        }
-        
-        @Override
-        public boolean isRenderingShadowMap() {
-            return ShadowRenderer.ACTIVE;
-        }
-        
-        @Override
-        public Object getPipeline(LevelRenderer worldRenderer) {
-            return Helper.noError(() ->
-                ((WorldRenderingPipeline) worldRendererPipelineField.get(worldRenderer))
-            );
-        }
-        
-        // the pipeline switching is unnecessary when using shaders
-        // but still necessary with shaders disabled
-        @Override
-        public void setPipeline(LevelRenderer worldRenderer, Object pipeline) {
-            Helper.noError(() -> {
-                worldRendererPipelineField.set(worldRenderer, pipeline);
-                return null;
-            });
-        }
-        
-        @Override
-        public void reloadPipelines() {
-            Iris.getPipelineManager().destroyPipeline();
-        }
-    
         @Nullable
-        @Override
-        public String getShaderpackName() {
-            return Iris.getCurrentPackName();
+        public PortalRenderer getPortalRenderer() {
+            return null;
         }
     }
     

@@ -1,21 +1,18 @@
 package qouteall.imm_ptl.core.ducks;
 
+import net.minecraft.client.renderer.LevelRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.PostChain;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.RenderBuffers;
-import net.minecraft.client.renderer.ViewArea;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
-import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.world.entity.Entity;
 
 public interface IEWorldRenderer {
-    EntityRenderDispatcher ip_getEntityRenderDispatcher();
-    
-    ViewArea ip_getBuiltChunkStorage();
-    
+    net.minecraft.client.renderer.feature.FeatureRenderDispatcher ip_getFeatureDispatcher();
+    void ip_setFeatureDispatcher(net.minecraft.client.renderer.feature.FeatureRenderDispatcher dispatcher);
+
     void ip_myRenderEntity(
         Entity entity,
         double cameraX,
@@ -23,24 +20,19 @@ public interface IEWorldRenderer {
         double cameraZ,
         float partialTick,
         PoseStack matrixStack,
-        MultiBufferSource vertexConsumerProvider
+        SubmitNodeCollector vertexConsumerProvider
     );
-    
-    PostChain portal_getTransparencyShader();
-    
-    void portal_setTransparencyShader(PostChain arg);
     
     RenderBuffers ip_getRenderBuffers();
     
     void ip_setRenderBuffers(RenderBuffers arg);
     
-    Frustum portal_getFrustum();
-    
-    void portal_setFrustum(Frustum arg);
-    
-    void portal_fullyDispose();
-    
     void portal_setChunkInfoList(ObjectArrayList<SectionRenderDispatcher.RenderSection> arg);
     
-    ObjectArrayList<SectionRenderDispatcher.RenderSection> portal_getChunkInfoList();
+    /** Exchanges the terrain meshes and visibility graph with another renderer of the same world. */
+    void ip_swapTerrain(LevelRenderer other);
+
+    LevelRenderState ip_getLevelRenderState();
+
+    void ip_setLevelRenderState(LevelRenderState state);
 }

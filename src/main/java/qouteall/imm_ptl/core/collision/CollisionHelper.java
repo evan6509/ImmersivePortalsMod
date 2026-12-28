@@ -9,6 +9,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.profiling.Profiler;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -260,7 +261,7 @@ public class CollisionHelper {
         
         // introduce a helper func to reduce argument count
         BiFunction<Vec3, AABB, Vec3> collisionFunc = (attempt, bb) ->
-            collideBoundingBox(entity, attempt, bb, world, entityCollisions, filter);
+            collideBoundingBox(entity, attempt, bb, world, entityCollisions, filter, gravity);
         
         // firstly do a normal collision regardless of stepping
         Vec3 collidedMovement = attemptedMove.lengthSqr() == 0.0D ? attemptedMove :
@@ -343,6 +344,16 @@ public class CollisionHelper {
         List<VoxelShape> potentialHits,
         Function<VoxelShape, VoxelShape> shapeProcessor
     ) {
+        return collideBoundingBox(entity, vec, collisionBox, level, potentialHits, shapeProcessor, Direction.DOWN);
+    }
+
+    private static Vec3 collideBoundingBox(
+        Entity entity, Vec3 vec,
+        AABB collisionBox, Level level,
+        List<VoxelShape> potentialHits,
+        Function<VoxelShape, VoxelShape> shapeProcessor,
+        Direction gravity
+    ) {
         ImmutableList.Builder<VoxelShape> builder =
             ImmutableList.builderWithExpectedSize(potentialHits.size() + 1);
         
@@ -374,7 +385,33 @@ public class CollisionHelper {
             }
         }
         
-        return IEEntity_Collision.ip_CollideWithShapes(vec, collisionBox, builder.build());
+        return collideWithShapes(vec, collisionBox, builder.build(), gravity);
+    }
+
+    /** Resolve the gravity axis before horizontal axes, including in a rotated destination. */
+    public static Vec3 collideWithShapes(Vec3 movement, AABB boundingBox, List<VoxelShape> shapes, Direction gravity) {
+        if (gravity == Direction.DOWN) {
+            return IEEntity_Collision.ip_CollideWithShapes(movement, boundingBox, shapes);
+        }
+        if (shapes.isEmpty()) return movement;
+
+        Direction.Axis vertical = gravity.getAxis();
+        // The unofficial GravityChanger port maps local X/Z to these world axes.
+        Direction.Axis horizontalX = vertical == Direction.Axis.X ? Direction.Axis.Z : Direction.Axis.X;
+        Direction.Axis horizontalZ = vertical == Direction.Axis.Y ? Direction.Axis.Z : Direction.Axis.Y;
+        boolean zFirst = Math.abs(Helper.getCoordinate(movement, horizontalX))
+            < Math.abs(Helper.getCoordinate(movement, horizontalZ));
+        Direction.Axis[] axes = {vertical, zFirst ? horizontalZ : horizontalX, zFirst ? horizontalX : horizontalZ};
+        AABB movedBox = boundingBox;
+        Vec3 result = Vec3.ZERO;
+        for (Direction.Axis axis : axes) {
+            double component = Helper.getCoordinate(movement, axis);
+            double clipped = component == 0 ? 0 : Shapes.collide(axis, movedBox, shapes, component);
+            if (Math.abs(clipped) < 1.0E-7) clipped = 0;
+            result = Helper.putCoordinate(result, axis, clipped);
+            if (clipped != 0) movedBox = movedBox.move(Helper.putCoordinate(Vec3.ZERO, axis, clipped));
+        }
+        return result;
     }
     
     public static AABB transformBox(Portal portal, AABB originalBox) {
@@ -401,7 +438,7 @@ public class CollisionHelper {
     }
     
     public static void updateCollidingPortalForWorld(Level world, float partialTick) {
-        world.getProfiler().push("update_colliding_portal");
+        Profiler.get().push("update_colliding_portal");
         
         List<Portal> globalPortals = GlobalPortalStorage.getGlobalPortals(world);
         Iterable<Entity> worldEntityList = McHelper.getWorldEntityList(world);
@@ -425,7 +462,7 @@ public class CollisionHelper {
             }
         }
         
-        world.getProfiler().pop();
+        Profiler.get().pop();
     }
     
     public static void init() {
@@ -523,13 +560,13 @@ public class CollisionHelper {
     @Environment(EnvType.CLIENT)
     private static void updateClientStagnateStatus() {
         if (thisTickStagnate && lastTickStagnate) {
-            Minecraft.getInstance().gui.setOverlayMessage(
+            Minecraft.getInstance().gui.hud.setOverlayMessage(
                 Component.translatable("imm_ptl.stagnate_movement"),
                 false
             );
         }
         else if (!thisTickStagnate && lastTickStagnate) {
-            Minecraft.getInstance().gui.setOverlayMessage(
+            Minecraft.getInstance().gui.hud.setOverlayMessage(
                 Component.literal(""),
                 false
             );

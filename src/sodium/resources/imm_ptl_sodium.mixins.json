@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "package": "qouteall.imm_ptl.core.compat.mixin",
+  "plugin": "qouteall.imm_ptl.core.compat.IPCompatMixinPlugin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "sodium.MixinSodiumFlawlessFrames",
+    "sodium.MixinSodiumFrustum",
+    "sodium.MixinSodiumGameRenderer",
+    "sodium.MixinSodiumLevelExtractor",
+    "sodium.MixinSodiumWorldRenderer"
+  ],
+  "injectors": {"defaultRequire": 1}
+}

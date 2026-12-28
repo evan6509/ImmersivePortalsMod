@@ -9,7 +9,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.Tuple;
+import org.apache.commons.lang3.tuple.Pair;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
@@ -46,7 +46,7 @@ public class PortalAPI {
     }
     
     public static void setPortalOrthodoxShape(Portal portal, Direction facing, AABB portalArea) {
-        Tuple<Direction, Direction> directions = Helper.getPerpendicularDirections(facing);
+        Pair<Direction, Direction> directions = Helper.getPerpendicularDirections(facing);
         
         Vec3 areaSize = Helper.getBoxSize(portalArea);
         
@@ -54,10 +54,10 @@ public class PortalAPI {
         Vec3 center = boxSurface.getCenter();
         portal.setPos(center.x, center.y, center.z);
         
-        portal.setAxisW(Vec3.atLowerCornerOf(directions.getA().getNormal()));
-        portal.setAxisH(Vec3.atLowerCornerOf(directions.getB().getNormal()));
-        portal.setWidth(Helper.getCoordinate(areaSize, directions.getA().getAxis()));
-        portal.setHeight(Helper.getCoordinate(areaSize, directions.getB().getAxis()));
+        portal.setAxisW(Vec3.atLowerCornerOf(directions.getLeft().getUnitVec3i()));
+        portal.setAxisH(Vec3.atLowerCornerOf(directions.getRight().getUnitVec3i()));
+        portal.setWidth(Helper.getCoordinate(areaSize, directions.getLeft().getAxis()));
+        portal.setHeight(Helper.getCoordinate(areaSize, directions.getRight().getAxis()));
     }
     
     public static void setPortalTransformation(
@@ -183,7 +183,7 @@ public class PortalAPI {
         McHelper.sendToTrackers(
             entity,
             PacketRedirection.createRedirectedMessage(
-                entity.getServer(),
+                entity.level().getServer(),
                 entity.level().dimension(),
                 packet
             )

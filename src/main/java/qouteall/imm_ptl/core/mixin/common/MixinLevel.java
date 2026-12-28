@@ -1,6 +1,5 @@
 package qouteall.imm_ptl.core.mixin.common;
 
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.entity.LevelEntityGetter;
@@ -8,9 +7,6 @@ import net.minecraft.world.level.storage.WritableLevelData;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import qouteall.imm_ptl.core.ducks.IEWorld;
 
 @Mixin(Level.class)
@@ -19,9 +15,6 @@ public abstract class MixinLevel implements IEWorld {
     @Shadow
     @Final
     protected WritableLevelData levelData;
-    
-    @Shadow
-    public abstract ResourceKey<Level> dimension();
     
     @Shadow
     protected float rainLevel;
@@ -42,16 +35,8 @@ public abstract class MixinLevel implements IEWorld {
     @Final
     private Thread thread;
     
-    // Fix overworld rain cause nether fog change
-    @Inject(method = "Lnet/minecraft/world/level/Level;prepareWeather()V", at = @At("TAIL"))
-    private void onInitWeatherGradients(CallbackInfo ci) {
-        if (dimension() == Level.NETHER) {
-            rainLevel = 0;
-            oRainLevel = 0;
-            thunderLevel = 0;
-            oThunderLevel = 0;
-        }
-    }
+    // ServerLevel now initializes weather only when canHaveWeather() is true,
+    // so Nether gradients remain zero without the old Level.prepareWeather hook.
     
     @Override
     public WritableLevelData ip_getLevelData() {

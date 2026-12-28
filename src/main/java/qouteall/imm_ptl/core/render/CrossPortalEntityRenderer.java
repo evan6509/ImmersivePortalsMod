@@ -6,7 +6,12 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import java.util.ArrayList;
+import java.util.List;
+import java.lang.ref.WeakReference;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -43,7 +48,10 @@ public class CrossPortalEntityRenderer {
     
     //there is no weak hash set
     private static final WeakHashMap<Entity, Object> collidedEntities = new WeakHashMap<>();
+    private static final WeakHashMap<EntityRenderState, WeakReference<Entity>> extractedEntities = new WeakHashMap<>();
     
+    private static SubmitNodeCollector projectionCollector;
+
     public static boolean isRenderingEntityNormally = false;
     
     public static boolean isRenderingEntityProjection = false;
@@ -58,6 +66,7 @@ public class CrossPortalEntityRenderer {
     
     private static void cleanUp() {
         collidedEntities.clear();
+        extractedEntities.clear();
     }
     
     private static void onClientTick() {
@@ -89,12 +98,40 @@ public class CrossPortalEntityRenderer {
     }
     
     private static boolean isCrossPortalRenderingEnabled() {
-        if (IrisInterface.invoker.isIrisPresent()) {
-            return false;
-        }
         return IPGlobal.correctCrossPortalEntityRendering;
     }
+
+    public static void recordExtractedEntity(Entity entity, EntityRenderState state) {
+        extractedEntities.put(state, new WeakReference<>(entity));
+    }
+
+    public static SubmitNodeCollector clipNormalEntity(EntityRenderState state, SubmitNodeCollector collector) {
+        var reference = extractedEntities.get(state);
+        Entity entity = reference == null ? null : reference.get();
+        if (!isCrossPortalRenderingEnabled() || isRenderingEntityProjection || entity == null) return collector;
+        var collision = ((IEEntity) entity).ip_getPortalCollisionHandler();
+        if (collision == null) return collector;
+        List<Plane> planes = new ArrayList<>();
+        for (PortalCollisionEntry entry : collision.portalCollisions) {
+            Plane plane = entry.portal.getPortalShape().getOuterClipping(entry.portal.getThisSideState());
+            if (plane != null) planes.add(plane);
+        }
+        return ClippedEntityCollector.wrap(collector, planes, client.gameRenderer.mainCamera().position());
+    }
     
+    public static void submitEntityProjections(PoseStack matrixStack, SubmitNodeCollector collector) {
+        SubmitNodeCollector oldCollector = projectionCollector;
+        projectionCollector = collector;
+        try {
+            if (isCrossPortalRenderingEnabled()) {
+                renderEntityProjections(matrixStack);
+            }
+        }
+        finally {
+            projectionCollector = oldCollector;
+        }
+    }
+
     public static void onEndRenderingEntitiesAndBlockEntities(PoseStack matrixStack) {
         isRenderingEntityNormally = false;
         
@@ -120,7 +157,7 @@ public class CrossPortalEntityRenderer {
                         Portal collidingPortal = e.portal;
                         
                         //draw already built triangles
-                        client.renderBuffers().bufferSource().endBatch();
+                        // REMOVED in MC 26.2: client.renderBuffers().bufferSource().endBatch();
                         
                         FrontClipping.setupOuterClipping(matrixStack, collidingPortal);
                     }
@@ -136,7 +173,7 @@ public class CrossPortalEntityRenderer {
         if (!PortalRendering.isRendering()) {
             if (collidedEntities.containsKey(entity)) {
                 //draw it with culling in a separate draw call
-                client.renderBuffers().bufferSource().endBatch();
+                // REMOVED in MC 26.2: client.renderBuffers().bufferSource().endBatch();
                 FrontClipping.disableClipping();
             }
         }
@@ -190,7 +227,7 @@ public class CrossPortalEntityRenderer {
                 if (!Portal.isFlippedPortal(((Portal) renderingPortal), collidingPortal)
                     && !Portal.isReversePortal(((Portal) renderingPortal), collidingPortal)
                 ) {
-                    Vec3 cameraPos = client.gameRenderer.getMainCamera().getPosition();
+                    Vec3 cameraPos = client.gameRenderer.mainCamera().position();
                     
                     Plane innerClipping = collidingPortal.getInnerClipping();
                     
@@ -203,15 +240,7 @@ public class CrossPortalEntityRenderer {
             }
         }
         else {
-            FrontClipping.disableClipping();
-            // don't draw the existing triangles with culling enabled
-            client.renderBuffers().bufferSource().endBatch();
-            
-            FrontClipping.setupInnerClipping(
-                collidingPortal.getInnerClipping(), matrixStack.last().pose(), 0
-            );
             renderEntity(entity, collidingPortal, matrixStack);
-            FrontClipping.disableClipping();
         }
     }
     
@@ -220,7 +249,7 @@ public class CrossPortalEntityRenderer {
         Portal transformingPortal,
         PoseStack matrixStack
     ) {
-        Vec3 cameraPos = client.gameRenderer.getMainCamera().getPosition();
+        Vec3 cameraPos = client.gameRenderer.mainCamera().position();
         
         ClientLevel newWorld = ClientWorldLoader.getWorld(transformingPortal.getDestDim());
         
@@ -297,15 +326,22 @@ public class CrossPortalEntityRenderer {
                 newCameraPos
             );
             
-            MultiBufferSource.BufferSource consumers = client.renderBuffers().bufferSource();
+            if (projectionCollector == null) {
+                return;
+            }
+            List<Plane> projectionPlanes = new ArrayList<>();
+            if (transformingPortal.getInnerClipping() != null) projectionPlanes.add(transformingPortal.getInnerClipping());
+            if (PortalRendering.isRendering() && PortalRendering.getActiveClippingPlane() != null) {
+                projectionPlanes.add(PortalRendering.getActiveClippingPlane());
+            }
+            SubmitNodeCollector clippedCollector = ClippedEntityCollector.wrap(projectionCollector, projectionPlanes, cameraPos);
             ((IEWorldRenderer) client.levelRenderer).ip_myRenderEntity(
                 entity,
                 newCameraPos.x, newCameraPos.y, newCameraPos.z,
                 RenderStates.getPartialTick(), matrixStack,
-                consumers
+                clippedCollector
             );
-            //immediately invoke draw call
-            consumers.endBatch();
+            // The owning LevelRenderer prepares and draws this collector with its other entities.
         }
         finally {
             matrixStack.popPose();
@@ -383,7 +419,7 @@ public class CrossPortalEntityRenderer {
             if (collidingPortal != null && !(entity instanceof LocalPlayer)) {
                 if (renderingPortal instanceof Portal) {
                     if (!Portal.isReversePortal(collidingPortal, ((Portal) renderingPortal))) {
-                        Vec3 cameraPos = PortalRenderer.client.gameRenderer.getMainCamera().getPosition();
+                        Vec3 cameraPos = PortalRenderer.client.gameRenderer.mainCamera().position();
                         
                         boolean isHidden = cameraPos.subtract(collidingPortal.getOriginPos())
                             .dot(collidingPortal.getNormal()) < 0;
@@ -412,7 +448,7 @@ public class CrossPortalEntityRenderer {
         
         double distanceToCamera =
             getRenderingCameraPos(entity)
-                .distanceTo(client.gameRenderer.getMainCamera().getPosition());
+                .distanceTo(client.gameRenderer.mainCamera().position());
         //avoid rendering player too near and block view except mirror
         return distanceToCamera > 1 || PortalRendering.isRenderingOddNumberOfMirrors();
     }
