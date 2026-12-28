@@ -153,8 +153,8 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(pin=pin), self.assertRaisesRegex(ValueError, "Wrong"):
                 release.check_dependencies(meta, bundled, props.replace(pin, "0.0.0"))
 
-    def test_publication_requires_master_push(self):
-        for event, ref in [("pull_request", "refs/heads/master"), ("push", "refs/heads/codex/development")]:
+    def test_publication_requires_integration_push(self):
+        for event, ref in [("pull_request", "refs/heads/1.21"), ("push", "refs/heads/master"), ("push", "refs/heads/codex/development")]:
             with patch.dict(os.environ, GITHUB_EVENT_NAME=event, GITHUB_REF=ref, GITHUB_RUN_NUMBER="123"), \
                     patch("sys.argv", ["release.py", "publish"]), patch.object(release, "validate_set"), \
                     patch.object(release, "GitHub") as api:

@@ -36,8 +36,8 @@ Clean: `./gradlew clean`
 The table and source descriptions below refer to the default 26.2 build. Later targets
 use `python3 scripts/target.py prepare <version>` and the generated project's wrapper.
 See [the build guide](README.md#isolated-targets) for saving version patches before
-cleaning. GitHub Actions checks PRs to `master` and publishes on verified pushes to
-`master`. The local commit and review rules still apply.
+cleaning. GitHub Actions checks PRs to `1.21` and publishes on verified pushes to
+`1.21`. The local commit and review rules still apply.
 
 ## Architecture — 3 sub-modules + 3 optional compat source sets
 
@@ -91,9 +91,9 @@ Enable in `gradle.properties` (Sodium is on by default; it is only needed at com
 
 ## Git workflow
 
-- Use `codex/development` for routine work and commits.
-- Keep `master` as the integration branch; submit development changes through a reviewed pull request.
-- Do not merge into or push directly to `master`, or publish a release, without explicit user approval.
+- Use `port/fabric-26.x` for routine work and commits on this fork.
+- Keep `1.21` as the integration branch; submit development changes through a reviewed pull request.
+- Do not merge into or push directly to `1.21`, or publish a release, without explicit user approval.
 - Preserve existing uncommitted work when switching branches or committing changes.
 
 ## Commit rule

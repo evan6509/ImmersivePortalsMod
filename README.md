@@ -74,8 +74,8 @@ again. Commit the resulting patch. A conflicting patch stops preparation. The to
 
 ### Automatic releases
 
-[GitHub Actions](.github/workflows/release.yml) checks pull requests to `master` and
-pushes to `master`. Only a successful push build can publish. The workflow takes
+[GitHub Actions](.github/workflows/release.yml) checks pull requests to `1.21` and
+pushes to `1.21`. Only a successful push build can publish. The workflow takes
 `mod_version` from the root Gradle properties and appends the workflow run number.
 For example, run 123 builds version `6.0.7.123` for every target and tags the integration
 commit `v6.0.7.123`. A rerun keeps that version.

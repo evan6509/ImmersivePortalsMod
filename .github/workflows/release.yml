@@ -2,9 +2,9 @@ name: Build and release Immersive Portals
 
 on:
   push:
-    branches: [master]
+    branches: ['1.21']
   pull_request:
-    branches: [master]
+    branches: ['1.21']
 
 permissions:
   contents: read
@@ -84,7 +84,7 @@ jobs:
           compression-level: 0
 
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/1.21'
     needs: [verify, build]
     permissions:
       contents: write
