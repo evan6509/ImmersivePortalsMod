@@ -463,12 +463,13 @@ flock /tmp/immptl-desktop-game.lock xvfb-run -a -s '-screen 0 1280x720x24' \
   ./gradlew --offline -Pclient_smoke -Pclient_vulkan_smoke -Pclient_play_smoke=fuse runClientWorldSmoke
 ```
 
-Require eight passes in `build/client-world-smoke/output/normal-play-report.txt`, the
+Require ten passes in `build/client-world-smoke/output/normal-play-report.txt`, the
 integrated world disconnect check, and the five `play-fuse*.png` images. The wall behind
 the opening must be blue in front of the virtual wall, green where the virtual wall is
 closer, and red through the empty sky view. The nested destination is blue. The global
-floor and ceiling show green and magenta markers. Compare both End captures for the
-rotating island and the change in position of the off-center lime marker.
+floor and ceiling show green and magenta markers. Both End captures show a magenta
+center. The last two checks locate the off-center lime marker and require it to move
+down by more than 25 pixels in the rotating view.
 
 Without launching Minecraft, `./gradlew checkCameraProjection` tests the two clip-depth
 conventions and nested projection math. `uv run --no-project --with moderngl python

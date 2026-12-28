@@ -146,6 +146,7 @@ public final class NormalPlaySmokeCheck {
             GlobalPortalStorage.get(server.overworld()).removePortals(p -> p instanceof VerticalConnectingPortal);
         });
         look(context, 0, 90);
+        double stationaryY = Double.NaN;
         for (var mode : List.of(IPGlobal.EndPortalMode.scaledView, IPGlobal.EndPortalMode.scaledViewRotating)) {
             world.getServer().runOnServer(server -> {
                 var level = server.overworld();
@@ -173,8 +174,33 @@ public final class NormalPlaySmokeCheck {
             context.waitFor(client -> ClientWorldLoader.getWorld(Level.END).getBlockState(new BlockPos(0, 110, 0))
                 .is(Blocks.CONCRETE.pick(DyeColor.MAGENTA)), 240);
             context.waitTicks(80);
-            expectAhead(capture(context, "play-fuse-" + mode), mode.toString(), 0.04, 0.04, Hue.MAGENTA);
+            BufferedImage endView = capture(context, "play-fuse-" + mode);
+            expectAhead(endView, mode.toString(), 0.04, 0.04, Hue.MAGENTA);
+            // The center stays magenta even if rotation is lost. The +X lime marker
+            // starts left of center and sweeps down as the portal turns 0.5°/tick.
+            double markerY = endMarkerY(endView);
+            if (mode == IPGlobal.EndPortalMode.scaledView) {
+                stationaryY = markerY;
+                check("static End marker on horizontal axis", Math.abs(markerY - HEIGHT / 2) < 10, "y=" + markerY);
+            } else {
+                check("rotating End marker moves down", markerY - stationaryY > 25, "y=" + markerY);
+            }
         }
+    }
+
+    private static double endMarkerY(BufferedImage image) {
+        int count = 0, sumY = 0;
+        for (int y = HEIGHT / 2 - 94; y < HEIGHT / 2 + 94; y++) {
+            for (int x = WIDTH / 2 - 94; x < WIDTH / 2 + 94; x++) {
+                int rgb = image.getRGB(x, y);
+                int g = green(rgb);
+                if (g > 55 && g > 1.6 * red(rgb) && g > 3 * blue(rgb)) {
+                    count++;
+                    sumY += y;
+                }
+            }
+        }
+        return count > 100 ? (double) sumY / count : Double.NaN;
     }
 
     private static void nested(ClientGameTestContext context, TestSingleplayerContext world, int timeout) {
