@@ -1,6 +1,7 @@
 package qouteall.imm_ptl.core.ducks;
 
 import net.minecraft.core.SectionPos;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 
 public interface IETrackedEntity {
@@ -8,6 +9,8 @@ public interface IETrackedEntity {
     
     void ip_updateEntityTrackingStatus();
     
+    void ip_syncRider(ServerPlayer rider, boolean repair);
+
     void ip_onDimensionRemove();
     
     void ip_resendSpawnPacketToTrackers();

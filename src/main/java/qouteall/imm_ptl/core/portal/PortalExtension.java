@@ -1,7 +1,7 @@
 package qouteall.imm_ptl.core.portal;
 
 import com.mojang.logging.LogUtils;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.entity.Entity;
@@ -81,20 +81,18 @@ public class PortalExtension {
     
     }
     
-    private void readFromNbt(ValueInput compoundTag) {
+    void readFromNbt(ValueInput compoundTag) {
         motionAffinity = compoundTag.getDoubleOr("motionAffinity", 0.0);
         adjustPositionAfterTeleport = compoundTag.getBooleanOr("adjustPositionAfterTeleport", true);
         bindCluster = compoundTag.getBooleanOr("bindCluster", true);
         
-        reversePortalId = compoundTag.getString("reversePortalId")
-            .filter(s -> !s.isEmpty()).map(UUID::fromString).orElse(null);
-        flippedPortalId = compoundTag.getString("flippedPortalId")
-            .filter(s -> !s.isEmpty()).map(UUID::fromString).orElse(null);
-        parallelPortalId = compoundTag.getString("parallelPortalId")
-            .filter(s -> !s.isEmpty()).map(UUID::fromString).orElse(null);
+        // Pre-26 saves used CompoundTag.putUUID (four ints). Keep writing strings.
+        reversePortalId = compoundTag.read("reversePortalId", UUIDUtil.LENIENT_CODEC).orElse(null);
+        flippedPortalId = compoundTag.read("flippedPortalId", UUIDUtil.LENIENT_CODEC).orElse(null);
+        parallelPortalId = compoundTag.read("parallelPortalId", UUIDUtil.LENIENT_CODEC).orElse(null);
     }
     
-    private void writeToNbt(ValueOutput compoundTag) {
+    void writeToNbt(ValueOutput compoundTag) {
         if (motionAffinity != 0) {
             compoundTag.putDouble("motionAffinity", motionAffinity);
         }

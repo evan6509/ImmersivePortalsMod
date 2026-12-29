@@ -47,7 +47,7 @@ Run the following commands from the generated project.
 
 ```sh
 ./gradlew -I scripts/camera-plane-smoke.gradle checkPortalOpeningClipping \
-  checkPortalCollisionGeometry checkClientChunkTracking checkPortalWandGizmos \
+  checkPortalCollisionGeometry checkPortalRegressions checkPortalWandGizmos \
   checkMirrorPipelines checkCameraProjection checkNetworkingContexts \
   checkCommandPermissions checkConfigMigration checkGravityCollisionMath \
   checkClientMixins checkServerMixins clientSmokeClasses loopbackServerSmokeClasses
@@ -57,11 +57,11 @@ Run the following commands from the generated project.
 uv run --with moderngl scripts/check-fuse-shader.py
 ```
 
-The ten non-game checks passed, including 666 camera and 54 clipping assertions.
-Strict Knot preflight applied 118/118 client and 66/66 server targets. With Sodium,
-120/120 client targets applied. With Sodium, Iris and Gravity Changer enabled together,
-120/120 client and 66/66 server targets applied. Both standalone OpenGL shader
-variants passed on an NVIDIA GeForce RTX 2070 SUPER.
+The standalone checks passed, including 666 camera and 54 clipping assertions.
+Strict Knot preflight applied 119/119 client and 66/66 server targets. With Sodium,
+121/121 client targets applied. With Sodium, Iris and Gravity Changer enabled together,
+121/121 client and 66/66 server targets applied. Both standalone OpenGL shader
+variants previously passed on an NVIDIA GeForce RTX 2070 SUPER.
 
 The isolated client command uses the generated project's disposable world.
 

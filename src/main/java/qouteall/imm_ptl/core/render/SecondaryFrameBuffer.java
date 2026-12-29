@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 import qouteall.q_misc_util.Helper;
 
 //it will always be the same size as the main frame buffer
-public class SecondaryFrameBuffer {
+public class SecondaryFrameBuffer implements AutoCloseable {
     public TextureTarget fb;
     
     public void prepare() {
@@ -30,8 +30,7 @@ public class SecondaryFrameBuffer {
                         super.createBuffers(width, height);
                     }
                     catch (RuntimeException | Error failure) {
-                        // Construction has not yet transferred this target to fb.
-                        // Release attachments already acquired by the partial target.
+                        // Both the constructor and resize can fail after adopting a depth pair.
                         try {
                             destroyBuffers();
                         }
@@ -44,13 +43,23 @@ public class SecondaryFrameBuffer {
             };
             Helper.log("Secondary Framebuffer init");
         }
-        if (width != fb.width ||
-            height != fb.height
-        ) {
-            fb.resize(width, height);
+        if (width != fb.width || height != fb.height) {
+            try {
+                fb.resize(width, height);
+            }
+            catch (RuntimeException | Error failure) {
+                // resize destroys the old attachments and can adopt the new dimensions
+                // before createBuffers fails. A same-size retry must allocate afresh.
+                fb = null;
+                throw failure;
+            }
             Helper.log("Secondary Framebuffer resized");
         }
     }
-    
-    
+
+    @Override public void close() {
+        TextureTarget owned = fb;
+        fb = null;
+        if (owned != null) owned.destroyBuffers();
+    }
 }

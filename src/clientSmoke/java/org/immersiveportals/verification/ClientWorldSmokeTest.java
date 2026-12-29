@@ -135,13 +135,15 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                     && ids.toIntegerId(Level.NETHER) == -1 && ids.toIntegerId(Level.END) == 1,
                     "server dimension initialization hook did not establish vanilla IDs");
                 Map<ResourceKey<Level>, Integer> dimensions = new HashMap<>();
+                Map<ResourceKey<Level>, Integer> seaLevels = new HashMap<>();
                 for (var dimension : server.levelKeys()) {
                     dimensions.put(dimension, ids.toIntegerId(dimension));
+                    seaLevels.put(dimension, server.getLevel(dimension).getSeaLevel());
                 }
                 BlockPos pos = player.blockPosition().offset(0, 0, 3);
                 expect(player.level().setBlockAndUpdate(pos, Blocks.GOLD_BLOCK.defaultBlockState()),
                     "server marker block was not changed");
-                return new Marker(pos, Map.copyOf(dimensions), server.getTickCount());
+                return new Marker(pos, Map.copyOf(dimensions), Map.copyOf(seaLevels), server.getTickCount());
             });
 
             context.waitFor(client -> client.level != null && hasPlayerChunks(client)
@@ -150,6 +152,7 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                 && ClientWorldLoader.getIsInitialized() && RenderStates.frameIndex > initialFrame, TIMEOUT);
             context.runOnClient(client -> {
                 var ids = DimensionIntId.getClientMap();
+                expect(ClientWorldLoader.seaLevels.equals(marker.seaLevels()), "wrong sea level metadata at login");
                 for (var entry : marker.dimensions().entrySet()) {
                     expect(ids.toIntegerId(entry.getKey()) == entry.getValue()
                         && ids.fromIntegerId(entry.getValue()) == entry.getKey(),
@@ -216,7 +219,8 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
                 "integrated-world disconnect did not finish");
             expect(!ClientWorldLoader.getIsInitialized() && ClientWorldLoader.WORLD_RENDERER_MAP.isEmpty()
                 && ClientWorldLoader.RENDER_HELPER_MAP.isEmpty(), "client world/render helper cleanup did not run");
-            expect(DimensionIntId.clientRecord == null && ClientWorldLoader.dimIdToDimTypeId == null,
+            expect(DimensionIntId.clientRecord == null && ClientWorldLoader.dimIdToDimTypeId == null
+                && ClientWorldLoader.seaLevels.isEmpty(),
                 "dimension sync state survived disconnect");
             expect(readField(client.levelExtractor, "level") == null,
                 "main level extractor retained the disconnected world");
@@ -338,5 +342,6 @@ public final class ClientWorldSmokeTest implements FabricClientGameTest {
         if (!condition) throw new AssertionError(message);
     }
 
-    private record Marker(BlockPos pos, Map<ResourceKey<Level>, Integer> dimensions, int serverTick) {}
+    private record Marker(BlockPos pos, Map<ResourceKey<Level>, Integer> dimensions,
+                          Map<ResourceKey<Level>, Integer> seaLevels, int serverTick) {}
 }

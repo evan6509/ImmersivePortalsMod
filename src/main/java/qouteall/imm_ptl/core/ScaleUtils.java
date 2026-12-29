@@ -48,11 +48,8 @@ public class ScaleUtils {
     
     public static void onServerEntityTeleported(Entity entity, Portal portal) {
         if (portal.hasScaling() && portal.isTeleportChangesScale()) {
+            // The server visits every member of the riding tree exactly once.
             doScalingForEntity(entity, portal);
-            
-            if (entity.getVehicle() != null) {
-                doScalingForEntity(entity.getVehicle(), portal);
-            }
         }
     }
     

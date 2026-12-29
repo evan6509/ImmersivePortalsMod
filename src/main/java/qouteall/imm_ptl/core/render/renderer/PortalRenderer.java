@@ -9,7 +9,9 @@ import net.minecraft.client.GraphicsPreset;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -83,6 +85,24 @@ public abstract class PortalRenderer {
     protected List<Portal> getPortalsToRender(Matrix4f modelView) {
         return getPortalsToRender(modelView,
             client.gameRenderer.gameRenderState().levelRenderState.cameraRenderState.projectionMatrix);
+    }
+
+    /** Only crowded outer views need an occlusion pass. Re-evaluate it on every extraction. */
+    public static List<Portal> selectRoots(
+        List<Portal> nearest, int limit, Vec3 eye, Matrix4f mvp, Predicate<Portal> hasOpening
+    ) {
+        ClientLevel world = client.level;
+        var visibility = new PortalVisibility(eye, mvp);
+        var pos = new BlockPos.MutableBlockPos();
+        PortalVisibility.OpaqueBlock opaque = (x, y, z) -> {
+            pos.set(x, y, z);
+            if (!world.hasChunkAt(pos)) return false;
+            var block = world.getBlockState(pos);
+            return block.isSolidRender() && block.getRenderShape() == RenderShape.MODEL;
+        };
+        // Fuse depth comes from the destination, and mirrors offset their mesh by 0.01.
+        return PortalVisibility.select(nearest, limit, hasOpening, portal -> !portal.isFuseView()
+            && visibility.covered(portal.getThinBoundingBox().inflate(0.011), opaque));
     }
     
     /**

@@ -88,6 +88,9 @@ public class ImmPtlChunkTickets {
     public static class ChunkTicketInfo {
         public int lastUpdateGeneration;
         public int distanceToSource;
+        // A radius is part of the ticket identity. A config reload must not
+        // change either the future we await or the level removed on purge.
+        private int installedRadius;
         
         public ChunkTicketInfo(int lastUpdateGeneration, int distanceToSource) {
             this.lastUpdateGeneration = lastUpdateGeneration;
@@ -196,13 +199,12 @@ public class ImmPtlChunkTickets {
             return;
         }
 
-        boolean requireEntityTicking = getLoadingRadius() >= 2;
-        int requestedTicketLevel = ChunkLevel.byStatus(
-            requireEntityTicking ? FullChunkStatus.ENTITY_TICKING : FullChunkStatus.BLOCK_TICKING
-        );
-        
         // clear the already loaded chunks
         waitingForLoading.removeIf((long chunkPos) -> {
+            boolean requireEntityTicking = chunkPosToTicketInfo.get(chunkPos).installedRadius >= 2;
+            int requestedTicketLevel = ChunkLevel.byStatus(
+                requireEntityTicking ? FullChunkStatus.ENTITY_TICKING : FullChunkStatus.BLOCK_TICKING
+            );
             ChunkHolder chunkHolder = ((IEChunkMap) world.getChunkSource().chunkMap)
                 .ip_getUpdatingChunkIfPresent(chunkPos);
             if (chunkHolder == null || chunkHolder.getTicketLevel() > requestedTicketLevel) {
@@ -235,8 +237,10 @@ public class ImmPtlChunkTickets {
                     }
                     
                     long chunkPos = queue.removeFirstLong();
-                    if (chunkPosToTicketInfo.containsKey(chunkPos)) {
-                        addTicket(world, chunkPos);
+                    ChunkTicketInfo info = chunkPosToTicketInfo.get(chunkPos);
+                    if (info != null) {
+                        info.installedRadius = getLoadingRadius();
+                        addTicket(world, chunkPos, info.installedRadius);
                         
                         waitingForLoading.add(chunkPos);
                     }
@@ -248,14 +252,10 @@ public class ImmPtlChunkTickets {
         }
     }
     
-    private static void addTicket(ServerLevel world, long chunkPos) {
-        if (!IPConfig.getConfig().enableImmPtlChunkLoading) {
-            return;
-        }
-        
+    private static void addTicket(ServerLevel world, long chunkPos, int radius) {
         ChunkPos chunkPosObj = ChunkPos.unpack(chunkPos);
         world.getChunkSource().addTicketWithRadius(
-            TICKET_TYPE, chunkPosObj, getLoadingRadius()
+            TICKET_TYPE, chunkPosObj, radius
         );
         
         if (enableDebugRateStat) {
@@ -282,7 +282,7 @@ public class ImmPtlChunkTickets {
                 if (!pendingTicketAdding) {
                     ChunkPos chunkPosObj = ChunkPos.unpack(chunkPos);
                     world.getChunkSource().removeTicketWithRadius(
-                        TICKET_TYPE, chunkPosObj, getLoadingRadius()
+                        TICKET_TYPE, chunkPosObj, ticketInfo.installedRadius
                     );
                 }
                 return true;
