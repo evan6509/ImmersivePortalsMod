@@ -23,6 +23,7 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 import org.joml.Vector4f;
 import qouteall.imm_ptl.core.ClientWorldLoader;
+import qouteall.imm_ptl.core.RemoteTickSmokeCheck;
 import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.block_manipulation.BlockManipulationClient;
 import qouteall.imm_ptl.core.ducks.IEClientWorld;
@@ -67,6 +68,8 @@ public final class SecondaryRenderScopeSmokeCheck {
             Owners main = owners(client.level, client.levelRenderer, client.levelExtractor,
                 ((IEGameRenderer) client.gameRenderer).ip_getLightmapTextureManager());
             ClientLevel endWorld = ClientWorldLoader.getWorld(Level.END);
+            expect(endWorld.getGameTime() == client.level.getGameTime(), "cold secondary world reset game time");
+            RemoteTickSmokeCheck.run(client, endWorld);
             LevelRenderer endRenderer = ClientWorldLoader.WORLD_RENDERER_MAP.get(Level.END);
             LevelExtractor endExtractor = ((IEClientWorld) endWorld).ip_getLevelExtractor();
             Lightmap endLightmap = ClientWorldLoader.getDimensionRenderHelper(Level.END).lightmapTexture;
@@ -194,6 +197,7 @@ public final class SecondaryRenderScopeSmokeCheck {
     private static void assertEntered(Minecraft client, Snapshot before, Owners target, WorldRenderInfo info) {
         expect(WorldRenderInfo.getRenderingLayer() == before.renderStack().length + 1
             && WorldRenderInfo.getTopRenderInfo() == info, "render-info scope was not pushed");
+        expect(client.options.getEffectiveRenderDistance() == 2, "secondary terrain ignored its requested distance");
         expect(client.level == target.world() && client.levelRenderer == target.renderer()
             && client.levelExtractor == target.extractor()
             && client.gameRenderer.gameRenderState().levelRenderState == target.state(),
@@ -273,10 +277,11 @@ public final class SecondaryRenderScopeSmokeCheck {
             modelView, new Matrix4f(modelView), matrixDepth, savedMatrices,
             renderStack(), fogStack(), FogRendererContext.swappingManager.getCurrentDimension(),
             FogRendererContext.getCurrentFogColor(), PortalRendering.getPortalLayer(),
-            (Integer) readField(MyGameRenderer.class, "usingRenderBuffersObjectNum"));
+            (Integer) readField(MyGameRenderer.class, "usingRenderBuffersObjectNum"), client.options.getEffectiveRenderDistance());
     }
 
     private static void assertRestored(Minecraft client, Owners main, Owners end, Snapshot saved, String label) {
+        expect(client.options.getEffectiveRenderDistance() == saved.distance(), "terrain distance escaped " + label);
         expect(client.level == saved.world() && client.levelRenderer == saved.renderer()
             && client.levelExtractor == saved.extractor()
             && client.gameRenderer.gameRenderState().levelRenderState == saved.state()
@@ -446,7 +451,7 @@ public final class SecondaryRenderScopeSmokeCheck {
                             Object blockCameraPos, RenderBuffers clientBuffers, RendererSnapshot mainRenderer,
                             RendererSnapshot endRenderer, Matrix4fStack modelView, Matrix4f modelViewMatrix,
                             int matrixDepth, List<Matrix4f> savedMatrices, Object[] renderStack, Object[] fogStack,
-                            ResourceKey<Level> fogDimension, Vec3 fogColor, int portalDepth, int leasedBuffers) {}
+                            ResourceKey<Level> fogDimension, Vec3 fogColor, int portalDepth, int leasedBuffers, int distance) {}
     public record Owners(ClientLevel world, LevelRenderer renderer, LevelExtractor extractor,
                          LevelRenderState state, Lightmap lightmap) {}
     public record Session(Owners main, Owners end, Path report, int cases, int wrappers) {}

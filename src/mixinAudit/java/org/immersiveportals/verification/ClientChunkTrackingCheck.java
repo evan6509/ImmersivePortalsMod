@@ -14,6 +14,7 @@ public final class ClientChunkTrackingCheck {
         checkReplacementAndEmptiness();
         checkUnloadAndIsolation();
         checkIndependentViews();
+        checkDormantDimension();
         System.out.println("Client chunk tracking verification passed: " + assertions + " assertions");
     }
 
@@ -133,6 +134,35 @@ public final class ClientChunkTrackingCheck {
         primary.onChunkAdded(9, 9, 0, 1, i -> true);
         empty(capture(first), "released views must stop retaining world updates");
         contents(nested.addedLoadedChunks(), "releasing one view preserves the others", ChunkPos.pack(9, 9));
+    }
+
+    private static void checkDormantDimension() {
+        UpdateTracking primary = new UpdateTracking();
+        UpdateTracking active = primary.fork();
+        for (int i = 0; i < 10_000; i++) {
+            primary.onChunkAdded(i, 0, -4, 24, section -> section >= 12);
+            primary.onSectionEmptinessChanged(i, 9, 0, false);
+            active.flip();
+            primary.onChunkRemoved(i, 0, -4, 24);
+            if (!active.removedLoadedChunks().contains(ChunkPos.pack(i, 0))) {
+                throw new AssertionError("active view missed unload " + i);
+            }
+            active.flip();
+        }
+        empty(capture(primary), "unseen chunks must leave no history in a dormant dimension");
+        empty(capture(active), "active subscription must consume its own history");
+
+        primary.onChunkAdded(1, 2, 0, 2, i -> i == 0);
+        active.flip();
+        primary.onChunkRemoved(1, 2, 0, 2);
+        primary.onChunkAdded(1, 2, 0, 2, i -> i == 1);
+        contents(active.addedLoadedChunks(), "reload must reach active view", ChunkPos.pack(1, 2));
+        contents(active.removedLoadedChunks(), "a stale removal must never win over a reload");
+        contents(active.removedEmptySections(), "reload clears old emptiness", SectionPos.asLong(1, 0, 2));
+        contents(active.addedEmptySections(), "reload publishes new emptiness", SectionPos.asLong(1, 1, 2));
+        primary.onChunkRemoved(1, 2, 0, 2);
+        empty(capture(primary), "unseen reload followed by drop");
+        contents(active.removedLoadedChunks(), "the graph that saw the original still needs the drop", ChunkPos.pack(1, 2));
     }
 
     private static void empty(Frame frame, String message) {

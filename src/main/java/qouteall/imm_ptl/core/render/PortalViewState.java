@@ -4,10 +4,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.Lightmap;
+import net.minecraft.client.renderer.LightmapRenderStateExtractor;
 import net.minecraft.client.renderer.RenderBuffers;
 import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
+import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.chunk_loading.ImmPtlClientChunkMap;
 import qouteall.imm_ptl.core.compat.sodium_compatibility.SodiumInterface;
 import qouteall.imm_ptl.core.ducks.IELevelExtractor;
@@ -19,12 +21,17 @@ import java.util.List;
 /** An extraction/draw owner, independent even when two views use the same world. */
 public final class PortalViewState implements AutoCloseable {
     private static final List<PortalViewState> live = new ArrayList<>();
+    private static final PortalViewLifecycle.WorldLights<ClientLevel> worldLights = new PortalViewLifecycle.WorldLights<>();
+    static {
+        IPGlobal.POST_CLIENT_TICK_EVENT.register(worldLights::tick);
+    }
     /** The game's own section buffers, which live as long as the game. */
     private static RenderBuffers terrainBuffers;
     public final ClientLevel world;
     public final LevelRenderState state = new LevelRenderState();
     public final RenderBuffers buffers = new RenderBuffers(0);
     public final Lightmap lightmap = new Lightmap();
+    final LightmapRenderStateExtractor lightExtractor;
     public final LevelRenderer renderer;
     public final LevelExtractor extractor;
     private final FeatureRenderDispatcher features;
@@ -49,6 +56,7 @@ public final class PortalViewState implements AutoCloseable {
         extractor = new LevelExtractor(client, state, renderer);
         extractor.setLevel(world);
         ((ImmPtlClientChunkMap) world.getChunkSource()).registerView(extractor);
+        lightExtractor = worldLights.get(world, () -> new LightmapRenderStateExtractor(client.gameRenderer, client));
         live.add(this);
     }
 
@@ -88,6 +96,7 @@ public final class PortalViewState implements AutoCloseable {
     @Override
     public void close() {
         if (!live.remove(this)) return;
+        if (live.stream().noneMatch(view -> view.world == world)) worldLights.remove(world);
         ((ImmPtlClientChunkMap) world.getChunkSource()).unregisterView(extractor);
         var dispatcher = renderer.entityRenderDispatcher();
         var camera = dispatcher.camera;

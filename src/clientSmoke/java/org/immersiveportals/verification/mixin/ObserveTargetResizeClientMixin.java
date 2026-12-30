@@ -7,6 +7,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = Minecraft.class, remap = false)
 public abstract class ObserveTargetResizeClientMixin {
-    @Inject(method = "framebufferSizeChanged", at = @At("RETURN"))
+    @Inject(method = "resizeGui", at = @At("RETURN"))
     private void resized(CallbackInfo ci) { TargetResizeFailureSmokeCheck.clientCallback(); }
 }

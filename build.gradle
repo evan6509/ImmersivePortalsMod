@@ -367,6 +367,28 @@ tasks.register('checkClientChunkTracking', JavaExec) {
     timeout = Duration.ofMinutes(1)
 }
 
+def portalRegressionChecks = [
+    checkPortalClusterStorage: 'qouteall.imm_ptl.core.portal.PortalClusterStorageCheck',
+    checkPortalTracking: 'qouteall.imm_ptl.core.chunk_loading.PortalTrackingCheck',
+    checkMountedTransfer: 'org.immersiveportals.verification.MountedTransferCheck',
+    checkPortalViewLifecycle: 'qouteall.imm_ptl.core.render.PortalViewLifecycleCheck',
+    checkPortalVisibility: 'qouteall.imm_ptl.core.render.renderer.PortalVisibilityCheck'
+]
+portalRegressionChecks.each { taskName, entry ->
+    tasks.register(taskName, JavaExec) {
+        group = 'verification'
+        dependsOn 'classes', 'mixinAuditClasses'
+        classpath = sourceSets.mixinAudit.runtimeClasspath
+        mainClass = entry
+        timeout = Duration.ofMinutes(1)
+    }
+}
+tasks.register('checkPortalRegressions') {
+    group = 'verification'
+    description = 'Check save migration, tracking, passenger transfers and portal views without launching the game.'
+    dependsOn portalRegressionChecks.keySet(), 'checkClientChunkTracking'
+}
+
 tasks.register('checkPortalWandGizmos', JavaExec) {
     group = 'verification'
     description = 'Check portal wand gizmo primitives without starting Minecraft.'

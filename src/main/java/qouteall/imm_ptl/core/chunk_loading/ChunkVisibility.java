@@ -49,22 +49,18 @@ public class ChunkVisibility {
     ) {
         PerformanceLevel performanceLevel =
             ImmPtlChunkTracking.getPlayerInfo(player).performanceLevel;
-        int cap1 = PerformanceLevel.getIndirectLoadingRadiusCap(performanceLevel);
-        int cap2 = IPGlobal.indirectLoadingRadiusCap;
-        int cap3 = PerformanceLevel.getIndirectLoadingRadiusCap(ServerPerformanceMonitor.getLevel());
-        
-        int cap = Math.min(cap1, cap2);
-        
-        // load more for scaling portal
-        if (portal.getScale() > 2) {
-            cap *= 2;
-        }
-        
+        return cappedLoadingDistance(targetLoadingDistance, portal.getScale(), IPGlobal.indirectLoadingRadiusCap,
+            performanceLevel, ServerPerformanceMonitor.getLevel());
+    }
+
+    static int cappedLoadingDistance(int target, double scale, int configured, PerformanceLevel client, PerformanceLevel server) {
+        int cap = Math.min(PerformanceLevel.getIndirectLoadingRadiusCap(client), configured);
+        // Scaled portals can request more terrain, within the server's work budget.
+        if (scale > 2) cap *= 2;
+        cap = Math.min(cap, PerformanceLevel.getIndirectLoadingRadiusCap(server));
         // The client draws a chunk only when all chunks around it are loaded. With a radius of 1
         // only the destination's own chunk would show, and a portal near its edge shows a gap.
-        int cappedLoadingDistance = Math.min(Math.max(2, targetLoadingDistance), cap);
-        
-        return cappedLoadingDistance;
+        return Math.min(Math.max(2, target), cap);
     }
     
     public static List<Portal> getNearbyPortals(
@@ -102,17 +98,12 @@ public class ChunkVisibility {
         ServerPlayer player, Portal portal
     ) {
         if (portal.getIsGlobal()) {
-            int renderDistance = Math.min(
-                IPGlobal.indirectLoadingRadiusCap * 2,
-                //load a little more to make dimension stack more complete
-                Math.max(
-                    2,
-                    McHelper.getPlayerLoadDistance(player) -
-                        Math.floorDiv((int) portal.getDistanceToNearestPointInPortal(player.position()), 16)
-                )
+            int renderDistance = globalLoadingDistance(
+                McHelper.getPlayerLoadDistance(player), portal.getDistanceToNearestPointInPortal(player.position()),
+                IPGlobal.indirectLoadingRadiusCap, ServerPerformanceMonitor.getLevel()
             );
             
-            return             new ChunkLoader(
+            return new ChunkLoader(
                 new DimensionalChunkPos(
                     portal.getDestDim(),
                     ChunkPos.containing(BlockPos.containing(
@@ -144,7 +135,13 @@ public class ChunkVisibility {
         }
     }
     
-    private static ChunkLoader getGeneralPortalIndirectLoader(
+    static int globalLoadingDistance(int playerDistance, double distance, int configured, PerformanceLevel server) {
+        // Dimension stacks may use twice the configured radius when the server has capacity.
+        int budget = Math.min(configured * 2, PerformanceLevel.getIndirectLoadingRadiusCap(server));
+        return Math.min(budget, Math.max(2, playerDistance - Math.floorDiv((int) distance, 16)));
+    }
+
+    static ChunkLoader getGeneralPortalIndirectLoader(
         ServerPlayer player,
         Vec3 transformedPos,
         Portal portal
@@ -159,7 +156,7 @@ public class ChunkVisibility {
             return new ChunkLoader(
                 new DimensionalChunkPos(
                     portal.getDestDim(),
-                    ChunkPos.containing(BlockPos.containing(transformedPos))
+                    ChunkPos.containing(BlockPos.containing(portal.transformPoint(transformedPos)))
                 ),
                 renderDistance
             );

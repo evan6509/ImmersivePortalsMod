@@ -532,10 +532,10 @@ index 744963b..1437536 100644
      }
  
 diff --git a/src/clientSmoke/java/org/immersiveportals/verification/TargetResizeFailureSmokeCheck.java b/src/clientSmoke/java/org/immersiveportals/verification/TargetResizeFailureSmokeCheck.java
-index df184b0..f881968 100644
+index c3b97cb..c474f05 100644
 --- a/src/clientSmoke/java/org/immersiveportals/verification/TargetResizeFailureSmokeCheck.java
 +++ b/src/clientSmoke/java/org/immersiveportals/verification/TargetResizeFailureSmokeCheck.java
-@@ -1,15 +1,14 @@
+@@ -1,10 +1,10 @@
  package org.immersiveportals.verification;
  
 -import com.mojang.blaze3d.opengl.GlTexture;
@@ -549,39 +549,7 @@ index df184b0..f881968 100644
  import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
  import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
  import net.minecraft.client.Minecraft;
- import net.minecraft.client.Screenshot;
--import org.lwjgl.glfw.GLFW;
- import org.joml.Matrix4f;
- import org.lwjgl.opengl.GL11;
- import org.lwjgl.opengl.GL30;
-@@ -70,7 +69,7 @@ public final class TargetResizeFailureSmokeCheck {
-                 + "; dimensions=" + oldWidth + "x" + oldHeight + "; resources=" + oldResources + "; actualFboMembership=" + memberships(oldResources));
-             active = true; armed = true;
-             events.add("REQUEST GLFW.glfwSetWindowSize handle=" + client.getWindow().handle() + "; size=" + NEW_WIDTH + "x" + NEW_HEIGHT);
--            GLFW.glfwSetWindowSize(client.getWindow().handle(), NEW_WIDTH, NEW_HEIGHT);
-+            client.getWindow().setWindowed(NEW_WIDTH, NEW_HEIGHT);
-         });
-         try {
-             context.waitFor(client -> done && failedCapture, timeout);
-@@ -95,7 +94,7 @@ public final class TargetResizeFailureSmokeCheck {
-                     "resize failure leaves owned target falsely ready at requested dimensions with zero attachments");
-                 events.add("PASS old and partial resources disposed once; failed target cannot skip automatic recovery");
-                 events.add("RETURN GLFW.glfwSetWindowSize handle=" + client.getWindow().handle() + "; size=" + oldWidth + "x" + oldHeight);
--                GLFW.glfwSetWindowSize(client.getWindow().handle(), oldWidth, oldHeight);
-+                client.getWindow().setWindowed(oldWidth, oldHeight);
-                 armed = false; blocked = false; active = false;
-             });
-             context.waitFor(client -> client.getWindow().getWidth() == oldWidth && client.getWindow().getHeight() == oldHeight
-@@ -122,7 +121,7 @@ public final class TargetResizeFailureSmokeCheck {
-     public static void windowCallback(long handle, int width, int height, boolean after) {
-         if (!ENABLED || report == null || handle != Minecraft.getInstance().getWindow().handle()) return;
-         if (after) windowCallbacks++;
--        events.add("GLFW_FRAMEBUFFER_CALLBACK " + (after ? "RETURN" : "HEAD") + " handle=" + handle + "; size=" + width + "x" + height
-+        events.add("FRAMEBUFFER_CALLBACK " + (after ? "RETURN" : "HEAD") + " handle=" + handle + "; size=" + width + "x" + height
-             + "; Window=" + Minecraft.getInstance().getWindow().getWidth() + "x" + Minecraft.getInstance().getWindow().getHeight()); persist();
-     }
-     public static void clientCallback() {
-@@ -243,7 +242,7 @@ public final class TargetResizeFailureSmokeCheck {
+@@ -263,7 +263,7 @@ public final class TargetResizeFailureSmokeCheck {
          require(GL30.glIsFramebuffer(nativeId), "cached framebuffer has no native object");
          for (int i = 0; i < attachments.size(); i++) {
              Object a = attachments.get(i); if (a == null) continue;
@@ -590,7 +558,7 @@ index df184b0..f881968 100644
              GpuTexture texture = a instanceof GpuTexture t ? t : ((GpuTextureView)a).texture();
              int slot = texture.getFormat().hasDepthAspect() ? GL30.GL_DEPTH_ATTACHMENT : GL30.GL_COLOR_ATTACHMENT0 + i;
              require(GL45.glGetNamedFramebufferAttachmentParameteri(nativeId, slot, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME) == expectedId, "native framebuffer attachment membership differs");
-@@ -290,7 +289,7 @@ public final class TargetResizeFailureSmokeCheck {
+@@ -310,7 +310,7 @@ public final class TargetResizeFailureSmokeCheck {
          // The borrowed physical main target remains in the outer snapshot, even inside a parent draw.
          var main = physicalMain;
          require(main.getColorTexture() != null && !main.getColorTexture().isClosed()
@@ -599,7 +567,7 @@ index df184b0..f881968 100644
      }
      private record Snapshot(Object[] owners, Object active, Object projectionType, Object fogColor, List<?> fogStack,
                              Object sections, Object fixedBuffers, Matrix4f projection, Matrix4f rotation) {}
-@@ -344,7 +343,7 @@ public final class TargetResizeFailureSmokeCheck {
+@@ -364,7 +364,7 @@ public final class TargetResizeFailureSmokeCheck {
      }
      private static final class Resource {
          final Object value; final RenderTarget target; final int glId; int closes, destroys, deletes;
@@ -996,16 +964,16 @@ index 2534a85..e2cb7b3 100644
      }
      
 diff --git a/src/main/java/qouteall/imm_ptl/core/ClientWorldLoader.java b/src/main/java/qouteall/imm_ptl/core/ClientWorldLoader.java
-index 1414d35..4183ec3 100644
+index fadebbe..da69ef6 100644
 --- a/src/main/java/qouteall/imm_ptl/core/ClientWorldLoader.java
 +++ b/src/main/java/qouteall/imm_ptl/core/ClientWorldLoader.java
-@@ -475,8 +475,6 @@ public class ClientWorldLoader {
+@@ -481,8 +481,6 @@ public class ClientWorldLoader {
                  chunkLoadDistance,
                  simulationDistance,
                  levelExtractor,
 -                CLIENT.level.isDebug(),
 -                CLIENT.level.getBiomeManager().biomeZoomSeed,
-                 0
+                 seaLevel
              );
              
 diff --git a/src/main/java/qouteall/imm_ptl/core/McHelper.java b/src/main/java/qouteall/imm_ptl/core/McHelper.java
@@ -4029,7 +3997,7 @@ index 8fc100c..85e38a6 100644
                  @Override
                  public void createBuffers(int width, int height) {
 diff --git a/src/main/java/qouteall/imm_ptl/core/render/SinglePortalView.java b/src/main/java/qouteall/imm_ptl/core/render/SinglePortalView.java
-index 5f96f46..4111e97 100644
+index ab4fac1..982f678 100644
 --- a/src/main/java/qouteall/imm_ptl/core/render/SinglePortalView.java
 +++ b/src/main/java/qouteall/imm_ptl/core/render/SinglePortalView.java
 @@ -1,13 +1,13 @@
@@ -4069,8 +4037,8 @@ index 5f96f46..4111e97 100644
 -import java.util.OptionalDouble;
  import java.util.function.Consumer;
  import java.util.ArrayList;
- import java.util.HashSet;
-@@ -123,7 +123,7 @@ public final class SinglePortalView implements AutoCloseable {
+ import java.util.List;
+@@ -118,7 +118,7 @@ public final class SinglePortalView implements AutoCloseable {
          } else {
              builder.withBindGroupLayout(BindGroupLayouts.SAMPLER0);
          }
@@ -4079,7 +4047,7 @@ index 5f96f46..4111e97 100644
      }
  
      private static FogRenderer createFogRenderer() {
-@@ -385,7 +385,7 @@ public final class SinglePortalView implements AutoCloseable {
+@@ -403,7 +403,7 @@ public final class SinglePortalView implements AutoCloseable {
          Minecraft client = Minecraft.getInstance();
          var camera = client.gameRenderer.mainCamera();
          var state = new CameraRenderState();
@@ -4088,7 +4056,7 @@ index 5f96f46..4111e97 100644
          viewEffects = ((IEGameRenderer) client.gameRenderer)
              .ip_getViewEffects(state, client.getDeltaTracker().getGameTimeDeltaPartialTick(false));
          return state;
-@@ -466,11 +466,7 @@ public final class SinglePortalView implements AutoCloseable {
+@@ -485,11 +485,7 @@ public final class SinglePortalView implements AutoCloseable {
          var oldFog = RenderSystem.getShaderFog();
          var oldLights = RenderSystem.getShaderLights();
          var oldLighting = client.level.dimensionType().cardinalLightType();
@@ -4100,7 +4068,7 @@ index 5f96f46..4111e97 100644
              restore.restoreWith(() -> RenderSystem.setShaderLights(oldLights));
              restore.restoreWith(() -> client.gameRenderer.lighting().updateLevel(oldLighting));
              restore.restoreWith(() -> RenderSystem.setShaderFog(oldFog));
-@@ -509,11 +505,11 @@ public final class SinglePortalView implements AutoCloseable {
+@@ -528,11 +524,11 @@ public final class SinglePortalView implements AutoCloseable {
                          throw new IllegalStateException("Portal destination shared outer render state");
                      }
                      var cameraState = state.cameraRenderState;
@@ -4115,8 +4083,8 @@ index 5f96f46..4111e97 100644
                      if (!info.hasFog) removeFog(cameraState.fogData);
                      client.levelExtractor.extract(client.getDeltaTracker(), camera,
                          client.getDeltaTracker().getGameTimeDeltaPartialTick(false));
-@@ -529,14 +525,12 @@ public final class SinglePortalView implements AutoCloseable {
-                     lightExtractor.tick();
+@@ -551,14 +547,12 @@ public final class SinglePortalView implements AutoCloseable {
+                     lightExtractor.needsUpdate = true;
                      lightExtractor.extract(lightState, 1);
                      ((IEGameRenderer) client.gameRenderer).ip_getLightmapTextureManager().render(lightState);
 -                    globals.update(output.width, output.height, 0, world.getGameTime(), client.getDeltaTracker(), 0, info.cameraPos, false);
@@ -4132,7 +4100,7 @@ index 5f96f46..4111e97 100644
                          extractionConsumed = true;
                      });
                      ready = extractionConsumed;
-@@ -560,42 +554,78 @@ public final class SinglePortalView implements AutoCloseable {
+@@ -582,42 +576,78 @@ public final class SinglePortalView implements AutoCloseable {
          state.orientation.setFromUnnormalized(toWorld);
      }
  

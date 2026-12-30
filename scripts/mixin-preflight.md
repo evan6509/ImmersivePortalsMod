@@ -228,6 +228,11 @@ relative position/velocity/rotation calculation, finite-value rejection, delayed
 packet receiver capture, exception restoration, FIFO ordering and cleanup during
 preparation. It does not open a connection or load a world.
 
+`./gradlew checkPortalRegressions` runs the standalone cluster UUID migration,
+tracking and distance limits, mounted transfer, view lifecycle and visibility
+checks. It also runs `checkClientChunkTracking`, including 10,000 load/unload
+cycles with a dormant primary extractor and an active portal view.
+
 `./gradlew checkClientChunkTracking` checks per-world chunk/empty-section arrivals,
 replacements, unloads, distant coordinates and double-buffer ownership. It does
 not load chunks or initialize Minecraft; the world check below covers the actual
@@ -284,7 +289,9 @@ disposable server, these exercise command sticks and teleport-triggered command
 sources with harmless counters (gamemaster allowed, admin/owner denied), legacy
 player UUID migration and wrapping-zone save/load, immediate moved/resized and
 animated portal bounds, top-section block searches, and placeholder block state
-visibility/skylight/shape. Follow-up checks cover moderator/gamemaster wand access
+visibility/skylight/shape. The loader fixtures check a scaled and rotated dimension
+stack, forced entity synchronization outside simulation range, and stale watch
+cleanup when datapack generation is disabled. Follow-up checks cover moderator/gamemaster wand access
 and configured exceptions, half-turn quaternion save/load, legacy mirrors at
 X=0, overlay quaternion persistence, floor/ceiling bedrock replacement in a
 128-block-high chunk, and repeated client loading status without chat entries.
@@ -318,7 +325,9 @@ channel negotiation, observes pending vanilla correction requests and their
 acknowledgments, waits for destination player chunks and server marker blocks,
 checks renderer/extractor/state, camera, packet listener, particle and lightmap
 ownership, verifies initial Fabric attachment delivery and captures both
-destination GPU frames. The attachment is set once on an unvisited Nether chunk
+destination GPU frames. It compares the new world's sea level with the login
+metadata and verifies Nether biome packet handling from both sides of the switch.
+The attachment is set once on an unvisited Nether chunk
 with zero tracking viewers before its first send, so a later mutation cannot
 satisfy the check. Disconnect must close the
 inactive Nether lightmap while preserving the restored active Overworld manager.
@@ -332,7 +341,8 @@ the integrated connection; portal traversal and remote multiplayer remain separa
 Add `-Pclient_render_scope_smoke` to the world command for secondary-render owner
 and failure recovery checks. It creates a cold End renderer and runs cross-world,
 same-world and nested wrappers for both incoming culling settings. Each wrapper
-checks destination owner installation, perturbs scoped state and throws before
+checks remote clock isolation, camera recovery after a simulated particle failure,
+destination distance and owner installation, perturbs scoped state and throws before
 invoking the rendering runnable. Both nested levels must restore their entry
 state, including fog, particle and dispatcher owners. Normal main-world drawing
 and disconnect follow. Require `ImmPtl secondary render scope restoration smoke

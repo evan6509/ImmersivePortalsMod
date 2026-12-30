@@ -77,6 +77,13 @@ public enum PerformanceLevel {
         }
     }
     
+    public static int getViewDistance(int original, int requested, PerformanceLevel level, boolean reduced) {
+        // Base both limits on the uncapped option so nesting never compounds a reduction.
+        int cap = getPortalRenderingDistance(level, original);
+        if (reduced) cap = Math.min(cap, Math.max(2, original / 3));
+        return Math.min(original, Math.min(Math.max(2, requested), cap));
+    }
+
     public static int getPortalRenderingDistance(
         PerformanceLevel level, int originalDistance
     ) {

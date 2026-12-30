@@ -179,15 +179,15 @@ public class ImmPtlChunkTracking {
         
         for (ChunkLoader chunkLoader : chunkLoaders) {
             ResourceKey<Level> dimension = chunkLoader.dimension();
-            var chunkRecordMap = getDimChunkWatchRecords(dimension);
             
             ServerLevel world = server.getLevel(dimension);
             if (world == null) {
                 LOGGER.warn("Dimension not loaded {} in chunk loader {}", dimension, chunkLoader);
-                return;
+                continue;
             }
             
             playerInfo.visibleDimensions.add(dimension);
+            var chunkRecordMap = getDimChunkWatchRecords(dimension);
             
             ImmPtlChunkTickets ticketInfo = ImmPtlChunkTickets.get(world);
             
@@ -362,24 +362,29 @@ public class ImmPtlChunkTracking {
         return additionalLoadedChunks;
     }
     
+    static int updatePhase(int tickOrPlayerId) {
+        return Math.floorMod(tickOrPlayerId, updateInterval);
+    }
+
     private static void tick(MinecraftServer server) {
         Profiler.get().push("portal_chunk_tracking");
         
         boolean updates = false;
-        long gameTime = server.overworld().getGameTime();
+        // Movement and network updates continue even when /tick freeze pauses game time.
+        int phase = updatePhase(server.getTickCount());
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             PlayerChunkLoading playerInfo = getPlayerInfo(player);
             
             // spread the player updates to different ticks
             if (playerInfo.shouldUpdateImmediately ||
-                ((player.getId() % updateInterval) == (gameTime % updateInterval))
+                updatePhase(player.getId()) == phase
             ) {
                 playerInfo.shouldUpdateImmediately = false;
                 updateForPlayer(player);
                 updates = true;
             }
         }
-        if (gameTime % updateInterval == 0) {
+        if (phase == 0) {
             var additionalLoadedChunks = refreshAdditionalChunkLoaders(server);
             purge(server, additionalLoadedChunks);
             generationCounter++;

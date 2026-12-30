@@ -1,5 +1,7 @@
 package qouteall.imm_ptl.core.mixin.client;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import net.minecraft.client.ClientClockManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientChunkCache;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -95,6 +97,14 @@ public abstract class MixinClientLevel implements IEClientWorld {
         portal_globalPortals = arg;
     }
     
+    // Advance the connection-wide clocks only on the primary tick. Each level
+    // still updates its own game time, including levels created between packets.
+    @WrapWithCondition(method = "tickTime", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/ClientClockManager;tick(J)V"))
+    private boolean ip_tickSharedClocks(ClientClockManager clocks, long gameTime) {
+        return !ClientWorldLoader.isClientRemoteTicking;
+    }
+
     //use my client chunk manager
     @Inject(
         method = "<init>",

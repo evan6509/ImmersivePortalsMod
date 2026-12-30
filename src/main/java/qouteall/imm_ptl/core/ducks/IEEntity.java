@@ -8,7 +8,13 @@ import org.jetbrains.annotations.Nullable;
 import qouteall.imm_ptl.core.collision.PortalCollisionHandler;
 import qouteall.imm_ptl.core.portal.Portal;
 
+import java.util.List;
+
 public interface IEEntity {
+    boolean ip_canRestorePassengers();
+
+    void ip_restorePassengerOrder(List<Entity> order);
+
     void ip_notifyCollidingWithPortal(Entity portal);
     
     @Nullable

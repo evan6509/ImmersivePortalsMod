@@ -12,16 +12,21 @@ import net.minecraft.client.renderer.Lightmap;
 import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.game.ClientboundChunksBiomesPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.Vec3;
 import qouteall.imm_ptl.core.ClientWorldLoader;
+import qouteall.imm_ptl.core.api.PortalAPI;
+import qouteall.imm_ptl.core.chunk_loading.ChunkLoader;
+import qouteall.imm_ptl.core.chunk_loading.ImmPtlChunkTracking;
 import qouteall.imm_ptl.core.ducks.IEClientWorld;
 import qouteall.imm_ptl.core.ducks.IEGameRenderer;
 import qouteall.imm_ptl.core.ducks.IEWorldRenderer;
@@ -36,6 +41,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -80,6 +86,8 @@ public final class ClientDimensionSwitchSmokeCheck {
                 && owners.extractor() != overworld.extractor() && owners.state() != overworld.state(),
                 "physical dimension switch shared the overworld's extraction owners");
             expect(owners.lightmap() != overworld.lightmap(), "Nether borrowed the overworld lightmap");
+            expect(owners.world().getSeaLevel() == ClientWorldLoader.seaLevels.get(Level.NETHER),
+                "Nether terrain used a different sea level after the switch");
             expect(live(overworld.lightmap()), "switching dimensions closed the inactive overworld lightmap");
             pointAtMarker(client);
             return owners;
@@ -91,6 +99,7 @@ public final class ClientDimensionSwitchSmokeCheck {
         Path netherScreenshot = capture(context, output, "client-forced-nether");
         context.runOnClient(client -> assertActiveOwners(client, nether));
         int netherAcknowledgedId = acknowledgedId(world, netherRequest);
+        checkBiomeResend(context, world, preparation, timeout);
 
         Request returnRequest = request(world, preparation.playerId(), Level.OVERWORLD, preparation.returnPosition());
         int returnWait = awaitArrival(context, world, returnRequest, preparation.overworldMarker(), Blocks.EMERALD_BLOCK, timeout);
@@ -104,6 +113,7 @@ public final class ClientDimensionSwitchSmokeCheck {
         Path returnScreenshot = capture(context, output, "client-forced-overworld-return");
         context.runOnClient(client -> assertActiveOwners(client, overworld));
         int returnAcknowledgedId = acknowledgedId(world, returnRequest);
+        checkBiomeResend(context, world, preparation, timeout);
         Session session = new Session(overworld, nether, netherWait, returnWait,
             netherRequest.id(), netherAcknowledgedId, returnRequest.id(), returnAcknowledgedId,
             netherScreenshot, returnScreenshot);
@@ -156,6 +166,45 @@ public final class ClientDimensionSwitchSmokeCheck {
             throw new AssertionError("Could not report dimension switch cleanup", e);
         }
         System.out.println("ImmPtl forced dimension lightmap and ownership cleanup passed");
+    }
+
+    private static volatile ChunkPos expectedBiomeChunk;
+    private static volatile ResourceKey<Level> biomeDestination;
+
+    public static void observeBiomes(ClientLevel world, ClientboundChunksBiomesPacket packet) {
+        ChunkPos expected = expectedBiomeChunk;
+        if (expected != null && packet.chunkBiomeData().stream().anyMatch(data -> data.pos().equals(expected))) {
+            biomeDestination = world.dimension();
+        }
+    }
+
+    /** Resend the same Nether chunk once locally and once through a remote subscription. */
+    private static void checkBiomeResend(ClientGameTestContext context, TestSingleplayerContext world,
+                                         Preparation preparation, int timeout) {
+        ChunkPos pos = ChunkPos.containing(preparation.netherMarker());
+        ChunkLoader loader = new ChunkLoader(Level.NETHER, pos.x(), pos.z(), 1);
+        try {
+            world.getServer().runOnServer(server -> {
+                ServerPlayer viewer = player(server, preparation.playerId());
+                PortalAPI.addChunkLoaderForPlayer(viewer, loader);
+                ImmPtlChunkTracking.immediatelyUpdateForPlayer(viewer);
+            });
+            context.waitFor(client -> ClientWorldLoader.getWorld(Level.NETHER)
+                .getChunk(pos.x(), pos.z(), ChunkStatus.FULL, false) != null, timeout);
+            biomeDestination = null;
+            expectedBiomeChunk = pos;
+            world.getServer().runOnServer(server -> {
+                ServerLevel nether = server.getLevel(Level.NETHER);
+                nether.getChunkSource().chunkMap.resendBiomesForChunks(List.of(nether.getChunkAt(preparation.netherMarker())));
+            });
+            context.waitFor(client -> biomeDestination != null, timeout);
+            expect(biomeDestination == Level.NETHER, "biome packet was applied in the wrong dimension");
+        } finally {
+            expectedBiomeChunk = null;
+            biomeDestination = null;
+            world.getServer().runOnServer(server ->
+                PortalAPI.removeChunkLoaderForPlayer(player(server, preparation.playerId()), loader));
+        }
     }
 
     private static Request request(TestSingleplayerContext world, UUID playerId, ResourceKey<Level> dimension, Vec3 target) {

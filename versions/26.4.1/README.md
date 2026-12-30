@@ -57,16 +57,16 @@ bundle Cloth Config 26.4.173.
 
 ```sh
 ./gradlew checkClientMixins checkServerMixins checkCameraProjection checkMirrorPipelines \
-    checkCommandPermissions checkPortalCollisionGeometry checkClientChunkTracking \
+    checkCommandPermissions checkPortalCollisionGeometry checkPortalRegressions \
     checkPortalWandGizmos checkNetworkingContexts checkConfigMigration checkGravityCollisionMath
 ./gradlew -Pcompat_preflight -Pclient_iris_smoke -Pclient_gravity_smoke \
     -Penable_sodium=true -Penable_iris=true -Penable_gravity_changer=true \
     checkClientMixins checkServerMixins
 ```
 
-All eleven default tasks passed, including 117/117 client and 65/65 server
+The default verification tasks passed, including 118/118 client and 65/65 server
 mixin targets and 666 projection assertions. With Sodium, Iris and Gravity
-Changer enabled the preflight applied 119/119 client and 65/65 server targets.
+Changer enabled the preflight applied 120/120 client and 65/65 server targets.
 The same target counts passed with Sodium alone using
 `-Pcompat_preflight -Pclient_sodium_smoke`. The optional preflight checks transformations before
 starting the game.

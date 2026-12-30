@@ -347,6 +347,22 @@ public abstract class MixinServerGamePacketListenerImpl implements IEServerPlayN
     }
     
     @Override
+    public void ip_resetVehiclePosition() {
+        // resetPosition only resets the player's baseline. In particular, the
+        // same vehicle can move a long distance within a dimension in one tick.
+        Entity root = player.getRootVehicle();
+        clientVehicleIsFloating = false;
+        if (root == player || root.getControllingPassenger() != player) {
+            lastVehicle = null;
+            return;
+        }
+        lastVehicle = root;
+        vehicleFirstGoodX = vehicleLastGoodX = root.getX();
+        vehicleFirstGoodY = vehicleLastGoodY = root.getY();
+        vehicleFirstGoodZ = vehicleLastGoodZ = root.getZ();
+    }
+
+    @Override
     public boolean ip_hasAwaitingTeleport() {
         return awaitingPositionFromClient != null;
     }
