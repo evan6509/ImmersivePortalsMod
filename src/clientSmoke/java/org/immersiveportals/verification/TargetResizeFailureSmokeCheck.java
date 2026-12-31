@@ -9,7 +9,6 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
-import org.lwjgl.glfw.GLFW;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
@@ -31,7 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Real GLFW resize of an already rendered, retained secondary TextureTarget. */
+/** Resize a retained secondary TextureTarget through Fabric GameTest's virtual window. */
 public final class TargetResizeFailureSmokeCheck {
     private static final boolean ENABLED = Boolean.getBoolean("immptl.clientSmoke.targetResizeFailure");
     private static final Map<Object, Resource> resources = new IdentityHashMap<>();
@@ -44,7 +43,7 @@ public final class TargetResizeFailureSmokeCheck {
     private static List<UUID> expected;
     private static List<Resource> oldResources;
     private static boolean active, armed, done, blocked, installed, failedCapture, capturePending;
-    private static int injections, prepares, resizes, teardowns, windowCallbacks, clientCallbacks;
+    private static int injections, prepares, resizes, teardowns, clientCallbacks;
     private static int oldWidth, oldHeight;
     private static final int NEW_WIDTH = 1024, NEW_HEIGHT = 576;
     private static Throwable problem;
@@ -69,15 +68,13 @@ public final class TargetResizeFailureSmokeCheck {
             events.add("BASELINE retainedView=" + id(failedFrame) + "; owner=" + id(failedOwner) + "; target=" + id(selectedTarget)
                 + "; dimensions=" + oldWidth + "x" + oldHeight + "; resources=" + oldResources + "; actualFboMembership=" + memberships(oldResources));
             active = true; armed = true;
-            events.add("REQUEST GLFW.glfwSetWindowSize handle=" + client.getWindow().handle() + "; size=" + NEW_WIDTH + "x" + NEW_HEIGHT);
-            GLFW.glfwSetWindowSize(client.getWindow().handle(), NEW_WIDTH, NEW_HEIGHT);
         });
         try {
+            context.runOnClient(client -> setWindowSize(client, NEW_WIDTH, NEW_HEIGHT));
             context.waitFor(client -> done && failedCapture, timeout);
             context.runOnClient(client -> {
                 persist(); if (problem != null) throw new AssertionError("real target resize contract", problem);
                 require(injections == 1 && resizes == 1 && prepares >= 1 && teardowns == 2, "actual old teardown/partial-cleanup resize sequence differs");
-                require(windowCallbacks >= 1 && clientCallbacks >= 1, "no real framebuffer and Minecraft window callback");
                 require(read(SinglePortalView.class, "activeFrame") == null && chain.isEmpty(), "failure active owner survived unwind");
                 var partial = resources.values().stream().filter(r -> r.target == selectedTarget && !oldResources.contains(r)).toList();
                 require(partial.size() == 2, "replacement did not acquire exactly actual depth texture and view");
@@ -89,14 +86,23 @@ public final class TargetResizeFailureSmokeCheck {
                 require(selectedTarget.getDepthTexture() == null && selectedTarget.getDepthTextureView() == null
                     && selectedTarget.getColorTexture() == null && selectedTarget.getColorTextureView() == null, "failed target retains attachments");
                 mainAlive(); checkGl("unwound"); persist();
-                // Resource RED: prepare's unchanged dimension predicate must not advertise an empty retained target as ready.
-                require(failedOwner.fb == null || failedOwner.fb.width != NEW_WIDTH || failedOwner.fb.height != NEW_HEIGHT
-                    || failedOwner.fb.getColorTextureView() != null && failedOwner.fb.getDepthTextureView() != null,
-                    "resize failure leaves owned target falsely ready at requested dimensions with zero attachments");
+                require(failedOwner.fb == null, "failed resize kept an empty target at the requested dimensions");
                 events.add("PASS old and partial resources disposed once; failed target cannot skip automatic recovery");
-                events.add("RETURN GLFW.glfwSetWindowSize handle=" + client.getWindow().handle() + "; size=" + oldWidth + "x" + oldHeight);
-                GLFW.glfwSetWindowSize(client.getWindow().handle(), oldWidth, oldHeight);
                 armed = false; blocked = false; active = false;
+            });
+            // Do not change dimensions to rescue a dead target. The next automatic draw
+            // at the failed size has to recreate both attachments on this same owner.
+            context.waitFor(client -> failedOwner.fb != null && failedOwner.fb != selectedTarget
+                && failedOwner.fb.width == NEW_WIDTH && failedOwner.fb.height == NEW_HEIGHT
+                && failedOwner.fb.getColorTextureView() != null && failedOwner.fb.getDepthTextureView() != null
+                && (boolean) read(failedFrame, "ready"), timeout);
+            context.runOnClient(client -> {
+                require(physicalMain.width == NEW_WIDTH && physicalMain.height == NEW_HEIGHT, "main target changed before retry");
+                require(!failedOwner.fb.getColorTextureView().isClosed() && !failedOwner.fb.getDepthTextureView().isClosed(),
+                    "same-size retry returned closed attachments");
+                events.add("PASS automatic same-size retry target=" + id(failedOwner.fb) + " " + inventory());
+                checkGl("same-size retry");
+                setWindowSize(client, oldWidth, oldHeight);
             });
             context.waitFor(client -> client.getWindow().getWidth() == oldWidth && client.getWindow().getHeight() == oldHeight
                 && client.gameRenderer.mainRenderTarget().width == oldWidth && client.gameRenderer.mainRenderTarget().height == oldHeight
@@ -108,26 +114,40 @@ public final class TargetResizeFailureSmokeCheck {
                 require(read(read(SinglePortalView.class, "instance"), "nextDepth") == failedFrame && read(failedFrame, "target") == failedOwner,
                     "automatic recovery replaced retained view or target owner");
                 require(!failedOwner.fb.getColorTexture().isClosed() && !failedOwner.fb.getDepthTextureView().isClosed(), "recovery attachments not live");
-                require(windowCallbacks >= 2 && clientCallbacks >= 2, "accepted resolution was not restored by normal callbacks");
                 events.add("RECOVERY ordinary same retainedView=" + id(failedFrame) + "; owner=" + id(failedOwner) + "; target=" + id(failedOwner.fb)
                     + "; size=" + failedOwner.fb.width + "x" + failedOwner.fb.height + "; " + inventory());
                 checkGl("automatic recovery"); persist();
             });
         } finally {
-            context.runOnClient(client -> { active = false; armed = false; blocked = false; persist(); });
+            context.runOnClient(client -> {
+                active = false; armed = false; blocked = false;
+                if (client.getWindow().getWidth() != oldWidth || client.getWindow().getHeight() != oldHeight) {
+                    client.getWindow().setWindowed(oldWidth, oldHeight);
+                }
+                persist();
+            });
         }
         System.out.println("ImmPtl real live target resize failure and automatic recovery passed");
     }
 
+    private static void setWindowSize(Minecraft client, int width, int height) {
+        // Fabric cancels native framebuffer callbacks. setWindowed drives its virtual
+        // window, including Minecraft.resizeGui, then GameRenderer resizes on render.
+        int before = clientCallbacks;
+        events.add("REQUEST GameTest window size=" + width + "x" + height);
+        client.getWindow().setWindowed(width, height);
+        require(client.getWindow().getWidth() == width && client.getWindow().getHeight() == height
+            && clientCallbacks > before, "GameTest window did not apply resize");
+    }
+
     public static void windowCallback(long handle, int width, int height, boolean after) {
         if (!ENABLED || report == null || handle != Minecraft.getInstance().getWindow().handle()) return;
-        if (after) windowCallbacks++;
-        events.add("GLFW_FRAMEBUFFER_CALLBACK " + (after ? "RETURN" : "HEAD") + " handle=" + handle + "; size=" + width + "x" + height
+        events.add("NATIVE_FRAMEBUFFER_CALLBACK " + (after ? "RETURN" : "HEAD") + " handle=" + handle + "; size=" + width + "x" + height
             + "; Window=" + Minecraft.getInstance().getWindow().getWidth() + "x" + Minecraft.getInstance().getWindow().getHeight()); persist();
     }
     public static void clientCallback() {
         if (!ENABLED || report == null) return;
-        clientCallbacks++; events.add("MINECRAFT framebufferSizeChanged RETURN count=" + clientCallbacks); persist();
+        clientCallbacks++; events.add("MINECRAFT resizeGui RETURN count=" + clientCallbacks); persist();
     }
     public static void prepare(SecondaryFrameBuffer owner, int width, int height, Runnable original) {
         if (active && owner == failedOwner) {
@@ -141,7 +161,7 @@ public final class TargetResizeFailureSmokeCheck {
         require(failedOwner.fb == selectedTarget && chain.equals(expected), "resize is not same owned automatic child target");
         require(width == NEW_WIDTH && height == NEW_HEIGHT && target.width == oldWidth && target.height == oldHeight,
             "not actual changed-dimension resize");
-        require(windowCallbacks >= 1 && clientCallbacks >= 1, "resize preceded native window callback");
+        require(physicalMain.width == width && physicalMain.height == height, "resize preceded main target change");
         resizes++; resizing = target;
         events.add("RESIZE owned target=" + id(target) + "; old=" + target.width + "x" + target.height + "; new=" + width + "x" + height
             + "; stack=" + StackWalker.getInstance().walk(f -> f.limit(25).map(Object::toString).toList())); persist();

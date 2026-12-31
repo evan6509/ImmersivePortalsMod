@@ -32,10 +32,8 @@ public class MixinServerPlayerEntity_MA {
         CustomPortalGenManager customPortalGenManager =
             IPPerServerInfo.of(player.level().getServer()).customPortalGenManager;
         
-        ImmPtlChunkTracking.removePlayerFromChunkTrackersAndEntityTrackers(player);
         if (customPortalGenManager != null) {
             customPortalGenManager.onBeforeConventionalDimensionChange(player);
-
             
             ServerTaskList.of(player.level().getServer()).addTask(() -> {
                 if (!player.isRemoved() && customPortalGenManager.active(player.level().getServer())) {
@@ -44,5 +42,7 @@ public class MixinServerPlayerEntity_MA {
                 return true;
             });
         }
+        // Vanilla rebuilds the client's level even when datapack portal generation is disabled.
+        ImmPtlChunkTracking.removePlayerFromChunkTrackersAndEntityTrackers(player);
     }
 }

@@ -219,6 +219,11 @@ public class ClientTeleportationManager {
         LocalPlayer player = client.player;
         assert player != null;
         
+        // A second prediction for the same vehicle would submit another crossing,
+        // potentially after the whole tree has already changed dimensions.
+        if (player.isPassenger() && !ServerTeleportationManager.isTeleportDriver(player)) {
+            return null;
+        }
         Vec3 thisFrameEyePos = getPlayerEyePos(partialTicks);
         
         if (lastPlayerEyePos.distanceToSqr(thisFrameEyePos) > 1600) {
@@ -238,7 +243,9 @@ public class ClientTeleportationManager {
             thisFrameEyePos,
             IPGlobal.maxNormalPortalRadius + 1,
             portal -> {
-                if (!portal.canTeleportEntity(player)) {
+                if (!portal.canTeleportEntity(player) || (player.isPassenger() &&
+                    player.getRootVehicle().getSelfAndPassengers()
+                        .anyMatch(member -> member != player && !portal.canTeleportEntity(member)))) {
                     return;
                 }
                 
@@ -480,7 +487,10 @@ public class ClientTeleportationManager {
         Entity vehicle = player.getVehicle();
         Vec3 vehicleOffset = vehicle == null ? null : McHelper.getVehicleOffsetFromPassenger(vehicle, player);
         player.unRide();
-        
+
+        // Remote ticking may be disabled or interrupted between time packets.
+        // The new primary must continue at the connection's current game time.
+        toWorld.setTimeFromServer(fromWorld.getGameTime());
         ((IEClientPlayNetworkHandler) client.getConnection()).ip_setWorld(toWorld);
         
         fromWorld.removeEntity(player.getId(), Entity.RemovalReason.CHANGED_DIMENSION);
@@ -521,6 +531,9 @@ public class ClientTeleportationManager {
         // client.getBlockEntityRenderDispatcher().setLevel(toWorld); // MC 26.2: API removed
         
         if (vehicle != null) {
+            // Prediction moves only this mount. Leave other riders and ancestors
+            // in their original world until redirected pairing packets arrive.
+            vehicle.removeVehicle();
             Vec3 vehiclePos = player.position().add(vehicleOffset);
             moveClientEntityAcrossDimension(
                 vehicle, toWorld,

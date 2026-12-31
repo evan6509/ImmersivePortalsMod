@@ -22,7 +22,7 @@ public abstract class ObserveCrossWorldParticleScopeMixin {
         CrossWorldParticleSmokeCheck.scope(portal, () -> original.call(portal, submission));
     }
     @Inject(method = "drawWithChildren", at = @At(value = "INVOKE", target = "Ljava/lang/Runnable;run()V", shift = At.Shift.AFTER))
-    private static void drawn(Portal portal, Runnable draw, CallbackInfo ci) { CrossWorldParticleSmokeCheck.afterDraw(); }
+    private static void drawn(Runnable draw, CallbackInfo ci) { CrossWorldParticleSmokeCheck.afterDraw(); }
     @Inject(method = "drawOpening", at = @At("HEAD"))
     private void beforeOpening(CallbackInfo ci) { CrossWorldParticleSmokeCheck.opening(false); }
     @Inject(method = "drawOpening", at = @At("RETURN"))

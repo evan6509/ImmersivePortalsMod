@@ -194,7 +194,14 @@ public final class CameraPlaneSmokeCheck {
         if (!portal.getUUID().equals(portalId) || !Boolean.TRUE.equals(PortalViewSmokeCheck.readField(owner, "ready"))) return;
         if (frame != owner || !Boolean.TRUE.equals(PortalViewSmokeCheck.readField(owner, "extractionConsumed")))
             throw new AssertionError("camera-plane destination draw was not consumed");
-        var view = (PortalViewState) PortalViewSmokeCheck.readField(owner, "view");
+        // Resolve this draw through the retained pool. Idle frames no longer hold a world reference.
+        var pool = (List<?>) PortalViewSmokeCheck.readField(owner, "retainedViews");
+        Object lastUse = PortalViewSmokeCheck.readField(owner, "lastUse");
+        var view = pool.stream()
+            .filter(entry -> portalId.equals(PortalViewSmokeCheck.readField(entry, "owner"))
+                && lastUse.equals(PortalViewSmokeCheck.readField(entry, "lastNanos")))
+            .map(entry -> (PortalViewState) PortalViewSmokeCheck.readField(entry, "state"))
+            .findFirst().orElseThrow(() -> new AssertionError("Missing retained camera-plane draw"));
         var c = Minecraft.getInstance();
         if (view == null || view.world != ClientWorldLoader.getWorld(Level.NETHER) || view.world == c.level || view.renderer == c.levelRenderer || view.extractor == c.levelExtractor
             || PortalViewSmokeCheck.readField(view.extractor, "level") != view.world || !PortalViewState.liveViews().contains(view))

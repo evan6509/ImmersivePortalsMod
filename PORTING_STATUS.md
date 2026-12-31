@@ -5,15 +5,22 @@
 The default project targets 26.2. Use [the build guide](README.md#isolated-targets)
 for the other three versions. Each JAR requires its exact Minecraft version.
 
-| Minecraft | Client mixin targets | Server mixin targets | With Sodium (client) | Vulkan fuse, vanilla / Sodium |
+| Minecraft | Client mixin targets | Server mixin targets | Optional mods (client) | Prior Vulkan fuse, vanilla / Sodium |
 | --- | ---: | ---: | ---: | --- |
-| 26.2 | 119/119 | 66/66 | 121/121 | Passed / passed |
-| [26.3](versions/26.3/README.md) | 118/118 | 66/66 | 120/120 | Passed / passed |
-| [26.4](versions/26.4/README.md) | 118/118 | 65/65 | 120/120 | Passed / passed |
-| [26.4.1](versions/26.4.1/README.md) | 117/117 | 65/65 | 119/119 | Passed / passed |
+| 26.2 | 120/120 | 66/66 | 122/122 | Passed / passed |
+| [26.3](versions/26.3/README.md) | 119/119 | 66/66 | 121/121 | Passed / passed |
+| [26.4](versions/26.4/README.md) | 119/119 | 65/65 | 121/121 | Passed / passed |
+| [26.4.1](versions/26.4.1/README.md) | 118/118 | 65/65 | 120/120 | Passed / passed |
 
-Each version passed ten standalone checks, including 666 camera assertions and
-54 clipping assertions. Isolated singleplayer worlds on an RTX 2070 SUPER passed
+The optional preflight loads Sodium, Iris and Gravity Changer together.
+All versions passed the standalone checks, including 666 camera assertions,
+54 clipping assertions and the [portal regression suite](scripts/mixin-preflight.md).
+The latest changes cover cluster UUID migration, ordered mounted transfers,
+per-view chunk updates, terrain distance and view resource lifetime. The new
+client smoke scenarios still need a headless game run. The graphics results
+below predate these changes.
+
+Isolated singleplayer worlds on an RTX 2070 SUPER passed
 the eight fuse image checks and disconnect cleanup with and without Sodium. The
 expanded vanilla test passed ten checks on each version. Its two additional checks
 track the End marker, which moved about 67 pixels vertically. The Sodium captures
@@ -96,13 +103,14 @@ passed 666 and 54 assertions respectively. See [the test instructions](scripts/m
 
 1. A real multiplayer test with two clients.
 2. Longer normal play in a visible window: moving through natural terrain, large render
-   distances, many portals. At most eight directly visible portals are drawn, nearest first.
+   distances, many portals. At most eight root views are drawn. Crowded scenes give
+   lower priority to openings covered by opaque blocks, then use distance within each group.
 3. Known drawing gaps: water and glass in front of a portal *inside* another portal's view
    are covered by it. Items, name tags, leashes and shadows
    of an entity standing in a portal are not cut at the portal plane.
 4. Fabulous transparency, resizing the window with portals in view, and the rare failure
-   cases of the retained-view replay (`client_target_resize_failure_smoke` is a draft that
-   its own test setup blocks).
+   cases of the retained-view replay. The revised `client_target_resize_failure_smoke`
+   uses the GameTest virtual window and needs a live same-size retry check.
 5. Optional Iris and GravityChanger support. Retained views now enter, restore and close Iris pipelines.
    Live portal tests with both integrations are still needed.
 6. Graphics cards from other makers.

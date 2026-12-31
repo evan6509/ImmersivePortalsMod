@@ -41,7 +41,7 @@ Run them in the generated project.
 
 ```sh
 ./gradlew -I scripts/camera-plane-smoke.gradle checkPortalOpeningClipping \
-  checkCameraProjection checkPortalCollisionGeometry checkClientChunkTracking \
+  checkCameraProjection checkPortalCollisionGeometry checkPortalRegressions \
   checkPortalWandGizmos checkMirrorPipelines checkNetworkingContexts \
   checkCommandPermissions checkConfigMigration checkGravityCollisionMath \
   checkClientMixins checkServerMixins compileClientSmokeJava compileLoopbackServerSmokeJava
@@ -51,9 +51,9 @@ uv run --with moderngl scripts/check-fuse-shader.py
   -Penable_gravity_changer=true -Pcompat_preflight checkClientMixins checkServerMixins checkCommandPermissions
 ```
 
-The strict Knot checks applied 118/118 client and 65/65 server targets. With
-Sodium, Iris and Gravity Changer together, 120/120 client and 65/65 server
-targets applied. The offscreen OpenGL test passed both shader paths on an
+The strict Knot checks applied 119/119 client and 65/65 server targets. With
+Sodium, Iris and Gravity Changer together, 121/121 client and 65/65 server
+targets applied. The offscreen OpenGL test previously passed both shader paths on an
 NVIDIA GeForce RTX 2070 SUPER.
 
 ```sh

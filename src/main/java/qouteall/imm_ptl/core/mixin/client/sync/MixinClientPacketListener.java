@@ -224,8 +224,11 @@ public abstract class MixinClientPacketListener implements IEClientPlayNetworkHa
         
         Entity existingEntity = level.getEntity(entityId);
         
-        if (existingEntity != null && !existingEntity.getPassengers().isEmpty()) {
-            LOGGER.warn("[ImmPtl] Entity already exists and has passengers when accepting add-entity packet. Ignoring. {} {}", existingEntity, packet);
+        if (existingEntity != null && !existingEntity.getPassengers().isEmpty()
+            && existingEntity.getUUID().equals(packet.getUUID()) && existingEntity.getType() == packet.getType()) {
+            // Keep the predicted mount and its seats. Subsequent relative packets
+            // use this spawn's base, even when the old level used the same entity id.
+            existingEntity.syncPacketPositionCodec(packet.getX(), packet.getY(), packet.getZ());
             ci.cancel();
         }
     }

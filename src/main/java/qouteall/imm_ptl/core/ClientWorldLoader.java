@@ -75,6 +75,7 @@ public class ClientWorldLoader {
         new Object2ObjectOpenHashMap<>();
     
     public static @Nullable Map<ResourceKey<Level>, ResourceKey<DimensionType>> dimIdToDimTypeId;
+    public static Map<ResourceKey<Level>, Integer> seaLevels = Map.of();
     
     private static final Minecraft CLIENT = Minecraft.getInstance();
     
@@ -103,6 +104,7 @@ public class ClientWorldLoader {
         
         IPCGlobal.CLIENT_EXIT_EVENT.register(() -> {
             dimIdToDimTypeId = null;
+            seaLevels = Map.of();
         });
     }
     
@@ -116,13 +118,17 @@ public class ClientWorldLoader {
     
     public static void tick() {
         if (IPCGlobal.isClientRemoteTickingEnabled) {
+            boolean previous = isClientRemoteTicking;
             isClientRemoteTicking = true;
-            CLIENT_WORLD_MAP.values().forEach(world -> {
-                if (CLIENT.level != world) {
-                    tickRemoteWorld(world);
-                }
-            });
-            isClientRemoteTicking = false;
+            try {
+                CLIENT_WORLD_MAP.values().forEach(world -> {
+                    if (CLIENT.level != world) {
+                        tickRemoteWorld(world);
+                    }
+                });
+            } finally {
+                isClientRemoteTicking = previous;
+            }
         }
         
         boolean lightmapTextureConflict = false;
@@ -187,17 +193,21 @@ public class ClientWorldLoader {
             return;
         }
         Vec3 center = portal.transformPoint(CLIENT.player.position());
-        Camera camera = CLIENT.gameRenderer.mainCamera();
-        Vec3 oldCameraPos = camera.position();
-        try {
-            ((IECamera) camera).portal_setPos(center);
+        withRemoteCamera(CLIENT.gameRenderer.mainCamera(), center, () -> {
             if (newWorld.getGameTime() % 2 == 0) {
                 newWorld.animateTick((int) center.x, (int) center.y, (int) center.z);
             }
             CLIENT.particleEngine.tick();
-        }
-        finally {
-            ((IECamera) camera).portal_setPos(oldCameraPos);
+        });
+    }
+
+    static void withRemoteCamera(Camera camera, Vec3 center, Runnable tick) {
+        Vec3 previous = camera.position();
+        try {
+            ((IECamera) camera).portal_setPos(center);
+            tick.run();
+        } finally {
+            ((IECamera) camera).portal_setPos(previous);
         }
     }
 
@@ -455,13 +465,16 @@ public class ClientWorldLoader {
                 .lookupOrThrow(Registries.DIMENSION_TYPE)
                 .get(dimensionTypeKey).orElseThrow();
             
-            // currently use a separated level data object
-            // day time is not shared between worlds
+            // Each level owns its game time, but all levels share the connection's clocks.
             ClientLevel.ClientLevelData properties = new ClientLevel.ClientLevelData(
                 currentProperty.getDifficulty(),
                 currentProperty.isHardcore(),
                 ((IEClientLevelData) currentProperty).ip_getIsFlat()
             );
+            properties.setGameTime(currentProperty.getGameTime());
+            // Servers predating sea level sync only supplied the dimension type.
+            int seaLevel = seaLevels.getOrDefault(dimension,
+                dimension == Level.OVERWORLD ? 63 : dimension == Level.NETHER ? 32 : 0);
             newWorld = new ClientLevel(
                 mainNetHandler,
                 properties,
@@ -472,7 +485,7 @@ public class ClientWorldLoader {
                 levelExtractor,
                 CLIENT.level.isDebug(),
                 CLIENT.level.getBiomeManager().biomeZoomSeed,
-                0
+                seaLevel
             );
             
             // all worlds share the same map data map

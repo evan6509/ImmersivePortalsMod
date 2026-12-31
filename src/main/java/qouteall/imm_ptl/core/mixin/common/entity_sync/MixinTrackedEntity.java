@@ -4,6 +4,8 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
+import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerEntity;
@@ -13,6 +15,7 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.server.network.ServerPlayerConnection;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.PositionMoveRotation;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -162,7 +165,7 @@ public abstract class MixinTrackedEntity implements IETrackedEntity {
         
         seenBy.removeIf(connection -> {
             ServerPlayer player = connection.getPlayer();
-            boolean shouldRemove = !watches(entity, watchRecMap, effectiveRange, player);
+            boolean shouldRemove = !isRider(player) && !watches(entity, watchRecMap, effectiveRange, player);
             if (shouldRemove) {
                 PacketRedirection.withForceRedirect(
                     ((ServerLevel) entity.level()),
@@ -242,6 +245,43 @@ public abstract class MixinTrackedEntity implements IETrackedEntity {
         return rec.distanceToSource * 16 + 8 <= effectiveRange;
     }
     
+    @Unique
+    private boolean isRider(ServerPlayer player) {
+        return entity.isVehicle() && player.level() == entity.level()
+            && entity.hasIndirectPassenger(player) && entity.broadcastToPlayer(player);
+    }
+
+    @Override
+    public void ip_syncRider(ServerPlayer rider, boolean repair) {
+        if (!isRider(rider)) {
+            return;
+        }
+        // A rider needs its own mount even while the destination watch record is
+        // catching up. Do not open early tracking to any other observer.
+        PacketRedirection.withForceRedirect((ServerLevel) entity.level(), () -> {
+            if (seenBy.add(rider.connection)) {
+                serverEntity.addPairing(rider);
+            }
+            else if (repair) {
+                // Prediction may have removed the source copy without changing seenBy.
+                // Replay its data without firing startSeenByPlayer a second time.
+                serverEntity.sendPairingData(rider, rider.connection::send);
+            }
+            else {
+                // Vanilla filters newly mounted players out of passenger updates.
+                // Fresh pairing and repair above already include the complete list.
+                rider.connection.send(new ClientboundSetPassengersPacket(entity));
+            }
+            // Keep the driver's predicted motion on success, including any
+            // velocity inherited from a moving portal.
+            if (repair) {
+                rider.connection.send(ClientboundTeleportEntityPacket.teleport(
+                    entity.getId(), PositionMoveRotation.of(entity), Set.of(), entity.onGround()
+                ));
+            }
+        });
+    }
+
     @Override
     public void ip_onDimensionRemove() {
         for (ServerPlayerConnection connection : seenBy) {

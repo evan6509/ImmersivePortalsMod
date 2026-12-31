@@ -1,5 +1,6 @@
 package qouteall.imm_ptl.core.mixin.common.collision;
 
+import com.google.common.collect.ImmutableList;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -381,6 +382,25 @@ public abstract class MixinEntity implements IEEntity, ImmPtlEntityExtension {
         return ip_portalCollisionHandler.isRecentlyCollidingWithPortal((Entity) (Object) this);
     }
     
+    @Shadow private ImmutableList<Entity> passengers;
+    @Shadow protected abstract boolean couldAcceptPassenger();
+
+    @Override
+    public boolean ip_canRestorePassengers() {
+        return couldAcceptPassenger() && ((Entity) (Object) this).getType().canSerialize();
+    }
+
+    @Override
+    public void ip_restorePassengerOrder(List<Entity> order) {
+        // addPassenger promotes a player ahead of a non-player first rider.
+        // Such a mixed order is possible after a previous driver dismounted.
+        // Only reorder existing seats, never synthesize a riding relationship.
+        if (!passengers.equals(order) && passengers.size() == order.size()
+            && order.stream().allMatch(rider -> rider.getVehicle() == (Object) this)) {
+            passengers = ImmutableList.copyOf(order);
+        }
+    }
+
     @Override
     public void ip_unsetRemoved() {
         unsetRemoved();

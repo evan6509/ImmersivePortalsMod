@@ -46,10 +46,7 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.function.Consumer;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.UUID;
 import net.minecraft.client.multiplayer.ClientLevel;
 
 /**
@@ -63,7 +60,6 @@ public final class SinglePortalView implements AutoCloseable {
     private static final int MAX_ROOT_VIEWS = 8;
     /** Every retained view holds its own terrain buffers. */
     private static final int MAX_RETAINED_VIEWS = 16;
-    private static final long IDLE_VIEW_NANOS = 10_000_000_000L;
 
     /** The frame of the first portal; it also owns the frames of deeper portals. */
     private static SinglePortalView instance;
@@ -71,7 +67,6 @@ public final class SinglePortalView implements AutoCloseable {
     private static final List<SinglePortalView> otherRoots = new ArrayList<>();
     private static final List<RetainedView> retainedViews = new ArrayList<>();
     private static SinglePortalView activeFrame;
-    private static final Set<UUID> automaticPath = new HashSet<>();
     private static int automaticViewCount;
     private static int rootIndex;
     private static int unusedRoots;
@@ -86,6 +81,7 @@ public final class SinglePortalView implements AutoCloseable {
     };
 
     private SinglePortalView nextDepth;
+    private long lastUse = System.nanoTime();
     private boolean extractionConsumed;
     private final Minecraft client = Minecraft.getInstance();
     private final SecondaryFrameBuffer target = new SecondaryFrameBuffer();
@@ -94,7 +90,6 @@ public final class SinglePortalView implements AutoCloseable {
     private final GlobalSettingsUniform globals = new GlobalSettingsUniform();
     private final FogRenderer fog = createFogRenderer();
     private final LightmapRenderState lightState = new LightmapRenderState();
-    private final LightmapRenderStateExtractor lightExtractor = new LightmapRenderStateExtractor(client.gameRenderer, client);
     private final StagedVertexBuffer geometry = new StagedVertexBuffer(() -> "Portal opening", 4096);
     /** Triangle list in device coordinates. */
     private Vector4f[] opening;
@@ -141,7 +136,7 @@ public final class SinglePortalView implements AutoCloseable {
      * Terrain meshes and visibility belong to one camera path. A view therefore stays with its
      * portal while that portal is visible, and moves to another portal once it is idle.
      */
-    private static final class RetainedView {
+    static final class RetainedView {
         final PortalViewState state;
         /** The UUID of the portal, or the output of a GUI view. */
         Object owner;
@@ -157,6 +152,17 @@ public final class SinglePortalView implements AutoCloseable {
 
         boolean isIdle() {
             return !active && lastFrame < RenderStates.frameIndex - 1;
+        }
+
+        static boolean canClaim(List<RetainedView> pool, @Nullable RetainedView match, int frame, int reserved) {
+            if (reserved == 0 || (match != null && match.lastFrame == frame)) return true;
+            // Exact cache hits consume this frame's slots too. Count only views
+            // already used, since a root can immediately reclaim last frame's terrain.
+            int available = MAX_RETAINED_VIEWS;
+            for (RetainedView view : pool) {
+                if (view.active || view.lastFrame == frame) available--;
+            }
+            return available > reserved;
         }
     }
 
@@ -188,12 +194,19 @@ public final class SinglePortalView implements AutoCloseable {
                 }
             }
         }
+        if (depth > 1 && !RetainedView.canClaim(retainedViews, chosen, RenderStates.frameIndex, unusedRoots)) {
+            return null;
+        }
         if (chosen == null) {
-            // Portals that the player sees directly take precedence over portals inside portals.
-            int reserved = depth > 1 ? unusedRoots : 0;
-            if (retainedViews.size() + reserved >= MAX_RETAINED_VIEWS) {
+            if (retainedViews.size() >= MAX_RETAINED_VIEWS) {
                 RetainedView oldest = retainedViews.stream().filter(RetainedView::isIdle)
                     .min(java.util.Comparator.comparingInt(v -> v.lastFrame)).orElse(null);
+                if (oldest == null && depth == 1) {
+                    // A newly exposed root can displace last frame's nested view immediately,
+                    // even when the previous frame used every retained terrain slot.
+                    oldest = retainedViews.stream().filter(v -> !v.active && v.lastFrame != RenderStates.frameIndex)
+                        .max(java.util.Comparator.comparingInt(v -> v.depth)).orElse(null);
+                }
                 if (oldest == null) return null;
                 retainedViews.remove(oldest);
                 oldest.state.close();
@@ -244,21 +257,38 @@ public final class SinglePortalView implements AutoCloseable {
     }
 
     private static void closeIdleViews() {
+        // Only between extractions. A pending parent and its siblings still own
+        // their targets until the outer world's composition pass has finished.
+        if (activeFrame != null || (instance == null && otherRoots.isEmpty() && retainedViews.isEmpty())) return;
         long now = System.nanoTime();
-        for (RetainedView candidate : List.copyOf(retainedViews)) {
-            if (!candidate.active && now - candidate.lastNanos > IDLE_VIEW_NANOS) {
-                retainedViews.remove(candidate);
-                candidate.state.close();
+        try (var closing = new MyGameRenderer.RestorationScope()) {
+            for (RetainedView candidate : List.copyOf(retainedViews)) {
+                if (!candidate.active && PortalViewLifecycle.expired(candidate.lastNanos, now)) {
+                    retainedViews.remove(candidate);
+                    closing.restoreWith(candidate.state::close);
+                }
             }
+            instance = retireFrame(instance, now, closing);
+            otherRoots.removeIf(root -> retireFrame(root, now, closing) == null);
         }
+    }
+
+    private static @Nullable SinglePortalView retireFrame(
+        @Nullable SinglePortalView frame, long now, MyGameRenderer.RestorationScope closing
+    ) {
+        if (frame == null) return null;
+        frame.ready = false;
+        frame.opening = null;
+        frame.nextDepth = retireFrame(frame.nextDepth, now, closing);
+        // Other roots can still be using the first root's shared chain of child targets.
+        if (frame.nextDepth != null || !PortalViewLifecycle.expired(frame.lastUse, now)) return frame;
+        closing.restoreWith(frame::close);
+        return null;
     }
 
     public static void beforeExtraction() {
         Minecraft client = Minecraft.getInstance();
-        if (instance != null) instance.ready = false;
-        for (SinglePortalView root : otherRoots) root.ready = false;
         closeIdleViews();
-        automaticPath.clear();
         automaticViewCount = 0;
         fullScreen = false;
         if (client.level == null || client.player == null
@@ -271,14 +301,20 @@ public final class SinglePortalView implements AutoCloseable {
             fullScreen = renderView(crossPortalView.info(), crossPortalView.portal().getUUID(), null);
             if (fullScreen) return;
         }
-        List<Portal> portals = PortalRenderer.getPortalsToRender(camera.viewRotationMatrix, drawnProjection(camera))
-            .stream().limit(MAX_ROOT_VIEWS).toList();
+        Matrix4f projection = drawnProjection(camera);
+        List<Portal> portals = PortalRenderer.getPortalsToRender(camera.viewRotationMatrix, projection);
+        int limit = Math.min(MAX_ROOT_VIEWS, IPGlobal.portalRenderLimit);
+        if (portals.size() > limit) {
+            Matrix4f mvp = new Matrix4f(projection).mul(camera.viewRotationMatrix);
+            Vec3 eye = client.gameRenderer.mainCamera().position();
+            portals = PortalRenderer.selectRoots(portals, limit, eye, mvp, p -> projectOpening(p, eye, mvp, false).length != 0);
+        }
         for (int i = 0; i < portals.size() && automaticViewCount < IPGlobal.portalRenderLimit; i++) {
             Portal root = portals.get(i);
             rootIndex = i;
             unusedRoots = portals.size() - i - 1;
             try {
-                renderDestination(root, draw -> drawWithChildren(root, draw));
+                renderDestination(root, SinglePortalView::drawWithChildren);
             }
             finally {
                 rootIndex = 0;
@@ -288,29 +324,30 @@ public final class SinglePortalView implements AutoCloseable {
     }
 
     /** Draws a view, then the portals inside it from near to far. */
-    private static void drawWithChildren(@Nullable Portal portal, Runnable draw) {
-        if (portal != null) automaticPath.add(portal.getUUID());
+    private static void drawWithChildren(Runnable draw) {
         automaticViewCount++;
-        try {
-            draw.run();
-            SinglePortalView parent = activeFrame;
-            SinglePortalView child = parent.childFrame(false);
-            if (child != null) child.ready = false;
-            if (automaticPath.size() >= PortalRendering.getMaxPortalLayer() || automaticViewCount >= IPGlobal.portalRenderLimit) return;
-            var camera = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
-            for (Portal inner : PortalRenderer.getPortalsToRender(camera.viewRotationMatrix, camera.projectionMatrix)) {
-                if (automaticViewCount >= IPGlobal.portalRenderLimit) break;
-                if (automaticPath.contains(inner.getUUID())) continue;
-                renderDestination(inner, childDraw -> drawWithChildren(inner, childDraw));
-                child = parent.childFrame(false);
-                if (child != null && child.ready) {
-                    // Child scopes restored the parent target, uniforms and owners.
-                    // Sample the child at the same screen pixel through its aperture.
-                    child.drawOpening();
-                }
+        draw.run();
+        SinglePortalView parent = activeFrame;
+        SinglePortalView child = parent.childFrame(false);
+        if (child != null) child.ready = false;
+        if (!canDrawChild()) return;
+        var camera = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
+        for (Portal inner : PortalRenderer.getPortalsToRender(camera.viewRotationMatrix, camera.projectionMatrix)) {
+            if (!canDrawChild()) break;
+            renderDestination(inner, SinglePortalView::drawWithChildren);
+            child = parent.childFrame(false);
+            if (child != null && child.ready) {
+                // Child scopes restored the parent target, uniforms and owners.
+                // Sample the child at the same screen pixel through its aperture.
+                child.drawOpening();
             }
         }
-        finally { if (portal != null) automaticPath.remove(portal.getUUID()); }
+    }
+
+    private static boolean canDrawChild() {
+        // PortalRenderer already excludes invalid geometry (including reverse pairs).
+        return PortalViewLifecycle.canDescend(PortalRendering.getPortalLayer(), PortalRendering.getMaxPortalLayer(),
+            automaticViewCount, IPGlobal.portalRenderLimit, unusedRoots);
     }
 
     /**
@@ -327,7 +364,7 @@ public final class SinglePortalView implements AutoCloseable {
         try {
             frame.opening = WHOLE_SCREEN;
             if (output == null) frame.target.prepare();
-            frame.drawWorld(info, retained, output != null ? output : frame.target.fb, null, null, draw -> drawWithChildren(null, draw));
+            frame.drawWorld(info, retained, output != null ? output : frame.target.fb, null, null, SinglePortalView::drawWithChildren);
             return frame.ready;
         }
         finally {
@@ -455,6 +492,7 @@ public final class SinglePortalView implements AutoCloseable {
         WorldRenderInfo info, RetainedView retained, RenderTarget output, @Nullable Portal portal,
         @Nullable Matrix4f fuseSourceProjection, Consumer<Runnable> submission
     ) {
+        lastUse = retained.lastNanos;
         PortalViewState view = retained.state;
         var world = info.world;
         var sourceDimension = client.level.dimension();
@@ -525,7 +563,10 @@ public final class SinglePortalView implements AutoCloseable {
                             cameraState.projectionMatrix, RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
                         if (!fuseDepth.isFinite()) return;
                     }
-                    lightExtractor.tick();
+                    // extract clears this flag. Refresh the current camera's tint and
+                    // independent lightmap without advancing the world's flicker again.
+                    LightmapRenderStateExtractor lightExtractor = view.lightExtractor;
+                    lightExtractor.needsUpdate = true;
                     lightExtractor.extract(lightState, 1);
                     ((IEGameRenderer) client.gameRenderer).ip_getLightmapTextureManager().render(lightState);
                     globals.update(output.width, output.height, 0, world.getGameTime(), client.getDeltaTracker(), 0, info.cameraPos, false);
@@ -627,15 +668,15 @@ public final class SinglePortalView implements AutoCloseable {
     }
 
     @Override public void close() {
-        if (nextDepth != null) {
-            nextDepth.close();
+        try (var closing = new MyGameRenderer.RestorationScope()) {
+            closing.restoreWith(target::close);
+            closing.restoreWith(geometry::close);
+            closing.restoreWith(fog::close);
+            closing.restoreWith(globals::close);
+            closing.restoreWith(projection::close);
+            closing.restoreWith(resources::close);
+            if (nextDepth != null) closing.restoreWith(nextDepth::close);
             nextDepth = null;
         }
-        resources.close();
-        projection.close();
-        globals.close();
-        fog.close();
-        geometry.close();
-        if (target.fb != null) target.fb.destroyBuffers();
     }
 }

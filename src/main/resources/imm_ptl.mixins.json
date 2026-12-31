@@ -81,6 +81,7 @@
     "client.MixinAbstractClientPlayer",
     "client.MixinClientConnection",
     "client.MixinClientLevel",
+    "client.render.MixinOptions",
     "client.MixinDebugScreenOverlay",
     "client.MixinGlDebug",
     "client.MixinGui",

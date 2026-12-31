@@ -9,7 +9,9 @@ import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkMap;
+import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.network.ServerPlayerConnection;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -25,9 +27,11 @@ import net.minecraft.world.phys.Vec3;
 import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.McHelper;
+import qouteall.imm_ptl.core.ScaleUtils;
 import qouteall.imm_ptl.core.block_manipulation.BlockManipulationServer;
 import qouteall.imm_ptl.core.chunk_loading.ImmPtlChunkTracking;
 import qouteall.imm_ptl.core.compat.GravityChangerInterface;
+import qouteall.imm_ptl.core.ducks.IEChunkMap;
 import qouteall.imm_ptl.core.ducks.IEServerPlayerEntity;
 import qouteall.imm_ptl.core.ducks.IEEntity;
 import qouteall.imm_ptl.core.network.ImmPtlNetworking;
@@ -38,7 +42,9 @@ import qouteall.q_misc_util.my_util.DQuaternion;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /** Disposable integrated-world regressions for the travel/network audit repairs. */
@@ -53,8 +59,10 @@ public final class AuditTravelSmokeCheck {
         }
         check("private entity visibility", () -> checkVisibility(player));
         check("delayed remote mining", () -> checkDelayedMining(server, player));
+        check("source vehicle unpairing", () -> checkVehicleUnpairing(server, player));
         check("rotated recursive passenger teleport", () -> checkRecursiveTeleport(server, player, 1));
         check("scaled recursive passenger teleport", () -> checkRecursiveTeleport(server, player, 2));
+        check("fractional passenger scaling", () -> checkRecursiveTeleport(server, player, 1.5));
         System.out.println("ImmPtl audit travel server smoke passed: finite/mounted validation, seat offset, "
             + "private visibility, delayed remote mining and rotated recursive passenger teleport");
     }
@@ -62,7 +70,7 @@ public final class AuditTravelSmokeCheck {
     private static void checkMountedValidation(MinecraftServer server, ServerPlayer player) {
         expect(!player.isPassenger(), "mounted validation fixture requires an unmounted player");
         var manager = ServerTeleportationManager.of(server);
-        Portal portal = portal(player.level(), player.getEyePosition(), player.getEyePosition().add(0, 0, 4));
+        AuditPortal portal = portal(player.level(), player.getEyePosition(), player.getEyePosition().add(0, 0, 4));
         var vehicle = new ArmorStand(player.level(), player.getX(), player.getY(), player.getZ());
         var playerHelper = (IEServerPlayerEntity) player;
         var originalPose = player.getPose();
@@ -75,6 +83,21 @@ public final class AuditTravelSmokeCheck {
             playerHelper.ip_startRidingWithoutTeleportRequest(vehicle);
             expect(invoke(validator, manager, player, player.level().dimension(), player.position(), portal) == null,
                 "a legitimate mounted teleport was rejected");
+            var sibling = new ArmorStand(player.level(), player.getX(), player.getY(), player.getZ());
+            var nested = new ArmorStand(player.level(), player.getX(), player.getY(), player.getZ());
+            expect(sibling.startRiding(vehicle, true, false) && nested.startRiding(sibling, true, false),
+                "could not prepare a second seat with a nested passenger");
+            for (Entity denied : List.of(vehicle, sibling, nested)) {
+                portal.denied = denied;
+                expect(invoke(validator, manager, player, player.level().dimension(), player.position(), portal) != null,
+                    "mounted player bypassed another member's portal veto: " + denied);
+                expect(vehicle.getPassengers().equals(List.of(player, sibling)) && nested.getVehicle() == sibling,
+                    "a denied crossing changed the seat order");
+            }
+            portal.denied = null;
+            portal.specificPlayerId = player.getUUID();
+            expect(invoke(validator, manager, player, player.level().dimension(), player.position(), portal) != null,
+                "player-only portal allowed the player's ineligible vehicle");
             portal.specificPlayerId = UUID.randomUUID();
             expect(invoke(validator, manager, player, player.level().dimension(), player.position(), portal) != null,
                 "mounted player bypassed portal access permission");
@@ -263,6 +286,48 @@ public final class AuditTravelSmokeCheck {
         }
     }
 
+    @SuppressWarnings("unchecked")
+    private static void checkVehicleUnpairing(MinecraftServer server, ServerPlayer player) {
+        ServerLevel source = player.level();
+        ServerLevel destination = server.getLevel(Level.NETHER);
+        expect(destination != null, "vehicle unpairing requires the Nether");
+        Vec3 target = new Vec3(128.5, 80, 128.5);
+        destination.getChunkAt(BlockPos.containing(target));
+        List<ServerPlayer> removals = new ArrayList<>();
+        Entity vehicle = new ArmorStand(source, player.getX(), player.getY(), player.getZ()) {
+            @Override
+            public void stopSeenByPlayer(ServerPlayer observer) {
+                expect(level() == source, "vehicle removal used the destination level");
+                removals.add(observer);
+                super.stopSeenByPlayer(observer);
+            }
+        };
+        try {
+            expect(source.addFreshEntity(vehicle), "could not add tracked vehicle");
+            var trackers = ((IEChunkMap) source.getChunkSource().chunkMap).ip_getEntityTrackerMap();
+            var tracker = trackers.get(vehicle.getId());
+            expect(tracker != null, "vehicle beside the player did not get a tracker");
+            // Deterministically establish a source observer even before chunk watches settle.
+            Set<ServerPlayerConnection> seen = (Set<ServerPlayerConnection>) get(
+                field(ChunkMap.TrackedEntity.class, "seenBy"), tracker
+            );
+            if (seen.add(player.connection)) {
+                ((ServerEntity) get(field(ChunkMap.TrackedEntity.class, "serverEntity"), tracker)).addPairing(player);
+            }
+            var manager = ServerTeleportationManager.of(server);
+            Entity moved = manager.teleportVehicleAcrossDimensions(vehicle, destination.dimension(), target);
+            expect(moved != vehicle && moved.level() == destination && !trackers.containsKey(vehicle.getId()),
+                "source tracker survived vehicle transfer");
+            expect(removals.equals(List.of(player)), "source observer did not receive exactly one unpairing");
+            expect(!manager.isTeleporting(moved), "replacement inherited source removal suppression by numeric ID");
+        }
+        finally {
+            Entity moved = registeredEntity(destination, vehicle.getUUID());
+            if (moved != null) moved.discard();
+            if (!vehicle.isRemoved()) vehicle.discard();
+        }
+    }
+
     private static void checkRecursiveTeleport(MinecraftServer server, ServerPlayer player, double scale) {
         ServerLevel source = player.level();
         ServerLevel destination = server.getLevel(Level.NETHER);
@@ -270,7 +335,7 @@ public final class AuditTravelSmokeCheck {
         Vec3 origin = player.getEyePosition().add(32, 4, 0);
         Vec3 target = new Vec3(128.5, 80, 128.5);
         destination.getChunkAt(BlockPos.containing(target));
-        Portal portal = portal(source, origin, target);
+        AuditPortal portal = portal(source, origin, target);
         portal.setDestinationDimension(destination.dimension());
         portal.setRotation(DQuaternion.rotationByDegrees(new Vec3(0, 1, 0), 180));
         portal.setScaling(scale);
@@ -293,7 +358,28 @@ public final class AuditTravelSmokeCheck {
             System.out.println("ImmPtl passenger fixture before transfer: gameTime=" + McHelper.getServerGameTime()
                 + ", root=" + describe(root));
             Method teleport = method(ServerTeleportationManager.class, "teleportRegularEntity", Entity.class, Portal.class);
-            invoke(teleport, ServerTeleportationManager.of(server), root, portal);
+            var manager = ServerTeleportationManager.of(server);
+            portal.denied = grandchild;
+            invoke(teleport, manager, root, portal);
+            expect(!root.isRemoved() && grandchild.getVehicle() == child && portal.callbacks.isEmpty(),
+                "regular entity crossed despite a nested rider veto");
+            portal.denied = null;
+            Entity duplicate = new ArmorStand(destination, target.x, target.y, target.z);
+            duplicate.setUUID(grandchild.getUUID());
+            expect(destination.addFreshEntity(duplicate), "could not add a hidden UUID conflict");
+            try {
+                invoke(teleport, manager, root, portal);
+                expect(registeredEntity(destination, grandchild.getUUID()) == duplicate,
+                    "failed transfer replaced an existing destination entity");
+                expect(root.getPassengers().equals(List.of(child, sibling)) && grandchild.getVehicle() == child
+                    && oldTree.stream().allMatch(member -> !member.isRemoved() && member.getDeltaMovement().z < 0
+                        && !manager.isJustTeleported(member, 1)) && portal.callbacks.isEmpty(),
+                    "late preparation failure changed seats, velocity, cooldown or callbacks");
+            }
+            finally {
+                duplicate.discard();
+            }
+            invoke(teleport, manager, root, portal);
             // FULL chunks at an unobserved destination need not publish their
             // entities in the visible lookup yet. Verify actual registration,
             // including hidden sections, without changing visibility/tickets.
@@ -303,10 +389,16 @@ public final class AuditTravelSmokeCheck {
             System.out.println("ImmPtl passenger fixture after transfer: " + transferred);
             expect(movedRoot != null && movedRoot != root && movedRoot.getSelfAndPassengers().count() == 4,
                 "portal transfer lost part of the passenger tree: " + transferred);
-            movedRoot.getSelfAndPassengers().forEach(member ->
-                expect(qouteall.imm_ptl.core.ScaleUtils.getIPortalScaling(member) == scale,
-                    "Passenger tree scaled more than once: " + member));
-            expect(movedRoot.getPassengers().size() == 2, "portal transfer did not force remount both direct passengers");
+            expect(movedRoot.getPassengers().stream().map(Entity::getUUID).toList()
+                .equals(List.of(child.getUUID(), sibling.getUUID())), "portal transfer changed direct seat order");
+            expect(portal.callbacks.equals(List.of(root.getUUID(), child.getUUID(), grandchild.getUUID(), sibling.getUUID())),
+                "portal callbacks did not run once per member in seat order: " + portal.callbacks);
+            for (Entity moved : movedRoot.getSelfAndPassengers().toList()) {
+                expect(manager.isJustTeleported(moved, 1), "missing rider cooldown");
+                expect(moved.getDeltaMovement().z > 0, "passenger velocity was not rotated");
+                expect(Math.abs(ScaleUtils.getIPortalScaling(moved) - scale) < 1.0E-6,
+                    "rider or mount was not scaled exactly once");
+            }
             Entity movedChild = registeredEntity(destination, child.getUUID());
             Entity movedGrandchild = registeredEntity(destination, grandchild.getUUID());
             expect(movedChild != null && movedGrandchild != null && movedGrandchild.getVehicle() == movedChild,
@@ -357,8 +449,27 @@ public final class AuditTravelSmokeCheck {
         System.out.println("ImmPtl audit passenger retry smoke passed: remote ownership captured and active world restored");
     }
 
-    private static Portal portal(ServerLevel level, Vec3 origin, Vec3 destination) {
-        Portal portal = new Portal(Portal.ENTITY_TYPE, level);
+    private static final class AuditPortal extends Portal {
+        private Entity denied;
+        private final List<UUID> callbacks = new ArrayList<>();
+
+        private AuditPortal(ServerLevel level) {
+            super(Portal.ENTITY_TYPE, level);
+        }
+
+        @Override
+        public boolean canTeleportEntity(Entity entity) {
+            return entity != denied && super.canTeleportEntity(entity);
+        }
+
+        @Override
+        public void onEntityTeleportedOnServer(Entity entity) {
+            callbacks.add(entity.getUUID());
+        }
+    }
+
+    private static AuditPortal portal(ServerLevel level, Vec3 origin, Vec3 destination) {
+        AuditPortal portal = new AuditPortal(level);
         portal.setOriginPos(origin);
         portal.setDestinationDimension(level.dimension());
         portal.setDestination(destination);

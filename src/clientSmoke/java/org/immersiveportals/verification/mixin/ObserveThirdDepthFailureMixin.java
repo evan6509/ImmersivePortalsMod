@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.render.SinglePortalView;
+import qouteall.imm_ptl.core.render.context_management.PortalRendering;
 
 import java.util.function.Consumer;
 
@@ -26,7 +27,7 @@ public abstract class ObserveThirdDepthFailureMixin {
     }
 
     @Inject(method = "drawWithChildren", at = @At(value = "INVOKE", target = "Ljava/lang/Runnable;run()V", shift = At.Shift.AFTER))
-    private static void afterActualDraw(Portal portal, Runnable draw, CallbackInfo ci) {
-        ThirdDepthFailureSmokeCheck.afterDraw(portal);
+    private static void afterActualDraw(Runnable draw, CallbackInfo ci) {
+        ThirdDepthFailureSmokeCheck.afterDraw(PortalRendering.isRendering() ? PortalRendering.getRenderingPortal() : null);
     }
 }

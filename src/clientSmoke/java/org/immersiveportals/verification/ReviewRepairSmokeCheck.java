@@ -16,6 +16,7 @@ import net.minecraft.world.level.chunk.UpgradeData;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import qouteall.imm_ptl.core.McHelper;
+import qouteall.imm_ptl.core.chunk_loading.PortalLoaderSmokeCheck;
 import qouteall.imm_ptl.core.ducks.IEServerPlayerEntity;
 import qouteall.imm_ptl.core.portal.LoadingIndicatorEntity;
 import qouteall.imm_ptl.core.portal.PortalPlaceholderBlock;
@@ -58,6 +59,7 @@ public final class ReviewRepairSmokeCheck {
             level.setBlock(top, previous, 2);
         }
         PortalStateSmokeCheck.run(level);
+        PortalLoaderSmokeCheck.run(player);
         PlaceholderBlockSmokeCheck.run(PortalPlaceholderBlock.instance.defaultBlockState());
         CommandPermissionSmokeCheck.run(level, player);
         checkBedrockReplacement(level);

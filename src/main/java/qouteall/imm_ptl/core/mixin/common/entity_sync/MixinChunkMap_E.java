@@ -61,17 +61,16 @@ public abstract class MixinChunkMap_E implements IEChunkMap {
         cancellable = true
     )
     private void onUnloadEntity(Entity entity, CallbackInfo ci) {
-        // when the player leave this dimension, do not stop tracking entities
-        if (ServerTeleportationManager.of(entity.level().getServer()).isTeleporting(entity)) {
-            if (entity instanceof ServerPlayer player) {
-                Object tracker = entityMap.remove(entity.getId());
+        // A travelling player keeps watching portal-visible chunks in the old level.
+        // Vehicles still need vanilla broadcastRemoved: MixinServerEntity redirects
+        // each removal to the source level, even for a rider who predicted the move.
+        if (entity instanceof ServerPlayer player &&
+            ServerTeleportationManager.of(level.getServer()).isTeleporting(player)) {
+            Object tracker = entityMap.remove(player.getId());
+            if (tracker != null) {
                 ((IETrackedEntity) tracker).ip_stopTrackingToAllPlayers();
-                updatePlayerStatus(player, false);
             }
-            else {
-                entityMap.remove(entity.getId());
-            }
-            
+            updatePlayerStatus(player, false);
             ci.cancel();
         }
     }

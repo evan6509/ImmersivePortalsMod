@@ -50,6 +50,9 @@ public class MiscNetworking {
         public static DimIdSyncPacket createFromServer(MinecraftServer server) {
             DimIntIdMap rec = DimensionIntId.getServerMap(server);
             CompoundTag dimIntIdTag = rec.toTag(dim -> true);
+            // Older clients only read "intids" here. Keep the same two-tag wire format.
+            CompoundTag seaLevels = new CompoundTag();
+            dimIntIdTag.put("seaLevels", seaLevels);
             
             RegistryAccess registryManager = server.registryAccess();
             Registry<DimensionType> dimensionTypes = registryManager.lookupOrThrow(Registries.DIMENSION_TYPE);
@@ -57,6 +60,7 @@ public class MiscNetworking {
             CompoundTag dimIdToDimTypeIdTag = new CompoundTag();
             for (ServerLevel world : server.getAllLevels()) {
                 ResourceKey<Level> dimId = world.dimension();
+                seaLevels.putInt(dimId.identifier().toString(), world.getSeaLevel());
                 
                 DimensionType dimType = world.dimensionType();
                 Identifier dimTypeId = dimensionTypes.getKey(dimType);
@@ -104,6 +108,8 @@ public class MiscNetworking {
             ImmutableMap.Builder<ResourceKey<Level>, ResourceKey<DimensionType>> builder =
                 new ImmutableMap.Builder<>();
             
+            CompoundTag seaLevels = dimIntIdTag.getCompoundOrEmpty("seaLevels");
+            ImmutableMap.Builder<ResourceKey<Level>, Integer> heights = ImmutableMap.builder();
             for (String key : dimTypeTag.keySet()) {
                 ResourceKey<Level> dimId = ResourceKey.create(
                     Registries.DIMENSION,
@@ -115,10 +121,12 @@ public class MiscNetworking {
                     McHelper.newResourceLocation(dimTypeId)
                 );
                 builder.put(dimId, dimType);
+                seaLevels.getInt(key).ifPresent(height -> heights.put(dimId, height));
             }
             
             var dimTypeMap = builder.build();
             ClientWorldLoader.dimIdToDimTypeId = dimTypeMap;
+            ClientWorldLoader.seaLevels = heights.build();
             LOGGER.info(
                 "Client accepted dimension type mapping {}",
                 dimTypeMap

@@ -94,7 +94,9 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
 
     public void replayFailedChunkRemovals(LevelExtractor extractor, LongOpenHashSet removed) {
         // Return removals claimed before failure to this extractor's next frame.
-        viewTracking.getOrDefault(extractor, updateTracking).removedLoadedChunks().addAll(removed);
+        UpdateTracking tracking = viewTracking.getOrDefault(extractor, updateTracking);
+        tracking.submittedChunks.addAll(removed);
+        tracking.removedLoadedChunks().addAll(removed);
     }
 
     public void replayFailedEmptySectionAdditions(LevelExtractor extractor, LongOpenHashSet added) {
@@ -358,6 +360,8 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
         private final LongOpenHashSet[] removedEmptySections = newSets();
         private final LongOpenHashSet[] addedLoadedChunks = newSets();
         private final LongOpenHashSet[] removedLoadedChunks = newSets();
+        // Membership at the last handoff, local to this extractor's visibility graph.
+        private LongOpenHashSet submittedChunks = new LongOpenHashSet();
         private int updatingSetsIndex;
 
         private static LongOpenHashSet[] newSets() {
@@ -381,6 +385,9 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
         }
 
         void swapPending(UpdateTracking other) {
+            LongOpenHashSet submitted = submittedChunks;
+            submittedChunks = other.submittedChunks;
+            other.submittedChunks = submitted;
             swap(addedEmptySections, other.addedEmptySections);
             swap(removedEmptySections, other.removedEmptySections);
             swap(addedLoadedChunks, other.addedLoadedChunks);
@@ -399,6 +406,8 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
         }
 
         public void flip() {
+            submittedChunks.addAll(addedLoadedChunks());
+            submittedChunks.removeAll(removedLoadedChunks());
             // LevelExtractor retains the old sets in ChunkLoadingRenderState.
             // Clear the new writable buffer, leaving that frame's sets intact.
             updatingSetsIndex = (updatingSetsIndex + 1) % 2;
@@ -411,12 +420,19 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
         public void onChunkAdded(
             int x, int z, int minSectionY, int sectionCount, IntPredicate isEmpty
         ) {
-            addedLoadedChunks().add(ChunkPos.pack(x, z));
-            for (UpdateTracking subscriber : subscribers) subscriber.addedLoadedChunks().add(ChunkPos.pack(x, z));
+            long chunk = ChunkPos.pack(x, z);
+            addedLoadedChunks().add(chunk);
+            // The graph applies removals last. A reload supersedes the pending drop.
+            boolean reloaded = removedLoadedChunks().remove(chunk);
             for (int index = 0; index < sectionCount; index++) {
                 if (isEmpty.test(index)) {
-                    onSectionEmptinessChanged(x, minSectionY + index, z, true);
+                    long section = SectionPos.asLong(x, minSectionY + index, z);
+                    if (reloaded) removedEmptySections().remove(section);
+                    addedEmptySections().add(section);
                 }
+            }
+            for (UpdateTracking subscriber : subscribers) {
+                subscriber.onChunkAdded(x, z, minSectionY, sectionCount, isEmpty);
             }
         }
 
@@ -429,10 +445,19 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
         }
 
         public void onChunkRemoved(int x, int z, int minSectionY, int sectionCount) {
-            removedLoadedChunks().add(ChunkPos.pack(x, z));
-            for (UpdateTracking subscriber : subscribers) subscriber.removedLoadedChunks().add(ChunkPos.pack(x, z));
+            long chunk = ChunkPos.pack(x, z);
+            // An inactive primary can go indefinitely without extracting, even while
+            // its portal views flip every frame. Cancel only arrivals it never saw.
+            boolean unseen = addedLoadedChunks().remove(chunk) && !submittedChunks.contains(chunk);
+            if (!unseen) removedLoadedChunks().add(chunk);
             for (int index = 0; index < sectionCount; index++) {
-                onSectionEmptinessChanged(x, minSectionY + index, z, false);
+                long section = SectionPos.asLong(x, minSectionY + index, z);
+                addedEmptySections().remove(section);
+                if (unseen) removedEmptySections().remove(section);
+                else removedEmptySections().add(section);
+            }
+            for (UpdateTracking subscriber : subscribers) {
+                subscriber.onChunkRemoved(x, z, minSectionY, sectionCount);
             }
         }
 

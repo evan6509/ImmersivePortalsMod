@@ -64,14 +64,17 @@ jobs:
         run: |
           cd "build/targets/$MC_VERSION"
           ./gradlew --no-daemon --max-workers=2 -Pmod_version="$RELEASE_VERSION" \
-            -I scripts/camera-plane-smoke.gradle build compileClientSmokeJava \
+            -I scripts/camera-plane-smoke.gradle build compileClientSmokeJava compileLoopbackServerSmokeJava \
             checkClientMixins checkServerMixins checkCameraProjection checkPortalOpeningClipping \
-            checkGravityCollisionMath checkPortalCollisionGeometry checkClientChunkTracking \
+            checkGravityCollisionMath checkPortalCollisionGeometry checkPortalRegressions \
             checkPortalWandGizmos checkMirrorPipelines checkNetworkingContexts \
             checkCommandPermissions checkConfigMigration
           if grep -qx 'enable_sodium=true' gradle.properties; then
             ./gradlew --no-daemon --max-workers=2 -Pmod_version="$RELEASE_VERSION" \
               -Pcompat_preflight -Pclient_sodium_smoke checkClientMixins
+            ./gradlew --no-daemon --max-workers=2 -Pmod_version="$RELEASE_VERSION" \
+              -Pcompat_preflight -Pclient_iris_smoke -Pclient_gravity_smoke \
+              -Penable_iris=true -Penable_gravity_changer=true checkClientMixins checkServerMixins
           fi
       - name: Validate the installable mod
         run: python3 scripts/release.py check --target "$MC_VERSION"
