@@ -2167,29 +2167,25 @@ index 5516b49..44457bf 100644
          
          cache = CacheBuilder.newBuilder()
              .maximumSize(10000)
-@@ -99,28 +87,6 @@ public class ErrorTerrainGenerator extends DelegatedChunkGenerator {
+@@ -99,24 +87,6 @@ public class ErrorTerrainGenerator extends DelegatedChunkGenerator {
          return MAP_CODEC;
      }
      
 -    @Override
 -    public @NotNull CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState randomState, StructureManager structureManager, ChunkAccess chunkAccess) {
--        LevelChunkSection[] sectionArray = chunkAccess.getSections();
--        ArrayList<LevelChunkSection> locked = new ArrayList<>();
--        for (LevelChunkSection chunkSection : sectionArray) {
--            if (chunkSection != null) {
--                chunkSection.acquire();
--                locked.add(chunkSection);
--            }
--        }
 -        return CompletableFuture.supplyAsync(() -> {
--            doPopulateNoise(chunkAccess);
--            return chunkAccess;
--        }, ForkJoinPool.commonPool()).thenApplyAsync((chunkx) -> {
--            for (LevelChunkSection chunkSection : locked) {
--                chunkSection.release();
+-            LevelChunkSection[] sections = chunkAccess.getSections();
+-            int acquired = 0;
+-            try {
+-                for (; acquired < sections.length; acquired++) {
+-                    sections[acquired].acquire();
+-                }
+-                doPopulateNoise(chunkAccess);
+-                return chunkAccess;
 -            }
--            
--            return chunkx;
+-            finally {
+-                while (acquired > 0) sections[--acquired].release();
+-            }
 -        }, ForkJoinPool.commonPool());
 -    }
 -    

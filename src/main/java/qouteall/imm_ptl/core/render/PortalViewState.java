@@ -95,10 +95,13 @@ public final class PortalViewState implements AutoCloseable {
         // setLevel(null) resets a shared dispatcher; retain the entry camera.
         extractor.setLevel(null);
         dispatcher.prepare(camera, target);
-        renderer.close();
-        features.close();
-        lightmap.close();
-        buffers.fixedBufferPack().close();
-        buffers.close();
+        try (var cleanup = new MyGameRenderer.RestorationScope()) {
+            cleanup.restoreWith(buffers::close);
+            cleanup.restoreWith(buffers.fixedBufferPack()::close);
+            cleanup.restoreWith(lightmap::close);
+            cleanup.restoreWith(features::close);
+            cleanup.restoreWith(renderer::close);
+            qouteall.imm_ptl.core.compat.iris_compatibility.IrisInterface.invoker.closeView(renderer);
+        }
     }
 }

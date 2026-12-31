@@ -5,7 +5,7 @@ Prepare this target from the repository root, then use the generated project wit
 ```sh
 python3 scripts/target.py prepare 26.4.1
 cd build/targets/26.4.1
-./gradlew build -x test
+./gradlew build
 ```
 
 The jar is `build/libs/immersive-portals-mc26.4.1-6.0.7.jar` within that project.

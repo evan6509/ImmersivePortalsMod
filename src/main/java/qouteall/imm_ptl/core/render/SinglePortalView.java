@@ -89,7 +89,6 @@ public final class SinglePortalView implements AutoCloseable {
     private boolean extractionConsumed;
     private final Minecraft client = Minecraft.getInstance();
     private final SecondaryFrameBuffer target = new SecondaryFrameBuffer();
-    private PortalViewState view;
     private final CrossFrameResourcePool resources = new CrossFrameResourcePool(3);
     private final ProjectionMatrixBuffer projection = new ProjectionMatrixBuffer("portal view");
     private final GlobalSettingsUniform globals = new GlobalSettingsUniform();
@@ -456,7 +455,7 @@ public final class SinglePortalView implements AutoCloseable {
         WorldRenderInfo info, RetainedView retained, RenderTarget output, @Nullable Portal portal,
         @Nullable Matrix4f fuseSourceProjection, Consumer<Runnable> submission
     ) {
-        view = retained.state;
+        PortalViewState view = retained.state;
         var world = info.world;
         var sourceDimension = client.level.dimension();
         var oldTarget = client.gameRenderer.mainRenderTarget();
@@ -632,7 +631,6 @@ public final class SinglePortalView implements AutoCloseable {
             nextDepth.close();
             nextDepth = null;
         }
-        view = null;
         resources.close();
         projection.close();
         globals.close();

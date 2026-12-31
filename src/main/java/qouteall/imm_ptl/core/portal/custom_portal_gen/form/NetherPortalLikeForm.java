@@ -5,7 +5,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 import qouteall.imm_ptl.core.IPGlobal;
@@ -35,6 +34,12 @@ public abstract class NetherPortalLikeForm extends PortalGenForm {
         ServerLevel toWorld,
         @Nullable Entity triggeringEntity
     ) {
+        return perform(cpg, fromWorld, startingPos, toWorld, triggeringEntity, () -> true, () -> {});
+    }
+
+    public boolean perform(CustomPortalGeneration cpg, ServerLevel fromWorld, BlockPos startingPos,
+                           ServerLevel toWorld, @Nullable Entity triggeringEntity,
+                           java.util.function.BooleanSupplier valid, Runnable onSuccess) {
         if (!NetherPortalGeneration.checkPortalGeneration(fromWorld, startingPos)) {
             return false;
         }
@@ -60,18 +65,14 @@ public abstract class NetherPortalLikeForm extends PortalGenForm {
             return false;
         }
         
-        // clear the area
-        if (generateFrameIfNotFound) {
-            for (BlockPos areaPos : fromShape.area) {
-                fromWorld.setBlockAndUpdate(areaPos, Blocks.AIR.defaultBlockState());
-            }
-        }
-        
         BlockPos toPos = cpg.mapPosition(fromShape.innerAreaBox.getCenter(), fromWorld, toWorld);
-        
+        if (toPos == null) return false;
+
+        // The ignition block alone may contain fire while BaseFireBlock is placing it.
+        BlockPos ignition = startingPos.immutable();
         FrameSearching.FrameSearchingFunc<PortalGenInfo> frameMatchingFunc =
             getFrameMatchingFunc(fromWorld, toWorld, fromShape);
-        NetherPortalGeneration.startGeneratingPortal(
+        return NetherPortalGeneration.tryStartGeneratingPortal(
             fromWorld,
             toWorld,
             fromShape,
@@ -85,6 +86,7 @@ public abstract class NetherPortalLikeForm extends PortalGenForm {
                 //generate portal entity
                 Portal[] result = generatePortalEntitiesAndPlaceholder(info);
                 
+                onSuccess.run();
                 cpg.onPortalsGenerated(result);
             },
             () -> {
@@ -95,18 +97,32 @@ public abstract class NetherPortalLikeForm extends PortalGenForm {
                 
                 return getNewPortalPlacement(toWorld, toPos, fromWorld, fromShape, triggeringEntity);
             },
-            () -> {
-                // check portal integrity while loading chunk
-                return fromShape.frameAreaWithoutCorner.stream().allMatch(
-                    bp -> !fromWorld.isEmptyBlock(bp)
-                );
-            },
-            frameMatchingFunc
+            () -> valid.getAsBoolean() && canFillOpening(fromWorld, fromShape) &&
+                fromShape.frameAreaWithoutCorner.stream().allMatch(
+                bp -> fromWorld.hasChunkAt(bp) && thisSideFramePredicate.test(fromWorld.getBlockState(bp))
+            ) && fromShape.area.stream().allMatch(
+                bp -> fromWorld.hasChunkAt(bp) && (areaPredicate.test(fromWorld.getBlockState(bp)) ||
+                    (bp.equals(ignition) && fromWorld.getBlockState(bp).is(net.minecraft.tags.BlockTags.FIRE)))
+            ),
+            (access, x, y, z) -> {
+                PortalGenInfo match = frameMatchingFunc.searchAt(access, x, y, z);
+                if (match == null || !canFillOpening(toWorld, match.toShape)) return null;
+                // A shape can extend beyond the padding. Missing sections read as air.
+                if (!match.toShape.area.stream().allMatch(pos ->
+                    toWorld.hasChunkAt(pos) && areaPredicate.test(toWorld.getBlockState(pos))) ||
+                    !match.toShape.frameAreaWithoutCorner.stream().allMatch(pos ->
+                        toWorld.hasChunkAt(pos) && otherSideFramePredicate.test(toWorld.getBlockState(pos)))) {
+                    return null;
+                }
+                return match;
+            }
         );
-        
+    }
+
+    protected boolean canFillOpening(ServerLevel world, BlockPortalShape shape) {
         return true;
     }
-    
+
     public FrameSearching.FrameSearchingFunc<PortalGenInfo> getFrameMatchingFunc(
         ServerLevel fromWorld, ServerLevel toWorld,
         BlockPortalShape fromShape

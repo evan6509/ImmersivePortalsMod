@@ -45,7 +45,7 @@ public class PortalHelperForm extends AbstractDiligentForm {
     
     @Override
     public Portal[] generatePortalEntitiesAndPlaceholder(PortalGenInfo info) {
-        ServerLevel world = McHelper.getServerWorld(info.from);
+        ServerLevel world = McHelper.getServerWorld(info.server(), info.from);
         
         for (BlockPos blockPos : info.fromShape.area) {
             world.setBlockAndUpdate(blockPos, Blocks.AIR.defaultBlockState());
@@ -62,13 +62,9 @@ public class PortalHelperForm extends AbstractDiligentForm {
         
         Portal[] portals = {portal, flipped, reverse, parallel};
         
-        for (Portal p : portals) {
-            McHelper.spawnServerEntity(p);
-        }
-        
-        return portals;
+        return PortalGenInfo.spawnCluster(portals);
     }
-    
+
     @Override
     public Predicate<BlockState> getOtherSideFramePredicate() {
         return blockState -> blockState.getBlock() == PeripheralModMain.portalHelperBlock;

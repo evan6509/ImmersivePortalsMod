@@ -22,7 +22,6 @@ import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.portal.custom_portal_gen.form.PortalGenForm;
 import qouteall.q_misc_util.Helper;
-import qouteall.q_misc_util.MiscHelper;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -68,8 +67,8 @@ public class CustomPortalGeneration {
             return instance.group(
                 DIMENSION_LIST_CODEC.fieldOf("from").forGetter(o -> o.fromDimensions),
                 Level.RESOURCE_KEY_CODEC.fieldOf("to").forGetter(o -> o.toDimension),
-                Codec.INT.optionalFieldOf("space_ratio_from", 1).forGetter(o -> o.spaceRatioFrom),
-                Codec.INT.optionalFieldOf("space_ratio_to", 1).forGetter(o -> o.spaceRatioTo),
+                Codec.intRange(1, Integer.MAX_VALUE).optionalFieldOf("space_ratio_from", 1).forGetter(o -> o.spaceRatioFrom),
+                Codec.intRange(1, Integer.MAX_VALUE).optionalFieldOf("space_ratio_to", 1).forGetter(o -> o.spaceRatioTo),
                 Codec.BOOL.optionalFieldOf("reversible", true).forGetter(o -> o.reversible),
                 PortalGenForm.GENERAL_CODEC.fieldOf("form").forGetter(o -> o.form),
                 PortalGenTrigger.triggerCodec.fieldOf("trigger").forGetter(o -> o.trigger),
@@ -164,26 +163,25 @@ public class CustomPortalGeneration {
         return null;
     }
     
+    @Nullable
     public BlockPos mapPosition(
         BlockPos from,
         ServerLevel fromWorld, ServerLevel toWorld
     ) {
-        BlockPos newPosition = Helper.divide(Helper.scale(from, spaceRatioTo), spaceRatioFrom);
-        
-        boolean withinBounds = toWorld.getWorldBorder().isWithinBounds(newPosition);
-        if (!withinBounds) {
-            Helper.log("Tries to spawn a portal outside of world border");
-            BlockPos clamped = toWorld.getWorldBorder().clampToBounds(
-                newPosition.getX(), newPosition.getY(), newPosition.getZ()
-            );
-            newPosition = new BlockPos(
-                (int) (clamped.getX() * 0.9), clamped.getY(), (int) (clamped.getZ() * 0.9)
-            );
-        }
-        
-        return newPosition;
+        BlockPos mapped = PortalCoordinates.scale(from, spaceRatioFrom, spaceRatioTo);
+        if (mapped == null) return null;
+        var border = toWorld.getWorldBorder();
+        if (border.isWithinBounds(mapped)) return mapped;
+        BlockPos edge = border.clampToBounds(mapped.getX(), mapped.getY(), mapped.getZ());
+        BlockPos inward = BlockPos.containing(
+            border.getCenterX() + (edge.getX() - border.getCenterX()) * 0.9,
+            mapped.getY(), border.getCenterZ() + (edge.getZ() - border.getCenterZ()) * 0.9
+        );
+        return border.isWithinBounds(inward) ? inward : null;
     }
-    
+
+    public record InvalidRatio() implements InitializationResult {}
+
     public static sealed interface InitializationResult {}
     
     public static record InitializationOk() implements InitializationResult {}
@@ -208,6 +206,7 @@ public class CustomPortalGeneration {
     }
     
     public InitializationResult initAndCheck(MinecraftServer server) {
+        if (spaceRatioFrom <= 0 || spaceRatioTo <= 0) return new InvalidRatio();
         // if from dimension is not present, nothing happens
         
         ResourceKey<Level> toDimension = this.toDimension;
@@ -241,6 +240,12 @@ public class CustomPortalGeneration {
         BlockPos startPos,
         @Nullable Entity triggeringEntity
     ) {
+        return perform(world, startPos, triggeringEntity, () -> true, () -> {});
+    }
+
+    boolean perform(ServerLevel world, BlockPos startPos, @Nullable Entity triggeringEntity,
+                    java.util.function.BooleanSupplier valid, Runnable onSuccess) {
+        if (!valid.getAsBoolean()) return false;
         if (!fromDimensions.contains(world.dimension())) {
             if (fromDimensions.get(0) != ANY_DIMENSION) {
                 return false;
@@ -258,7 +263,7 @@ public class CustomPortalGeneration {
             destDimension = world.dimension();
         }
         
-        ServerLevel toWorld = MiscHelper.getServer().getLevel(destDimension);
+        ServerLevel toWorld = world.getServer().getLevel(destDimension);
         
         if (toWorld == null) {
             Helper.err("Missing dimension " + destDimension.identifier());
@@ -266,11 +271,19 @@ public class CustomPortalGeneration {
         }
         
         Profiler.get().push("custom_portal_gen_perform");
-        boolean result = form.perform(this, world, startPos, toWorld, triggeringEntity);
-        Profiler.get().pop();
-        return result;
+        try {
+            if (form instanceof qouteall.imm_ptl.core.portal.custom_portal_gen.form.NetherPortalLikeForm deferred) {
+                return deferred.perform(this, world, startPos, toWorld, triggeringEntity, valid, onSuccess);
+            }
+            boolean result = form.perform(this, world, startPos, toWorld, triggeringEntity);
+            if (result) onSuccess.run();
+            return result;
+        }
+        finally {
+            Profiler.get().pop();
+        }
     }
-    
+
     public void onPortalsGenerated(Portal[] portals) {
         for (int i = 0; i < portals.length; i++) {
             Portal portal = portals[i];

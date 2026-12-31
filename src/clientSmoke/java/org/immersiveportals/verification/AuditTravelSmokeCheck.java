@@ -53,7 +53,8 @@ public final class AuditTravelSmokeCheck {
         }
         check("private entity visibility", () -> checkVisibility(player));
         check("delayed remote mining", () -> checkDelayedMining(server, player));
-        check("rotated recursive passenger teleport", () -> checkRecursiveTeleport(server, player));
+        check("rotated recursive passenger teleport", () -> checkRecursiveTeleport(server, player, 1));
+        check("scaled recursive passenger teleport", () -> checkRecursiveTeleport(server, player, 2));
         System.out.println("ImmPtl audit travel server smoke passed: finite/mounted validation, seat offset, "
             + "private visibility, delayed remote mining and rotated recursive passenger teleport");
     }
@@ -262,7 +263,7 @@ public final class AuditTravelSmokeCheck {
         }
     }
 
-    private static void checkRecursiveTeleport(MinecraftServer server, ServerPlayer player) {
+    private static void checkRecursiveTeleport(MinecraftServer server, ServerPlayer player, double scale) {
         ServerLevel source = player.level();
         ServerLevel destination = server.getLevel(Level.NETHER);
         expect(destination != null, "recursive teleport fixture requires the Nether");
@@ -272,6 +273,8 @@ public final class AuditTravelSmokeCheck {
         Portal portal = portal(source, origin, target);
         portal.setDestinationDimension(destination.dimension());
         portal.setRotation(DQuaternion.rotationByDegrees(new Vec3(0, 1, 0), 180));
+        portal.setScaling(scale);
+        portal.setTeleportChangesScale(true);
         Entity root = new ArmorStand(source, origin.x, origin.y, origin.z);
         Entity child = EntityTypes.PIG.create(source, EntitySpawnReason.COMMAND);
         Entity sibling = EntityTypes.CHICKEN.create(source, EntitySpawnReason.COMMAND);
@@ -300,6 +303,9 @@ public final class AuditTravelSmokeCheck {
             System.out.println("ImmPtl passenger fixture after transfer: " + transferred);
             expect(movedRoot != null && movedRoot != root && movedRoot.getSelfAndPassengers().count() == 4,
                 "portal transfer lost part of the passenger tree: " + transferred);
+            movedRoot.getSelfAndPassengers().forEach(member ->
+                expect(qouteall.imm_ptl.core.ScaleUtils.getIPortalScaling(member) == scale,
+                    "Passenger tree scaled more than once: " + member));
             expect(movedRoot.getPassengers().size() == 2, "portal transfer did not force remount both direct passengers");
             Entity movedChild = registeredEntity(destination, child.getUUID());
             Entity movedGrandchild = registeredEntity(destination, grandchild.getUUID());

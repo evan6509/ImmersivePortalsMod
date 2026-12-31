@@ -103,6 +103,6 @@ passed 666 and 54 assertions respectively. See [the test instructions](scripts/m
 4. Fabulous transparency, resizing the window with portals in view, and the rare failure
    cases of the retained-view replay (`client_target_resize_failure_smoke` is a draft that
    its own test setup blocks).
-5. Optional Iris and GravityChanger support. Portal views do not call the Iris view hooks yet,
-   and neither was run with portals.
+5. Optional Iris and GravityChanger support. Retained views now enter, restore and close Iris pipelines.
+   Live portal tests with both integrations are still needed.
 6. Graphics cards from other makers.

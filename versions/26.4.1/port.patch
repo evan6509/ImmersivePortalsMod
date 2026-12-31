@@ -3431,10 +3431,10 @@ index 1781fda..0e61944 100644
      public void onConfigChanged() {
 -        indirectLoadingRadiusCap = Mth.clamp(indirectLoadingRadiusCap, 1, 32);
 -        regularPortalLengthLimit = Mth.clamp(regularPortalLengthLimit, 3, 64);
--        scaleLimit = Mth.clamp(scaleLimit, 8, 128);
+-        scaleLimit = Mth.clamp(scaleLimit, MIN_SCALE_LIMIT, 128);
 +        indirectLoadingRadiusCap = Math.clamp(indirectLoadingRadiusCap, 1, 32);
 +        regularPortalLengthLimit = Math.clamp(regularPortalLengthLimit, 3, 64);
-+        scaleLimit = Math.clamp(scaleLimit, 8, 128);
++        scaleLimit = Math.clamp(scaleLimit, MIN_SCALE_LIMIT, 128);
          if (netherPortalMode == null) {
              netherPortalMode = IPGlobal.NetherPortalMode.adaptive;
          }
@@ -4422,9 +4422,9 @@ index 5516b49..6be9b91 100644
 +        ChunkAccess chunkAccess, Blender blender, RandomState randomState, StructureManager structureManager,
 +        WorldGenRegion carverBiomeRegion, Set<Holder<Biome>> possibleBiomes
 +    ) {
-         LevelChunkSection[] sectionArray = chunkAccess.getSections();
-         ArrayList<LevelChunkSection> locked = new ArrayList<>();
-         for (LevelChunkSection chunkSection : sectionArray) {
+         return CompletableFuture.supplyAsync(() -> {
+             LevelChunkSection[] sections = chunkAccess.getSections();
+             int acquired = 0;
 diff --git a/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/NormalSkylandGenerator.java b/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/NormalSkylandGenerator.java
 index 3b4a3d7..a723550 100644
 --- a/src/main/java/qouteall/imm_ptl/peripheral/alternate_dimension/NormalSkylandGenerator.java

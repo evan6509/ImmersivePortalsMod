@@ -39,15 +39,15 @@ public record FastBlockAccess(
         int lowerCX = centerChunkPos.x() - radiusChunks;
         int lowerCY = McHelper.getMinSectionY(world);
         int lowerCZ = centerChunkPos.z() - radiusChunks;
-        int upperCX = centerChunkPos.x() + radiusChunks;
+        int upperCX = centerChunkPos.x() + radiusChunks + 1;
         int upperCY = McHelper.getMaxSectionYExclusive(world);
-        int upperCZ = centerChunkPos.z() + radiusChunks;
+        int upperCZ = centerChunkPos.z() + radiusChunks + 1;
         
         return from(world, lowerCX, upperCX, lowerCY, upperCY, lowerCZ, upperCZ);
     }
     
     /**
-     * Note: the upper chunk coord is inclusive.
+     * Note: the upper chunk coord is exclusive.
      */
     @NotNull
     public static FastBlockAccess from(
@@ -80,7 +80,7 @@ public record FastBlockAccess(
                     LevelChunkSection[] column = chunk.getSections();
                     for (int cy = lowerCY; cy < upperCYExclusive; cy++) {
                         LevelChunkSection section = column[cy - minSectionY];
-                        if (section != null && !section.hasOnlyAir()) {
+                        if (section != null) {
                             int index = (cx - lowerCX) +
                                 (cy - lowerCY) * lX +
                                 (cz - lowerCZ) * lX * lY;

@@ -1,19 +1,14 @@
 package qouteall.imm_ptl.core.portal.nether_portal;
 
-// // Util removed in MC 26.2  // removed in MC 26.2
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import org.jetbrains.annotations.Nullable;
 import qouteall.imm_ptl.core.McHelper;
-import qouteall.q_misc_util.MiscHelper;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ForkJoinPool;
-import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -25,44 +20,47 @@ public class FrameSearching {
     }
     
     
-    // T is PortalGenInfo
-    
-    public static <T> void startSearchingPortalFrameAsync(
-        FastBlockAccess region,
-        int regionRadius,
-        BlockPos centerPoint,
-        Predicate<BlockState> framePredicate,
-        FrameSearchingFunc<T> matchShape,
-        Consumer<T> onFound,
-        Runnable onNotFound
-    ) {
-        CompletableFuture<Void> future = CompletableFuture.runAsync(
-            () -> {
-                try {
-                    T result = searchPortalFrame(
-                        region, regionRadius,
-                        centerPoint, framePredicate,
-                        matchShape
-                    );
-                    MiscHelper.getServer().execute(() -> {
-                        if (result != null) {
-                            onFound.accept(result);
-                        }
-                        else {
-                            onNotFound.run();
-                        }
-                    });
-                }
-                catch (Throwable oops) {
-                    oops.printStackTrace();
-                    onNotFound.run();
-                }
-            },
-            ForkJoinPool.commonPool()
-        );
-        
+    /** One server tick scans at most four chunk columns. The outer ring is match padding. */
+    static final class Search<T> {
+        private final FastBlockAccess region;
+        private final List<ChunkPos> chunks;
+        private int next;
+
+        Search(FastBlockAccess region, BlockPos center, int radius) {
+            this.region = region;
+            chunks = getChunksFromNearToFar(region, center, radius);
+        }
+
+        boolean finished() {
+            return next == chunks.size();
+        }
+
+        @Nullable T step(Predicate<BlockState> predicate, FrameSearchingFunc<T> match) {
+            int start = next;
+            next = Math.min(next + 4, chunks.size());
+            return searchPortalFrameWithYRange(region, predicate, match, chunks.subList(start, next),
+                McHelper.getMinY(region.world()), McHelper.getMaxYExclusive(region.world()));
+        }
     }
-    
+
+    /** Compatibility entry point. A failed or cancelled search is never a miss. */
+    public static <T> void startSearchingPortalFrameAsync(
+        FastBlockAccess region, int regionRadius, BlockPos centerPoint,
+        Predicate<BlockState> framePredicate, FrameSearchingFunc<T> matchShape,
+        java.util.function.Consumer<T> onFound, Runnable onNotFound
+    ) {
+        var server = java.util.Objects.requireNonNull(region.world().getServer());
+        var search = new Search<T>(region, centerPoint, regionRadius);
+        qouteall.imm_ptl.core.mc_utils.ServerTaskList.of(server).addTask(() -> {
+            if (!server.isRunning() || server.getLevel(region.world().dimension()) != region.world()) return true;
+            T result = search.step(framePredicate, matchShape);
+            if (result != null) onFound.accept(result);
+            else if (search.finished()) onNotFound.run();
+            else return false;
+            return true;
+        });
+    }
+
     // Return null for not found
     @Nullable
     public static <T> T searchPortalFrame(
@@ -76,13 +74,10 @@ public class FrameSearching {
             region, centerPoint, regionRadius
         );
         
-        int minSectionY = region.minSectionY();
-        int maxSectionYExclusive = region.maxSectionYExclusive();
-        
         return searchPortalFrameWithYRange(
             region,
             framePredicate, matchShape,
-            chunks, minSectionY,
+            chunks,
             McHelper.getMinY(region.world()), McHelper.getMaxYExclusive(region.world())
         );
     }
@@ -94,7 +89,6 @@ public class FrameSearching {
         Predicate<BlockState> framePredicate,
         FrameSearchingFunc<T> matchShape,
         List<ChunkPos> chunkPoses,
-        int minSectionY,
         int yRangeStart, int yRangeEnd
     ) {
         // avoid using stream api and maintain cache locality
@@ -145,7 +139,10 @@ public class FrameSearching {
         int regionRadius
     ) {
         
+        ChunkPos center = ChunkPos.containing(centerPoint);
         return region.chunkPoses()
+            .filter(chunk -> Math.abs(chunk.x() - center.x()) <= regionRadius &&
+                Math.abs(chunk.z() - center.z()) <= regionRadius)
             .sorted(Comparator.comparingDouble(
                 chunk -> chunk.getWorldPosition().distSqr(centerPoint)
             ))

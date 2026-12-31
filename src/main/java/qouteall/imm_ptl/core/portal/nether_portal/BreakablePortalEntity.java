@@ -23,13 +23,11 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import qouteall.imm_ptl.core.IPGlobal;
 import qouteall.imm_ptl.core.McHelper;
-import qouteall.imm_ptl.core.mc_utils.ServerTaskList;
 import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.portal.PortalPlaceholderBlock;
 import qouteall.q_misc_util.Helper;
 import qouteall.q_misc_util.my_util.DQuaternion;
 import qouteall.q_misc_util.my_util.LimitedLogger;
-import qouteall.q_misc_util.my_util.MyTaskList;
 
 import java.util.List;
 import java.util.UUID;
@@ -161,6 +159,7 @@ public abstract class BreakablePortalEntity extends Portal {
             }
         );
         this.remove(RemovalReason.KILLED);
+        PendingPortalBreaks.get((ServerLevel) level()).complete(getUUID());
         
         Helper.log("Broke " + this);
     }
@@ -192,7 +191,12 @@ public abstract class BreakablePortalEntity extends Portal {
             if (!unbreakable) {
                 if (isNotified || level().getGameTime() % 233 == getId() % 233) {
                     isNotified = false;
-                    checkPortalIntegrity();
+                    if (reversePortalId != null && !isOneWay() && PendingPortalBreaks.get((ServerLevel) level()).contains(getUUID())) {
+                        shouldBreakPortal = true;
+                    }
+                    else {
+                        checkPortalIntegrity();
+                    }
                 }
                 if (shouldBreakPortal) {
                     breakPortalOnThisSide();
@@ -264,36 +268,13 @@ public abstract class BreakablePortalEntity extends Portal {
             return;
         }
         
+        ServerLevel destination = level().getServer().getLevel(getDestDim());
+        if (destination == null) return;
+        PendingPortalBreaks.get(destination).request(reversePortalId);
         BreakablePortalEntity reversePortal = getReversePortal();
-        if (reversePortal != null) {
-            reversePortal.shouldBreakPortal = true;
-        }
-        else {
-            ServerTaskList.of(level().getServer()).addTask(MyTaskList.withRetryNumberLimit(
-                30,
-                () -> {
-                    if (this.isRemoved()) {
-                        return true;
-                    }
-                    
-                    if (!this.isOtherSideChunkLoaded()) {
-                        LOGGER.info("The other side chunk is not loaded. Delay finding reverse portal of {}.", this);
-                        return false;
-                    }
-                    
-                    BreakablePortalEntity reversePortal1 = getReversePortal();
-                    if (reversePortal1 != null) {
-                        reversePortal1.shouldBreakPortal = true;
-                    }
-                    
-                    return true;
-                },
-                () -> {}
-            ));
-        }
+        if (reversePortal != null) reversePortal.shouldBreakPortal = true;
     }
-    
-    
+
     public static <T extends Portal> List<T> findReversePortals(T portal) {
         List<T> revs = McHelper.findEntitiesByBox(
             (Class<T>) portal.getClass(),

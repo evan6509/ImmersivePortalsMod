@@ -2696,6 +2696,12 @@ public class PortalCommand {
         }
         
         PortalShape originalPortalShape = portal.getPortalShape();
+        if (!(originalPortalShape instanceof SpecialFlatPortalShape ||
+            originalPortalShape instanceof qouteall.imm_ptl.core.portal.shape.RectangularPortalShape)) {
+            context.getSource().sendFailure(Component.literal("Sculpt requires a flat portal"));
+            return;
+        }
+        long revision = portal.beginSculpt();
         Mesh2D mesh2D;
         if (originalPortalShape instanceof SpecialFlatPortalShape s) {
             mesh2D = s.mesh.copy();
@@ -2735,7 +2741,7 @@ public class PortalCommand {
         }, ForkJoinPool.commonPool());
         
         future.thenRun(() -> server.execute(() -> {
-            if (portal.isRemoved()) {
+            if (!server.isRunning() || !portal.isCurrentSculpt(revision)) {
                 return;
             }
             
@@ -2744,6 +2750,7 @@ public class PortalCommand {
             
             if (Math.abs(4.0 - meshArea) < 0.00001) {
                 portal.setPortalShapeToDefault();
+                reloadPortal(portal);
                 if (player != null) {
                     player.sendSystemMessage(
                         Component.literal("Portal shape is still rectangular now.")
@@ -2783,9 +2790,9 @@ public class PortalCommand {
         future.exceptionally(throwable -> {
             LOGGER.error("Error when sculpting portal {}", portal, throwable);
             if (player != null) {
-                player.sendSystemMessage(Component.literal(
+                server.execute(() -> player.sendSystemMessage(Component.literal(
                     "Failed to sculpt the portal. See the server log for detail."
-                ));
+                )));
             }
             return null;
         });

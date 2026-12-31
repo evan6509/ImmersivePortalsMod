@@ -22,6 +22,17 @@ import qouteall.q_misc_util.my_util.SignalArged;
 public class PortalGenInfo {
     public static final SignalArged<PortalGenInfo> generatedSignal = new SignalArged<>();
     
+    private MinecraftServer owner;
+
+    public PortalGenInfo bind(MinecraftServer server) {
+        owner = server;
+        return this;
+    }
+
+    public MinecraftServer server() {
+        return owner != null ? owner : MiscHelper.getServer();
+    }
+
     public ResourceKey<Level> from;
     public ResourceKey<Level> to;
     public BlockPortalShape fromShape;
@@ -70,7 +81,7 @@ public class PortalGenInfo {
     }
     
     public <T extends Portal> T createTemplatePortal(EntityType<T> entityType) {
-        ServerLevel fromWorld = McHelper.getServerWorld(from);
+        ServerLevel fromWorld = McHelper.getServerWorld(server(), from);
         
         T portal = entityType.create(fromWorld, EntitySpawnReason.COMMAND);
         assert portal != null;
@@ -105,16 +116,25 @@ public class PortalGenInfo {
         
         PortalExtension.initializeClusterBind(f1, f2, t1, t2);
         
-        McHelper.spawnServerEntity(f1);
-        McHelper.spawnServerEntity(f2);
-        McHelper.spawnServerEntity(t1);
-        McHelper.spawnServerEntity(t2);
-        
-        return (new BreakablePortalEntity[]{f1, f2, t1, t2});
+        return spawnCluster(new BreakablePortalEntity[]{f1, f2, t1, t2});
     }
-    
+
+    public static <T extends Portal> T[] spawnCluster(T[] faces) {
+        boolean complete = false;
+        try {
+            for (Portal face : faces) {
+                if (!face.level().addFreshEntity(face)) throw new IllegalStateException("Rejected portal spawn");
+            }
+            complete = true;
+            return faces;
+        }
+        finally {
+            if (!complete) for (Portal face : faces) face.discard();
+        }
+    }
+
     public void generatePlaceholderBlocks() {
-        MinecraftServer server = MiscHelper.getServer();
+        MinecraftServer server = server();
         
         NetherPortalGeneration.fillInPlaceHolderBlocks(
             server.getLevel(from), fromShape

@@ -97,7 +97,6 @@ public class OneWayForm extends PortalGenForm {
         
         portal.blockPortalShape = fromShape;
         portal.markOneWay();
-        McHelper.spawnServerEntity(portal);
         
         GeneralBreakablePortal[] resultPortals = null;
         
@@ -105,7 +104,6 @@ public class OneWayForm extends PortalGenForm {
             GeneralBreakablePortal flippedPortal = PortalAPI.createFlippedPortal(portal);
             flippedPortal.blockPortalShape = fromShape;
             flippedPortal.markOneWay();
-            McHelper.spawnServerEntity(flippedPortal);
             
             resultPortals = new GeneralBreakablePortal[]{portal, flippedPortal};
         }
@@ -119,6 +117,7 @@ public class OneWayForm extends PortalGenForm {
             }
         }
         
+        qouteall.imm_ptl.core.portal.custom_portal_gen.PortalGenInfo.spawnCluster(resultPortals);
         cpg.onPortalsGenerated(resultPortals);
         
         return true;

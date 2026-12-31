@@ -32,12 +32,15 @@ public class MixinServerPlayerEntity_MA {
         CustomPortalGenManager customPortalGenManager =
             IPPerServerInfo.of(player.level().getServer()).customPortalGenManager;
         
+        ImmPtlChunkTracking.removePlayerFromChunkTrackersAndEntityTrackers(player);
         if (customPortalGenManager != null) {
             customPortalGenManager.onBeforeConventionalDimensionChange(player);
-            ImmPtlChunkTracking.removePlayerFromChunkTrackersAndEntityTrackers(player);
+
             
             ServerTaskList.of(player.level().getServer()).addTask(() -> {
-                customPortalGenManager.onAfterConventionalDimensionChange(player);
+                if (!player.isRemoved() && customPortalGenManager.active(player.level().getServer())) {
+                    customPortalGenManager.onAfterConventionalDimensionChange(player);
+                }
                 return true;
             });
         }

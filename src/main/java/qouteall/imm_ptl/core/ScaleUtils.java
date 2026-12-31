@@ -46,6 +46,10 @@ public class ScaleUtils {
         }
     }
     
+    public static void scaleSingleMember(Entity entity, Portal portal) {
+        if (portal.hasScaling() && portal.isTeleportChangesScale()) doScalingForEntity(entity, portal);
+    }
+
     public static void onServerEntityTeleported(Entity entity, Portal portal) {
         if (portal.hasScaling() && portal.isTeleportChangesScale()) {
             doScalingForEntity(entity, portal);

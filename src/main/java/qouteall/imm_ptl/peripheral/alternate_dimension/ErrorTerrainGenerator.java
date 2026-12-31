@@ -101,23 +101,19 @@ public class ErrorTerrainGenerator extends DelegatedChunkGenerator {
     
     @Override
     public @NotNull CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState randomState, StructureManager structureManager, ChunkAccess chunkAccess) {
-        LevelChunkSection[] sectionArray = chunkAccess.getSections();
-        ArrayList<LevelChunkSection> locked = new ArrayList<>();
-        for (LevelChunkSection chunkSection : sectionArray) {
-            if (chunkSection != null) {
-                chunkSection.acquire();
-                locked.add(chunkSection);
-            }
-        }
         return CompletableFuture.supplyAsync(() -> {
-            doPopulateNoise(chunkAccess);
-            return chunkAccess;
-        }, ForkJoinPool.commonPool()).thenApplyAsync((chunkx) -> {
-            for (LevelChunkSection chunkSection : locked) {
-                chunkSection.release();
+            LevelChunkSection[] sections = chunkAccess.getSections();
+            int acquired = 0;
+            try {
+                for (; acquired < sections.length; acquired++) {
+                    sections[acquired].acquire();
+                }
+                doPopulateNoise(chunkAccess);
+                return chunkAccess;
             }
-            
-            return chunkx;
+            finally {
+                while (acquired > 0) sections[--acquired].release();
+            }
         }, ForkJoinPool.commonPool());
     }
     
@@ -134,14 +130,14 @@ public class ErrorTerrainGenerator extends DelegatedChunkGenerator {
             cache.get(new ChunkPos(regionX, regionZ))
         );
         
-        for (int sectionY = 0; sectionY < 16; sectionY++) {
+        for (int sectionY = 0; sectionY < chunk.getSections().length; sectionY++) {
             LevelChunkSection section = protoChunk.getSection(sectionY);
             
             for (int localX = 0; localX < 16; localX++) {
                 for (int localZ = 0; localZ < 16; localZ++) {
                     for (int localY = 0; localY < 16; localY++) {
                         int worldX = pos.x() * 16 + localX;
-                        int worldY = sectionY * 16 + localY;
+                        int worldY = chunk.getMinY() + sectionY * 16 + localY;
                         int worldZ = pos.z() * 16 + localZ;
                         
                         BlockState currBlockState = generator.getBlockComposition(

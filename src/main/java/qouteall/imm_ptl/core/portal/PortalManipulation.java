@@ -177,6 +177,11 @@ public class PortalManipulation {
         newPortal.setScaling(portal.getScaling());
         
         copyAdditionalProperties(newPortal, portal);
+        // These are per-face choices. Rectifying a cluster must leave them alone.
+        newPortal.interactable = portal.interactable;
+        newPortal.doRenderPlayer = portal.doRenderPlayer;
+        newPortal.fuseView = portal.fuseView;
+        newPortal.renderingMergable = portal.renderingMergable;
         
         return newPortal;
     }

@@ -1,7 +1,7 @@
 # Fabric for Minecraft 26.4
 
 From the checkout root, run `python3 scripts/target.py prepare 26.4`. In
-`build/targets/26.4`, use Java 25 and `./gradlew build -x test`. The default jar is
+`build/targets/26.4`, use Java 25 and `./gradlew build`. The default jar is
 `build/libs/immersive-portals-mc26.4-6.0.7.jar`. Pass `-Pmod_version=<version>`
 to change both its filename and its Fabric version. The Minecraft requirement
 stays exactly `26.4`. The `-Pmod_version=6.0.7-check` jar was inspected for

@@ -257,6 +257,10 @@ public class MyGameRenderer {
             IERenderSystem.ip_setModelViewStack(new Matrix4fStack(16));
             restoration.restoreWith(() -> irisInvoker.setPipeline(worldRenderer, irisPipeline));
             irisInvoker.setPipeline(worldRenderer, null);
+            if (view != null) {
+                Object context = irisInvoker.beginView(newWorld, worldRenderer);
+                restoration.restoreWith(() -> irisInvoker.endView(context));
+            }
 
             invokeWrapper.accept(() -> {
                 try (var zone = Profiler.get().zone("render_portal_content")) {

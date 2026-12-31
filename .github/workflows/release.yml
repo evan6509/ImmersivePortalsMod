@@ -64,7 +64,7 @@ jobs:
         run: |
           cd "build/targets/$MC_VERSION"
           ./gradlew --no-daemon --max-workers=2 -Pmod_version="$RELEASE_VERSION" \
-            -I scripts/camera-plane-smoke.gradle build -x test compileClientSmokeJava \
+            -I scripts/camera-plane-smoke.gradle build compileClientSmokeJava \
             checkClientMixins checkServerMixins checkCameraProjection checkPortalOpeningClipping \
             checkGravityCollisionMath checkPortalCollisionGeometry checkClientChunkTracking \
             checkPortalWandGizmos checkMirrorPipelines checkNetworkingContexts \

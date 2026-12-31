@@ -523,11 +523,19 @@ public class Portal extends Entity implements
         }));
     }
     
-    /**
-     * The bounding box, normal vector, content direction vector is cached
-     * If the portal attributes get changed, these cache should be updated
-     */
+    // Starting a newer job and changing geometry both invalidate an outstanding sculpt.
+    private long geometryRevision;
+
+    public long beginSculpt() {
+        return ++geometryRevision;
+    }
+
+    public boolean isCurrentSculpt(long revision) {
+        return !isRemoved() && revision == geometryRevision;
+    }
+
     public void updateCache() {
+        geometryRevision++;
         if (axisW == null || axisH == null) {
             return;
         }
@@ -678,7 +686,7 @@ public class Portal extends Entity implements
      * @return Can the portal teleport this entity.
      */
     public boolean canTeleportEntity(Entity entity) {
-        if (!teleportable) {
+        if (isRemoved() || !teleportable) {
             return false;
         }
         if (entity instanceof Portal) {
@@ -1479,7 +1487,7 @@ public class Portal extends Entity implements
     }
     
     public void setCommandsOnTeleported(@Nullable List<String> commandsOnTeleported) {
-        this.commandsOnTeleported = commandsOnTeleported;
+        this.commandsOnTeleported = commandsOnTeleported == null ? null : new ArrayList<>(commandsOnTeleported);
     }
     
     public record TransformationDesc(

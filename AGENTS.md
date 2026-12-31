@@ -17,7 +17,7 @@ time. Do not open a visible game window or touch the user's worlds or servers wi
 
 ## Build
 
-Build: `./gradlew build -x test` (2 JUnit stubs remain unused; custom Knot, geometry/context, and isolated client GameTest verification tasks are documented in `scripts/mixin-preflight.md`)
+Build: `./gradlew build` (includes JUnit tests; custom Knot, geometry/context, and isolated client GameTest verification tasks are documented in `scripts/mixin-preflight.md`)
 
 Run client: `./gradlew runClient` | Run server: `./gradlew runServer`
 

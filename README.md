@@ -41,18 +41,34 @@ The source retains APIs intended to support the following upstream capabilities;
 
 [API description](https://qouteall.fun/immptl/wiki/API-for-Other-Mods.html).
 
+## Upgrading an existing configuration
+
+The hidden options `sharedBlockMeshBufferOptimization` and `saveMemoryInBufferPack`
+had no effect on retained views. Remove them from existing JSON if desired. The
+`shared_block_mesh_builder` debug switch has also been removed. The scale limit
+now accepts 4 through 128, including saved values below 8.
+
+Portal generation rules require positive space ratios. Floor generators need
+a clear frame and opening above solid support and fail if no safe site exists.
+For consumable rules, keep the triggering stack in hand until generation completes.
+Moving it or picking up a pending thrown item cancels the attempt without a charge.
+
+Wand cuts keep the original ordinary portal cluster until placement succeeds.
+Mirrors, framed portals and unloaded linked faces cannot be cut. Repeat border
+clearing within 600 ticks for the same zone and bounds to confirm the edit.
+
 ## Build and development
 
 Use JDK 25 and the Gradle wrapper. The default build uses Fabric Loader 0.19.3,
 Fabric API 0.154.2+26.2 and Cloth Config 26.2.155.
 
 ```sh
-./gradlew build -x test
+./gradlew build
 ```
 
 The installable default artifact is `build/libs/immersive-portals-mc26.2-6.0.7.jar`.
-The `-sources.jar` is for development. The legacy JUnit stubs are excluded with
-`-x test`. Run the separate [verification tasks](scripts/mixin-preflight.md) to check
+The `-sources.jar` is for development. The build runs the JUnit suite.
+Run the separate [verification tasks](scripts/mixin-preflight.md) to check
 mixins, geometry, camera math and headless rendering.
 
 ### Isolated targets
@@ -63,7 +79,7 @@ target, prepare it from the shared source tree, then run its own wrapper.
 ```sh
 python3 scripts/target.py prepare 26.4.1
 cd build/targets/26.4.1
-./gradlew build -x test
+./gradlew build
 ```
 
 The generated project keeps its own `.gradle`, `build/libs` and test runs. Edit common

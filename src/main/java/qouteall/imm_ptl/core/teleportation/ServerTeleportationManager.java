@@ -91,12 +91,12 @@ public class ServerTeleportationManager {
     private void tick(MinecraftServer server) {
         teleportingEntities.clear();
         
-        manageGlobalPortalTeleportation();
+        manageGlobalPortalTeleportation(server);
     }
     
     public static boolean shouldEntityTeleport(Portal portal, Entity entity) {
         if (entity.level() != portal.level()) {return false;}
-        if (!portal.canTeleportEntity(entity)) {return false;}
+        if (portal.isRemoved() || !portal.canTeleportEntity(entity)) {return false;}
         Vec3 lastEyePos = entity.getEyePosition(0);
         Vec3 nextEyePos = entity.getEyePosition(1);
         
@@ -215,7 +215,7 @@ public class ServerTeleportationManager {
             ScaleUtils.onServerEntityTeleported(player, portal);
             
             if (portal.getTeleportChangesGravity()) {
-                Direction oldGravityDir = GravityChangerInterface.invoker.getGravityDirection(player);
+                Direction oldGravityDir = GravityChangerInterface.invoker.getBaseGravityDirection(player);
                 GravityChangerInterface.invoker.setBaseGravityDirectionServer(
                     player, portal.getTransformedGravityDirection(oldGravityDir)
                 );
@@ -230,9 +230,7 @@ public class ServerTeleportationManager {
             );
             teleportEntityGeneral(player, player.position(), ((ServerLevel) player.level()));
             ScaleUtils.setBaseScale(player, ScaleUtils.getBaseScale(player));
-            GravityChangerInterface.invoker.setBaseGravityDirectionServer(
-                player, GravityChangerInterface.invoker.getGravityDirection(player)
-            );
+
         }
     }
     
@@ -498,27 +496,39 @@ public class ServerTeleportationManager {
         ((IEServerPlayerEntity) player).portal_worldChanged(fromWorld, oldPos);
     }
     
-    private void manageGlobalPortalTeleportation() {
-        for (ServerLevel world : MiscHelper.getServer().getAllLevels()) {
+    private void manageGlobalPortalTeleportation(MinecraftServer server) {
+        for (ServerLevel world : server.getAllLevels()) {
+            var globals = GlobalPortalStorage.getGlobalPortals(world);
+            if (globals.isEmpty()) continue;
             for (Entity entity : world.getAllEntities()) {
-                if (!(entity instanceof ServerPlayer)) {
-                    Portal collidingPortal = ((IEEntity) entity).ip_getCollidingPortal();
-                    
-                    if (collidingPortal != null && collidingPortal.getIsGlobal()) {
-                        if (shouldEntityTeleport(collidingPortal, entity)) {
-                            startTeleportingRegularEntity(collidingPortal, entity);
-                        }
+                if (entity instanceof ServerPlayer) continue;
+                var handler = ((IEEntity) entity).ip_getPortalCollisionHandler();
+                if (handler == null || !handler.hasCollisionEntry()) continue;
+                Vec3 start = entity.getEyePosition(0);
+                Vec3 end = entity.getEyePosition(1);
+                if (entity instanceof Projectile) end = end.add(McHelper.getWorldVelocity(entity));
+                Portal first = null;
+                double distance = Double.POSITIVE_INFINITY;
+                for (Portal portal : handler.getCollidingPortals()) {
+                    if (portal.isRemoved() || !globals.contains(portal) || !portal.canTeleportEntity(entity)) continue;
+                    Vec3 hit = portal.rayTrace(start, end);
+                    if (hit != null && start.distanceToSqr(hit) < distance) {
+                        distance = start.distanceToSqr(hit);
+                        first = portal;
                     }
                 }
+                if (first != null) startTeleportingRegularEntity(first, entity);
             }
         }
     }
-    
+
     public boolean isTeleporting(Entity entity) {
         return teleportingEntities.contains(entity);
     }
     
     private void teleportRegularEntity(Entity entity, Portal portal) {
+        if (portal.isRemoved() || (portal.getIsGlobal() &&
+            !GlobalPortalStorage.getGlobalPortals(portal.level()).contains(portal))) return;
         Validate.isTrue(!(entity instanceof ServerPlayer));
         if (entity.getRemovalReason() != null) {
             LOGGER.error(
@@ -586,7 +596,12 @@ public class ServerTeleportationManager {
                 )
             );
             portal.onEntityTeleportedOnServer(member);
-            ScaleUtils.onServerEntityTeleported(member, portal);
+            ScaleUtils.scaleSingleMember(member, portal);
+            if (member instanceof net.minecraft.world.entity.LivingEntity && portal.getTeleportChangesGravity()) {
+                var gravity = GravityChangerInterface.invoker;
+                gravity.setBaseGravityDirectionServer(member,
+                    portal.getTeleportedGravityDirection(gravity.getBaseGravityDirection(member)));
+            }
             this.lastTeleportGameTime.put(member, currGameTime);
         });
     }

@@ -179,33 +179,28 @@ public class ClientWorldLoader {
     private static void tickRemoteWorldRandomTicksClient(
         ClientLevel newWorld, List<Portal> nearbyPortals
     ) {
-        nearbyPortals.stream().filter(
-            portal -> portal.getDestDim() == newWorld.dimension()
-        ).findFirst().ifPresent(portal -> {
-            assert CLIENT.player != null;
-            Vec3 playerPos = CLIENT.player.position();
-            Vec3 center = portal.transformPoint(playerPos);
-            
-            Camera camera = CLIENT.gameRenderer.mainCamera();
-            Vec3 oldCameraPos = camera.position();
-            
-            ((IECamera) camera).portal_setPos(center);
-            
-            if (newWorld.getGameTime() % 2 == 0) {
-                // it costs some CPU time
-                newWorld.animateTick(
-                    (int) center.x, (int) center.y, (int) center.z
-                );
-            }
-            
+        Portal portal = nearbyPortals.stream().filter(
+            p -> p.getDestDim() == newWorld.dimension()
+        ).findFirst().orElse(null);
+        if (portal == null) {
             CLIENT.particleEngine.tick();
-            
+            return;
+        }
+        Vec3 center = portal.transformPoint(CLIENT.player.position());
+        Camera camera = CLIENT.gameRenderer.mainCamera();
+        Vec3 oldCameraPos = camera.position();
+        try {
+            ((IECamera) camera).portal_setPos(center);
+            if (newWorld.getGameTime() % 2 == 0) {
+                newWorld.animateTick((int) center.x, (int) center.y, (int) center.z);
+            }
+            CLIENT.particleEngine.tick();
+        }
+        finally {
             ((IECamera) camera).portal_setPos(oldCameraPos);
-        });
-        
-        
+        }
     }
-    
+
     public static void cleanUp() {
         qouteall.imm_ptl.core.render.SinglePortalView.cleanUp();
         for (ClientLevel clientWorld : CLIENT_WORLD_MAP.values()) {

@@ -111,7 +111,7 @@ public class CollisionHelper {
         Entity entity, Portal portal,
         Vec3 entityEyePos, AABB entityBoundingBox
     ) {
-        if (!portal.canCollideWithEntity(entity)) {
+        if (portal.isRemoved() || !portal.canCollideWithEntity(entity)) {
             return false;
         }
         
@@ -449,7 +449,7 @@ public class CollisionHelper {
                 // because the entity moves during ticking.
                 CollisionHelper.notifyCollidingPortals(portal, partialTick);
             }
-            else {
+            else if (!globalPortals.isEmpty()) {
                 AABB entityBoundingBoxStretched = getStretchedBoundingBox(entity);
                 for (Portal globalPortal : globalPortals) {
                     AABB globalPortalBoundingBox = globalPortal.getBoundingBox();

@@ -36,8 +36,8 @@ public class FlippingFloorSquareNewForm extends HeterogeneousForm {
     
     @Override
     public BreakablePortalEntity[] generatePortalEntitiesAndPlaceholder(PortalGenInfo info) {
-        ServerLevel fromWorld = McHelper.getServerWorld(info.from);
-        ServerLevel toWorld = McHelper.getServerWorld(info.to);
+        ServerLevel fromWorld = McHelper.getServerWorld(info.server(), info.from);
+        ServerLevel toWorld = McHelper.getServerWorld(info.server(), info.to);
         NetherPortalGeneration.fillInPlaceHolderBlocks(fromWorld, info.fromShape);
         NetherPortalGeneration.fillInPlaceHolderBlocks(toWorld, info.toShape);
         return FlippingFloorSquareForm.createPortals(
@@ -47,6 +47,11 @@ public class FlippingFloorSquareNewForm extends HeterogeneousForm {
         );
     }
     
+    @Override
+    protected boolean canFillOpening(ServerLevel world, BlockPortalShape shape) {
+        return FlippingFloorSquareForm.safeOpening(world, shape);
+    }
+
     @Override
     public boolean testThisSideShape(ServerLevel fromWorld, BlockPortalShape fromShape) {
         // only horizontal shape
@@ -73,6 +78,7 @@ public class FlippingFloorSquareNewForm extends HeterogeneousForm {
             toPos
         );
     
+        if (portalPlacement == null) return null;
         BlockPortalShape placedShape = fromShape.getShapeWithMovedTotalAreaBox(portalPlacement);
     
         return new PortalGenInfo(

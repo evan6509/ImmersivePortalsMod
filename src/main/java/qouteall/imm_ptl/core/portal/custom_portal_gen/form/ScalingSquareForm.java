@@ -129,7 +129,7 @@ public class ScalingSquareForm extends NetherPortalLikeForm {
             NetherPortalGeneration.findAirCubePlacement(
                 toWorld, toPos,
                 templateShape.axis, templateShape.totalAreaBox.getSize(),
-                true
+                triggeringEntity instanceof net.minecraft.server.level.ServerPlayer player && player.isCreative()
             );
         
         if (airCubePlacement == null) {

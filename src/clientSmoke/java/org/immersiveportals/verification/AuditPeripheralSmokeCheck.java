@@ -27,6 +27,11 @@ import qouteall.imm_ptl.core.portal.custom_portal_gen.CustomPortalGeneration;
 import qouteall.imm_ptl.core.portal.custom_portal_gen.PortalGenTrigger;
 import qouteall.imm_ptl.core.portal.custom_portal_gen.form.ClassicalForm;
 import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage;
+import qouteall.imm_ptl.core.portal.global_portals.BorderBarrierFiller;
+import qouteall.imm_ptl.core.portal.global_portals.WorldWrappingPortal;
+import qouteall.imm_ptl.core.portal.custom_portal_gen.form.FlippingFloorSquareForm;
+import qouteall.imm_ptl.core.portal.nether_portal.BlockPortalShape;
+import qouteall.imm_ptl.core.portal.nether_portal.NetherPortalGeneration;
 import qouteall.imm_ptl.core.portal.shape.BoxPortalShape;
 import qouteall.imm_ptl.core.portal.shape.SpecialFlatPortalShape;
 import qouteall.imm_ptl.peripheral.alternate_dimension.AlternateDimensions;
@@ -57,6 +62,9 @@ public final class AuditPeripheralSmokeCheck {
             checkReverseGeneration(server);
             checkStackTransactions(server);
             checkBoxCopies(player);
+            checkSearchAndSculpt(player);
+            checkFloorPlacement(server.getLevel(AlternateDimensions.VOID));
+            checkBorderScope(player);
             System.out.println("ImmPtl peripheral audit smoke passed: alternate generation, End platform target, legacy shapes, reverse rules, atomic stack rejection and box copies");
         }
         catch (ReflectiveOperationException e) {
@@ -242,10 +250,28 @@ public final class AuditPeripheralSmokeCheck {
                 Portal box = template(player);
                 box.setThickness(8);
                 box.setPortalShape(BoxPortalShape.FACING_OUTWARDS);
-                expect(PortalManipulation.copyPortal(box, Portal.ENTITY_TYPE).getThickness() == 8,
-                    "Portal API copy dropped box thickness");
+                box.setCommandsOnTeleported(List.of("say original"));
+                for (int mask = 0; mask < 16; mask++) {
+                    box.setInteractable((mask & 1) != 0);
+                    box.setDoRenderPlayer((mask & 2) != 0);
+                    box.setFuseView((mask & 4) != 0);
+                    box.renderingMergable = (mask & 8) != 0;
+                    Portal copy = PortalManipulation.copyPortal(box, Portal.ENTITY_TYPE);
+                    expect(copy.getThickness() == 8 && copy.isInteractable() == box.isInteractable() &&
+                        copy.getDoRenderPlayer() == box.getDoRenderPlayer() && copy.isFuseView() == box.isFuseView() &&
+                        copy.renderingMergable == box.renderingMergable, "Portal API copy lost flags " + mask);
+                    copy.getCommandsOnTeleported().add("say copy");
+                    copy.getCommandsOnTeleported().set(0, "say changed");
+                    copy.getCommandsOnTeleported().remove(1);
+                    expect(box.getCommandsOnTeleported().equals(List.of("say original")), "command lists aliased");
+                }
+                box.setCommandsOnTeleported(null);
+                box.setFuseView(false);
+                box.renderingMergable = false;
                 level.addFreshEntity(box);
                 PortalWandInteraction.handleCopyCutPortal(player, box.getUUID(), cut);
+                paste.invoke(null, player, player.position().add(128, 0, 0), DQuaternion.identity);
+                expect(!box.isRemoved(), "Rejected wand placement removed the original");
                 Vec3 target = player.position().add(cut ? 12 : 10, 0, 0);
                 paste.invoke(null, player, target, DQuaternion.identity);
                 boolean found = false;
@@ -257,10 +283,111 @@ public final class AuditPeripheralSmokeCheck {
                     }
                 }
                 expect(found, "Wand paste did not produce a portal");
+                expect(box.isRemoved() == cut, "Wand removed the wrong original after retry");
             }
         }
         finally {
             removeNewPortals(level, before);
+        }
+    }
+
+    private static void checkFloorPlacement(ServerLevel level) {
+        BlockPos base = new BlockPos(4, level.getMinY() + 10, 4);
+        BlockPos size = new BlockPos(3, 1, 3);
+        Map<BlockPos, BlockState> saved = new HashMap<>();
+        try {
+            for (int x = 0; x < 3; x++) for (int z = 0; z < 3; z++) {
+                var support = base.offset(x, -1, z);
+                saved.put(support, level.getBlockState(support));
+                level.setBlock(support, Blocks.STONE.defaultBlockState(), 2);
+            }
+            var found = FlippingFloorSquareForm.findPortalPlacement(level, size, base);
+            expect(found != null && found.l.equals(base), "Floor search missed the only platform");
+            BlockPos protectedRing = base.offset(1, 1, 0);
+            saved.put(protectedRing, level.getBlockState(protectedRing));
+            level.setBlock(protectedRing, Blocks.CHEST.defaultBlockState(), 2);
+            expect(FlippingFloorSquareForm.findPortalPlacement(level, size, base) == null &&
+                level.getBlockEntity(protectedRing) != null, "Unsafe floor fallback or ring overwrite");
+
+            var config = qouteall.imm_ptl.core.platform_specific.IPConfig.getConfig();
+            boolean loading = config.enableImmPtlChunkLoading;
+            try {
+                config.enableImmPtlChunkLoading = false;
+                var shape = new BlockPortalShape(Set.of(base), net.minecraft.core.Direction.Axis.Y);
+                expect(!NetherPortalGeneration.tryStartGeneratingPortal(level, level, shape, base, 16,
+                    state -> false, ignored -> {}, ignored -> {}, () -> null, () -> true,
+                    (region, x, y, z) -> null), "Disabled chunk loading accepted a generation");
+                expect(!NetherPortalGeneration.isOtherGenerationRunning(level, shape.innerAreaBox.getCenterVec()),
+                    "Disabled generation left an indicator");
+            }
+            finally {
+                config.enableImmPtlChunkLoading = loading;
+            }
+        }
+        finally {
+            saved.forEach((pos, state) -> level.setBlock(pos, state, 2));
+        }
+    }
+
+    private static void checkBorderScope(ServerPlayer player) throws ReflectiveOperationException {
+        ServerLevel level = player.level();
+        int id = WorldWrappingPortal.getAvailableId(WorldWrappingPortal.getWrappingZones(level));
+        var field = BorderBarrierFiller.class.getDeclaredField("warnedPlayers");
+        field.setAccessible(true);
+        var warnings = (Map<?, ?>) field.get(null);
+        try {
+            WorldWrappingPortal.invokeAddWrappingZone(level, 40, 40, 44, 44, true, ignored -> {});
+            WorldWrappingPortal.invokeAddWrappingZone(level, 50, 50, 54, 54, false, ignored -> {});
+            BorderBarrierFiller.onCommandExecuted(player, id);
+            Object first = warnings.get(player);
+            BorderBarrierFiller.onCommandExecuted(player, id + 1);
+            expect(first != null && warnings.get(player) != null && !first.equals(warnings.get(player)),
+                "One zone authorized another border");
+            WorldWrappingPortal.getWrappingZones(level).stream().filter(z -> z.id == id + 1)
+                .forEach(WorldWrappingPortal.WrappingZone::removeFromWorld);
+            WorldWrappingPortal.invokeAddWrappingZone(level, 50, 50, 54, 54, false, ignored -> {});
+            BorderBarrierFiller.onCommandExecuted(player, id + 1);
+            expect(warnings.containsKey(player), "Replacement zone inherited confirmation");
+        }
+        finally {
+            warnings.remove(player);
+            WorldWrappingPortal.getWrappingZones(level).stream().filter(z -> z.id >= id)
+                .forEach(WorldWrappingPortal.WrappingZone::removeFromWorld);
+        }
+    }
+
+    private static void checkSearchAndSculpt(ServerPlayer player) {
+        var center = new net.minecraft.world.level.ChunkPos(-2, -3);
+        var access = qouteall.imm_ptl.core.portal.nether_portal.FastBlockAccess.from(player.level(), center, 1);
+        expect(access.chunkPoses().count() == 9 && access.minSectionX() == -3 &&
+            access.maxSectionXInclusive() == -1 && access.minSectionZ() == -4 &&
+            access.maxSectionZInclusive() == -2, "Asymmetric frame search padding");
+        Portal portal = template(player);
+        var contacts = new qouteall.imm_ptl.core.collision.PortalCollisionHandler();
+        var faces = java.util.stream.IntStream.range(0, 7).mapToObj(i -> template(player)).toList();
+        for (int tick = 1; tick <= 10; tick++) {
+            portal.tickCount = tick;
+            for (Portal face : faces) contacts.notifyCollidingWithPortal(portal, face);
+            expect(contacts.lastActiveTime == tick && contacts.getCollidingPortals().equals(faces.subList(0, 6)),
+                "Full portal contact list stopped refreshing");
+        }
+        long first = portal.beginSculpt();
+        long second = portal.beginSculpt();
+        expect(!portal.isCurrentSculpt(first) && portal.isCurrentSculpt(second), "Superseded sculpt");
+        portal.setWidth(portal.getWidth() + 1);
+        expect(!portal.isCurrentSculpt(second), "Geometry edit kept pending sculpt valid");
+        var config = qouteall.imm_ptl.core.platform_specific.IPConfig.getConfig();
+        int previous = config.scaleLimit;
+        try {
+            for (int limit : new int[]{4, 7, 8}) {
+                config.scaleLimit = limit;
+                config.onConfigChanged();
+                expect(IPGlobal.scaleLimit == limit, "Scale limit changed during config application");
+            }
+        }
+        finally {
+            config.scaleLimit = previous;
+            config.onConfigChanged();
         }
     }
 

@@ -600,11 +600,6 @@ public class ClientDebugCommand {
         );
         registerSwitchCommand(
             builder,
-            "shared_block_mesh_builder",
-            cond -> IPGlobal.enableSharedBlockMeshBuffers = cond
-        );
-        registerSwitchCommand(
-            builder,
             "entity_pos_interpolation",
             cond -> IPGlobal.allowClientEntityPosInterpolation = cond
         );

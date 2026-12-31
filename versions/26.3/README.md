@@ -5,7 +5,7 @@ The patch applies to the shared 26.2 inputs. From the checkout root with JDK 25 
 ```sh
 python3 scripts/target.py prepare 26.3
 cd build/targets/26.3
-./gradlew build -x test
+./gradlew build
 ```
 
 The output is `build/libs/immersive-portals-mc26.3-6.0.7.jar` inside that project.

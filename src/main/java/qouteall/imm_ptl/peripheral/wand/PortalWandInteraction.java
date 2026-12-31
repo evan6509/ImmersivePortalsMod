@@ -748,72 +748,57 @@ public class PortalWandInteraction {
     ) {
     }
     
-    private record CopyingSession(
-        PortalState portalState, CompoundTag portalData, boolean isCut,
-        boolean hasFlipped, boolean hasReverse, boolean hasParallel
-        // TODO store animation view
-    ) {
+    private record CopyingSession(PortalState portalState, CompoundTag portalData, boolean isCut,
+                                  Portal original, Portal flipped, Portal reverse, Portal parallel) {
+        boolean intact() {
+            PortalExtension ext = PortalExtension.get(original);
+            return !original.isRemoved() && original.getOriginPos().equals(portalState.fromPos) &&
+                original.writePortalDataToNbt().equals(portalData) &&
+                ext.flippedPortal == flipped && ext.reversePortal == reverse && ext.parallelPortal == parallel &&
+                supported(flipped, ext.flippedPortalId) && supported(reverse, ext.reversePortalId) &&
+                supported(parallel, ext.parallelPortalId);
+        }
     }
-    
+
+    private static boolean supported(Portal face, UUID expected) {
+        if (face == null) return expected == null;
+        return face.getType() == Portal.ENTITY_TYPE && !face.isRemoved() && !face.getIsGlobal() &&
+            (expected == null || expected.equals(face.getUUID()));
+    }
+
     private static final WeakHashMap<ServerPlayer, CopyingSession> copyingSessionMap = new WeakHashMap<>();
-    
+
     public static void handleCopyCutPortal(ServerPlayer player, UUID portalId, boolean isCut) {
+        copyingSessionMap.remove(player);
         Portal portal = WandUtil.getPortalByUUID(player.level(), portalId);
-        
-        if (portal == null) {
-            player.sendSystemMessage(Component.literal("Cannot find portal " + portalId));
+        if (portal == null || !supported(portal, portalId)) {
+            player.sendSystemMessage(Component.literal("Select a loaded, ordinary portal"));
             return;
         }
-        
-        PortalState portalState = portal.getPortalState();
-        CompoundTag portalData = portal.writePortalDataToNbt();
-        
-        Portal flipped = null;
-        Portal reverse = null;
-        Portal parallel = null;
-        
         PortalExtension ext = PortalExtension.get(portal);
-        if (ext.flippedPortal != null) {
-            flipped = ext.flippedPortal;
+        CopyingSession session = new CopyingSession(portal.getPortalState(), portal.writePortalDataToNbt(),
+            isCut, portal, ext.flippedPortal, ext.reversePortal, ext.parallelPortal);
+        if (isCut && !session.intact()) {
+            player.sendSystemMessage(Component.literal("Load all ordinary faces before moving this cluster"));
+            return;
         }
-        if (ext.reversePortal != null) {
-            reverse = ext.reversePortal;
-        }
-        if (ext.parallelPortal != null) {
-            parallel = ext.parallelPortal;
-        }
-        
-        CopyingSession copyingSession = new CopyingSession(
-            portalState, portalData, isCut,
-            flipped != null, reverse != null, parallel != null
-        );
-        copyingSessionMap.put(player, copyingSession);
-        
-        if (isCut) {
-            portal.remove(Entity.RemovalReason.KILLED);
-            if (flipped != null) {
-                flipped.remove(Entity.RemovalReason.KILLED);
-            }
-            if (reverse != null) {
-                reverse.remove(Entity.RemovalReason.KILLED);
-            }
-            if (parallel != null) {
-                parallel.remove(Entity.RemovalReason.KILLED);
-            }
-        }
+        copyingSessionMap.put(player, session);
     }
-    
+
     private static void handleConfirmCopyCut(ServerPlayer player, Vec3 origin, DQuaternion rawOrientation) {
-        CopyingSession copyingSession = copyingSessionMap.remove(player);
+        CopyingSession copyingSession = copyingSessionMap.get(player);
         
         if (copyingSession == null) {
             player.sendSystemMessage(Component.literal("Missing copying session"));
             return;
         }
         
+        if (!rawOrientation.isValid() || !Double.isFinite(rawOrientation.dotProduct(rawOrientation)) ||
+            !Double.isFinite(origin.lengthSqr())) return;
         DQuaternion orientation = rawOrientation.fixFloatingPointErrorAccumulation();
-        
-        if (player.position().distanceToSqr(origin) > 64 * 64) {
+        Vec3 bottom = origin.subtract(orientation.getAxisH().scale(copyingSession.portalState.height / 2));
+        if (Math.min(player.getEyePosition().distanceToSqr(origin),
+            player.getEyePosition().distanceToSqr(bottom)) > 65 * 65) {
             player.sendSystemMessage(Component.literal("Too far away from the portal"));
             return;
         }
@@ -840,38 +825,73 @@ public class PortalWandInteraction {
         ));
         portal.resetAnimationReferenceState(true, false);
         
-        if (copyingSession.isCut()) {
-            McHelper.spawnServerEntity(portal);
-            
-            if (copyingSession.hasFlipped) {
-                Portal flippedPortal = PortalManipulation.createFlippedPortal(portal, Portal.ENTITY_TYPE);
-                flippedPortal.resetAnimationReferenceState(true, false);
-                McHelper.spawnServerEntity(flippedPortal);
+        if (copyingSession.isCut && !copyingSession.intact()) {
+            player.sendSystemMessage(Component.literal("Portal cluster changed. Select it again."));
+            return;
+        }
+        // Indices are bit flags: flipped = 1, reverse = 2, parallel = 3.
+        Portal[] old = {copyingSession.original, copyingSession.flipped, copyingSession.reverse, copyingSession.parallel};
+        Portal[] moved = new Portal[4];
+        moved[0] = portal;
+        if (copyingSession.isCut) {
+            if (old[1] != null) moved[1] = PortalManipulation.createFlippedPortal(portal, Portal.ENTITY_TYPE);
+            if (old[2] != null || old[3] != null) {
+                Portal reverse = PortalManipulation.createReversePortal(portal, Portal.ENTITY_TYPE);
+                if (old[2] != null) moved[2] = reverse;
+                if (old[3] != null) moved[3] = PortalManipulation.createFlippedPortal(reverse, Portal.ENTITY_TYPE);
             }
-            
-            if (copyingSession.hasReverse) {
-                Portal reversePortal = PortalManipulation.createReversePortal(portal, Portal.ENTITY_TYPE);
-                reversePortal.resetAnimationReferenceState(false, true);
-                McHelper.spawnServerEntity(reversePortal);
-                
-                if (copyingSession.hasParallel) {
-                    Portal parallelPortal = PortalManipulation.createFlippedPortal(reversePortal, Portal.ENTITY_TYPE);
-                    parallelPortal.resetAnimationReferenceState(false, true);
-                    McHelper.spawnServerEntity(parallelPortal);
+        }
+        for (int i = 0; i < moved.length; i++) {
+            Portal face = moved[i];
+            if (face == null) continue;
+            if (i != 0) {
+                PortalState geometry = face.getPortalState();
+                face.readPortalDataFromNbt(old[i].writePortalDataToNbt());
+                face.setDestDim(geometry.toWorld);
+                face.setPortalState(geometry);
+                face.resetAnimationReferenceState(i == 1, i != 1);
+            }
+            PortalExtension ext = PortalExtension.get(face);
+            if (!copyingSession.isCut) ext.bindCluster = false;
+            ext.flippedPortalId = id(moved[i ^ 1]);
+            ext.reversePortalId = id(moved[i ^ 2]);
+            ext.parallelPortalId = id(moved[i ^ 3]);
+            if (!face.isPortalValid() || !face.level().getWorldBorder().isWithinBounds(face.blockPosition())) {
+                player.sendSystemMessage(Component.literal("Invalid placement"));
+                return;
+            }
+        }
+        boolean committed = false;
+        try {
+            for (Portal face : moved) {
+                if (face != null && !((ServerLevel) face.level()).addFreshEntity(face)) {
+                    player.sendSystemMessage(Component.literal("Placement failed. Try again."));
+                    return;
                 }
             }
+            committed = true;
         }
-        else {
-            PortalExtension.get(portal).bindCluster = false;
-            McHelper.spawnServerEntity(portal);
-            
-            if (copyingSession.hasFlipped || copyingSession.hasReverse || copyingSession.hasParallel) {
-                player.sendSystemMessage(Component.translatable("imm_ptl.wand.copy.not_copying_cluster"));
-                giveCommandStick(player, "/portal complete_bi_way_bi_faced_portal");
+        finally {
+            if (!committed) {
+                for (Portal face : moved) if (face != null) face.discard();
             }
         }
+        copyingSessionMap.remove(player);
+        if (copyingSession.isCut) {
+            for (Portal face : old) if (face != null) face.remove(Entity.RemovalReason.KILLED);
+        }
+        else if (old[1] != null || old[2] != null || old[3] != null) {
+            player.sendSystemMessage(Component.translatable("imm_ptl.wand.copy.not_copying_cluster"));
+            giveCommandStick(player, "/portal complete_bi_way_bi_faced_portal");
+        }
+        qouteall.q_misc_util.api.McRemoteProcedureCall.tellClientToInvoke(player,
+            "qouteall.imm_ptl.peripheral.wand.ClientPortalWandPortalCopy.RemoteCallables.placed");
     }
-    
+
+    private static UUID id(Portal portal) {
+        return portal == null ? null : portal.getUUID();
+    }
+
     private static void handleClearPortalClipboard(ServerPlayer player) {
         copyingSessionMap.remove(player);
     }

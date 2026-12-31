@@ -16,7 +16,6 @@ import org.jetbrains.annotations.Nullable;
 import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.core.portal.PortalExtension;
 import qouteall.imm_ptl.core.portal.PortalManipulation;
-import qouteall.imm_ptl.core.portal.PortalPlaceholderBlock;
 import qouteall.imm_ptl.core.portal.custom_portal_gen.CustomPortalGeneration;
 import qouteall.imm_ptl.core.portal.custom_portal_gen.SimpleBlockPredicate;
 import qouteall.imm_ptl.core.portal.nether_portal.BlockPortalShape;
@@ -27,7 +26,6 @@ import qouteall.q_misc_util.my_util.IntBox;
 
 import java.util.List;
 import java.util.function.Predicate;
-import java.util.stream.IntStream;
 
 public class FlippingFloorSquareForm extends PortalGenForm {
     
@@ -106,17 +104,19 @@ public class FlippingFloorSquareForm extends PortalGenForm {
             return false;
         }
         
-        if (!checkFromShape(fromWorld, fromShape)) {
+        if (!checkFromShape(fromWorld, fromShape) || !safeOpening(fromWorld, fromShape)) {
             return false;
         }
         
-        BlockPos areaSize = fromShape.innerAreaBox.getSize();
+        BlockPos areaSize = fromShape.totalAreaBox.getSize();
         
         BlockPos toPos = cpg.mapPosition(fromShape.innerAreaBox.l, fromWorld, toWorld);
         
+        if (toPos == null) return false;
         IntBox placingBox = findPortalPlacement(toWorld, areaSize, toPos);
         
-        BlockPos offset = placingBox.l.subtract(fromShape.innerAreaBox.l);
+        if (placingBox == null) return false;
+        BlockPos offset = placingBox.l.subtract(fromShape.totalAreaBox.l);
         BlockPortalShape toShape = fromShape.getShapeWithMovedAnchor(
             fromShape.anchor.offset(offset)
         );
@@ -150,39 +150,38 @@ public class FlippingFloorSquareForm extends PortalGenForm {
         );
     }
     
-    public static IntBox findPortalPlacement(ServerLevel toWorld, BlockPos areaSize, BlockPos toPos) {
-        return IntStream.range(toPos.getX() - 8, toPos.getX() + 8).boxed()
-            .flatMap(x -> IntStream.range(toPos.getZ() - 8, toPos.getZ() + 8).boxed()
-                .flatMap(z -> IntStream.range(
-                    McHelper.getMinY(toWorld) + 5,
-                    McHelper.getMaxContentYExclusive(toWorld) - 5
-                ).map(
-                    y -> McHelper.getMaxContentYExclusive(toWorld) - y
-                ).mapToObj(y -> new BlockPos(x, y, z)))
-            )
-            .map(blockPos -> IntBox.fromBasePointAndSize(blockPos, areaSize))
-            .filter(intBox -> intBox.stream().allMatch(
-                pos -> {
-                    BlockState blockState = toWorld.getBlockState(pos);
-                    return !blockState.isSolid() &&
-                        blockState.getBlock() != PortalPlaceholderBlock.instance &&
-                        blockState.getFluidState().isEmpty();
-                }
-            ))
-            .filter(intBox -> intBox.getSurfaceLayer(Direction.DOWN)
-                .getMoved(Direction.DOWN.getUnitVec3i())
-                .stream().allMatch(
-                    blockPos -> {
-                        BlockState blockState = toWorld.getBlockState(blockPos);
-                        return !blockState.isAir() &&
-                            blockState.getBlock() != PortalPlaceholderBlock.instance;
-                    }
-                )
-            )
-            .findFirst().orElseGet(() -> IntBox.fromBasePointAndSize(toPos, areaSize))
-            .getMoved(Direction.DOWN.getUnitVec3i());
+    static boolean safeOpening(ServerLevel world, BlockPortalShape shape) {
+        return world.getWorldBorder().isWithinBounds(shape.totalAreaBox.l) &&
+            world.getWorldBorder().isWithinBounds(shape.totalAreaBox.h) &&
+            shape.area.stream().noneMatch(pos -> world.getBlockEntity(pos) != null);
     }
-    
+
+    @Nullable
+    public static IntBox findPortalPlacement(ServerLevel toWorld, BlockPos areaSize, BlockPos toPos) {
+        int bottom = McHelper.getMinY(toWorld) + 5;
+        int top = McHelper.getMaxContentYExclusive(toWorld) - 5 - areaSize.getY();
+        for (int x = toPos.getX() - 8; x < toPos.getX() + 8; x++) {
+            for (int z = toPos.getZ() - 8; z < toPos.getZ() + 8; z++) {
+                for (int y = top; y >= bottom; y--) {
+                    BlockPos base = new BlockPos(x, y, z);
+                    if (!toWorld.getBlockState(base.below()).isSolid()) continue;
+                    IntBox box = IntBox.fromBasePointAndSize(base, areaSize);
+                    if (!toWorld.getWorldBorder().isWithinBounds(base) ||
+                        !toWorld.getWorldBorder().isWithinBounds(box.h)) continue;
+                    // Keep the supporting floor intact. Both the ring and its upper layer are written.
+                    if (box.stream().allMatch(pos ->
+                        toWorld.getBlockState(pos.below()).isSolid() &&
+                        clear(toWorld, pos) && clear(toWorld, pos.above()))) return box;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean clear(ServerLevel world, BlockPos pos) {
+        return world.isEmptyBlock(pos) && world.getBlockEntity(pos) == null;
+    }
+
     public static GeneralBreakablePortal[] createPortals(
         ServerLevel fromWorld, ServerLevel toWorld,
         BlockPortalShape fromShape, BlockPortalShape toShape
@@ -208,10 +207,9 @@ public class FlippingFloorSquareForm extends PortalGenForm {
         PortalExtension.get(pa).motionAffinity = 0.1;
         PortalExtension.get(pb).motionAffinity = 0.1;
         
-        McHelper.spawnServerEntity(pa);
-        McHelper.spawnServerEntity(pb);
-        
-        return new GeneralBreakablePortal[]{pa, pb};
+        return qouteall.imm_ptl.core.portal.custom_portal_gen.PortalGenInfo.spawnCluster(
+            new GeneralBreakablePortal[]{pa, pb}
+        );
     }
     
 }

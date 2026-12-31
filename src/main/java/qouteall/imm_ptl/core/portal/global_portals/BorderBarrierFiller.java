@@ -1,28 +1,47 @@
 package qouteall.imm_ptl.core.portal.global_portals;
 
-import com.google.common.base.Supplier;
 import com.google.common.collect.Streams;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.level.ThreadedLevelLightEngine;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.phys.Vec3;
 import qouteall.imm_ptl.core.McHelper;
+import qouteall.imm_ptl.core.mc_utils.ServerTaskList;
+import qouteall.q_misc_util.my_util.MyTaskList;
 import qouteall.q_misc_util.my_util.IntBox;
 
 import java.util.List;
 import java.util.WeakHashMap;
-import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 public class BorderBarrierFiller {
-    private static final WeakHashMap<ServerPlayer, Object> warnedPlayers
+    private record Scope(ServerLevel level, int id, boolean inward, BlockPos low, BlockPos high,
+                         List<WorldWrappingPortal> faces) {
+        static Scope of(WorldWrappingPortal.WrappingZone zone) {
+            IntBox box = zone.getBorderBox();
+            return new Scope(zone.world, zone.id, zone.isInwardZone, box.l, box.h, List.copyOf(zone.portals));
+        }
+
+        boolean stillValid() {
+            return WorldWrappingPortal.getWrappingZones(level).stream()
+                .anyMatch(z -> z.isValid() && equals(of(z)));
+        }
+    }
+
+    private record Warning(Scope scope, long expires) {}
+
+    private static final WeakHashMap<ServerPlayer, Warning> warnedPlayers
         = new WeakHashMap<>();
     
+    static {
+        qouteall.imm_ptl.core.IPGlobal.SERVER_CLEANUP_EVENT.register(server ->
+            warnedPlayers.values().removeIf(warning -> warning.scope.level.getServer() == server));
+    }
+
     public static void onCommandExecuted(
         ServerPlayer player
     ) {
@@ -37,6 +56,7 @@ public class BorderBarrierFiller {
         ).findFirst().orElse(null);
         
         if (zone == null) {
+            warnedPlayers.remove(player);
             player.sendSystemMessage(Component.translatable("imm_ptl.cannot_find_zone"));
             return;
         }
@@ -58,6 +78,7 @@ public class BorderBarrierFiller {
         ).findFirst().orElse(null);
         
         if (zone == null) {
+            warnedPlayers.remove(player);
             player.sendSystemMessage(Component.translatable("imm_ptl.cannot_find_zone"));
             return;
         }
@@ -72,9 +93,20 @@ public class BorderBarrierFiller {
     ) {
         IntBox borderBox = zone.getBorderBox();
         
-        boolean warned = warnedPlayers.containsKey(player);
-        if (!warned) {
-            warnedPlayers.put(player, null);
+        Warning previous = warnedPlayers.remove(player);
+        if (!zone.isValid()) {
+            warnedPlayers.remove(player);
+            player.sendSystemMessage(Component.translatable("imm_ptl.cannot_find_zone"));
+            return;
+        }
+        Scope scope = Scope.of(zone);
+        long now = world.getGameTime();
+        if (previous == null || !previous.scope.equals(scope) || now >= previous.expires) {
+            warnedPlayers.put(player, new Warning(scope, now + 600));
+            player.sendSystemMessage(Component.literal(
+                "Zone " + zone.id + " in " + world.dimension().identifier() + " " +
+                    borderBox.l + " to " + borderBox.h + " (repeat within 600 ticks)"
+            ));
             
             BlockPos size = borderBox.getSize();
             int totalColumns = size.getX() * 2 + size.getZ() * 2;
@@ -90,21 +122,20 @@ public class BorderBarrierFiller {
             );
         }
         else {
-            warnedPlayers.remove(player);
             
             player.sendSystemMessage(
                 Component.translatable("imm_ptl.start_clearing_border")
             );
             
             
-            startFillingBorder(world, borderBox, l -> player.sendSystemMessage(l));
+            startFillingBorder(world, borderBox, player, scope);
         }
     }
     
     private static void startFillingBorder(
         ServerLevel world,
         IntBox borderBox,
-        Consumer<Component> informer
+        ServerPlayer player, Scope scope
     ) {
         Supplier<IntStream> xStream = () -> IntStream.range(
             borderBox.l.getX(), borderBox.h.getX() + 1
@@ -127,38 +158,46 @@ public class BorderBarrierFiller {
         int minY = McHelper.getMinY(world);
         int maxYEx = McHelper.getMaxYExclusive(world);
         
-        ThreadedLevelLightEngine lightingProvider = world.getChunkSource().getLightEngine();
-        
-        McHelper.performMultiThreadedFindingTaskOnServer(
-            world.getServer(),
-            stream,
-            columnPos -> {
-                ChunkAccess chunk = world.getChunk(columnPos);
-                for (int y = minY; y < maxYEx; y++) {
-                    temp1.set(columnPos.getX(), y, columnPos.getZ());
-                    chunk.setBlockState(temp1, Blocks.AIR.defaultBlockState(), 0);
-                    lightingProvider.checkBlock(temp1);
+        var columns = stream.iterator();
+        var server = world.getServer();
+        ServerTaskList.of(server).addTask(new MyTaskList.MyTask() {
+            int done;
+
+            @Override
+            public boolean runAndGetIsFinished() {
+                try {
+                    if (!server.isRunning() || server.getLevel(world.dimension()) != world ||
+                        player.isRemoved() || !scope.stillValid()) {
+                        player.sendSystemMessage(Component.literal("Border clearing cancelled after " + done + " columns"));
+                        return true;
+                    }
+                    // A column is completed synchronously, with no chunk references across ticks.
+                    for (int i = 0; i < 4 && columns.hasNext(); i++) {
+                        BlockPos column = columns.next();
+                        world.getChunk(column);
+                        for (int y = minY; y < maxYEx; y++) {
+                            temp1.set(column.getX(), y, column.getZ());
+                            if (!world.isEmptyBlock(temp1) &&
+                                !world.setBlock(temp1, Blocks.AIR.defaultBlockState(), 2)) {
+                                throw new IllegalStateException("Cannot clear " + temp1);
+                            }
+                        }
+                        done++;
+                    }
+                    if (!columns.hasNext()) {
+                        player.sendSystemMessage(Component.translatable("imm_ptl.finished_clearing_border"));
+                        return true;
+                    }
+                    if (world.getGameTime() % 20 == 0) {
+                        player.sendSystemMessage(Component.literal("Progress: " + done + " / " + totalColumns));
+                    }
+                    return false;
                 }
-                
-                return false;
-            },
-            columns -> {
-                if (McHelper.getServerGameTime() % 20 == 0) {
-                    informer.accept(Component.literal(
-                        String.format("Progress: %d / %d", columns, totalColumns)
-                    ));
+                catch (RuntimeException failure) {
+                    player.sendSystemMessage(Component.literal("Border clearing failed after " + done + " columns"));
+                    throw failure;
                 }
-                return true;
-            },
-            e -> {
-                //nothing
-            },
-            () -> {
-                informer.accept(Component.translatable("imm_ptl.finished_clearing_border"));
-            },
-            () -> {
-            
             }
-        );
+        });
     }
 }

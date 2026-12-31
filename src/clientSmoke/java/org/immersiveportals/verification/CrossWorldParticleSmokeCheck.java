@@ -100,7 +100,22 @@ public final class CrossWorldParticleSmokeCheck {
                     home(client); accepting = false;
                 });
                 checkImages();
-                context.waitTicks(20); // HugeExplosionParticle's pinned lifetime is 6..9, with no child emitters.
+                // During cycle two take the only nearby opening out of range before expiry.
+                Portal opening = context.computeOnClient(client -> (Portal) java.util.stream.StreamSupport
+                    .stream(client.level.entitiesForRendering().spliterator(), false)
+                    .filter(entity -> entity.getUUID().equals(rootId)).findFirst().orElseThrow());
+                Vec3 original = context.computeOnClient(client -> opening.getOriginPos());
+                try {
+                    if (selected == 2) context.runOnClient(client -> {
+                        opening.setOriginPos(original.add(128, 0, 0));
+                        require(qouteall.imm_ptl.core.CHelper.getClientNearbyPortals(10)
+                            .noneMatch(p -> p.getDestDim() == Level.NETHER), "Nether opening still nearby");
+                    });
+                    context.waitTicks(20); // HugeExplosionParticle lives 6..9 ticks.
+                }
+                finally {
+                    if (selected == 2) context.runOnClient(client -> opening.setOriginPos(original));
+                }
                 context.runOnClient(client -> {
                     require(identities.keySet().stream().noneMatch(Particle::isAlive), "fixture particles failed natural cleanup");
                     var groups = (Map<?, ?>) PortalViewSmokeCheck.readField(client.particleEngine, "particles");

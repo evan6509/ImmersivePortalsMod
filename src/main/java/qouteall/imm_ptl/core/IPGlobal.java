@@ -97,11 +97,9 @@ public class IPGlobal {
     
     public static boolean enableServerCollision = true;
     
-    public static boolean enableSharedBlockMeshBuffers = true;
     
-    public static boolean saveMemoryInBufferPack = true;
     
-    public static boolean enableDatapackPortalGen = true;
+    public static volatile boolean enableDatapackPortalGen = true;
     
     public static boolean enableCrossPortalView = true;
     

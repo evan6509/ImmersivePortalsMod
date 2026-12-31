@@ -7,7 +7,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -20,6 +19,7 @@ import qouteall.imm_ptl.core.chunk_loading.ChunkLoader;
 import qouteall.imm_ptl.core.chunk_loading.DimensionalChunkPos;
 import qouteall.imm_ptl.core.chunk_loading.ImmPtlChunkTracking;
 import qouteall.imm_ptl.core.mc_utils.ServerTaskList;
+import qouteall.imm_ptl.core.platform_specific.IPConfig;
 import qouteall.imm_ptl.core.platform_specific.O_O;
 import qouteall.imm_ptl.core.portal.LoadingIndicatorEntity;
 import qouteall.imm_ptl.core.portal.PortalPlaceholderBlock;
@@ -119,10 +119,29 @@ public class NetherPortalGeneration {
         //return null for not generate new frame
         Supplier<PortalGenInfo> newFramePlacer,
         BooleanSupplier portalIntegrityChecker,
-        
+
         FrameSearching.FrameSearchingFunc<PortalGenInfo> matchShapeByFramePos
     ) {
-        ResourceKey<Level> fromDimension = fromWorld.dimension();
+        tryStartGeneratingPortal(fromWorld, toWorld, fromShape, toPos, existingFrameSearchingRadius,
+            otherSideFramePredicate, newFrameGenerateFunc, portalEntityGeneratingFunc, newFramePlacer,
+            portalIntegrityChecker, matchShapeByFramePos);
+    }
+
+    public static boolean tryStartGeneratingPortal(
+        ServerLevel fromWorld, ServerLevel toWorld,
+        BlockPortalShape fromShape,
+        BlockPos toPos,
+        int existingFrameSearchingRadius,
+        Predicate<BlockState> otherSideFramePredicate,
+        Consumer<BlockPortalShape> newFrameGenerateFunc,
+        Consumer<PortalGenInfo> portalEntityGeneratingFunc,
+        //return null for not generate new frame
+        Supplier<PortalGenInfo> newFramePlacer,
+        BooleanSupplier portalIntegrityChecker,
+
+        FrameSearching.FrameSearchingFunc<PortalGenInfo> matchShapeByFramePos
+    ) {
+        if (!IPConfig.getConfig().enableImmPtlChunkLoading) return false;
         ResourceKey<Level> toDimension = toWorld.dimension();
         
         MinecraftServer server = fromWorld.getServer();
@@ -136,7 +155,7 @@ public class NetherPortalGeneration {
             indicatorPos.x, indicatorPos.y, indicatorPos.z
         );
         indicatorEntity.setBox(fromShape.innerAreaBox);
-        fromWorld.addFreshEntity(indicatorEntity);
+
         
         Runnable onGenerateNewFrame = () -> {
             indicatorEntity.inform(Component.translatable(
@@ -145,16 +164,16 @@ public class NetherPortalGeneration {
             
             PortalGenInfo info = newFramePlacer.get();
             
-            if (info != null) {
+            if (info != null && insideBorder(toWorld, info.toShape) && portalIntegrityChecker.getAsBoolean()) {
                 newFrameGenerateFunc.accept(info.toShape);
                 
-                portalEntityGeneratingFunc.accept(info);
+                portalEntityGeneratingFunc.accept(info.bind(server));
                 
                 O_O.postPortalSpawnEventForge(info);
             }
         };
         
-        boolean otherSideChunkAlreadyGenerated = McHelper.getDoesRegionFileExist(toDimension, toPos);
+        boolean otherSideChunkAlreadyGenerated = McHelper.getDoesRegionFileExist(server, toDimension, toPos);
         
         int frameSearchingRadius = Math.floorDiv(existingFrameSearchingRadius, 16) + 1;
         
@@ -175,65 +194,87 @@ public class NetherPortalGeneration {
             new DimensionalChunkPos(toDimension, ChunkPos.containing(toPos)), loaderRadius
         );
         
-        ImmPtlChunkTracking.addGlobalAdditionalChunkLoader(server, chunkLoader);
-        
-        Runnable finalizer = () -> {
-            indicatorEntity.remove(Entity.RemovalReason.KILLED);
-            ImmPtlChunkTracking.removeGlobalAdditionalChunkLoader(server, chunkLoader);
-        };
-        
-        ServerTaskList.of(server).addTask(() -> {
-            
-            boolean isPortalIntact = portalIntegrityChecker.getAsBoolean();
-            
-            if (!isPortalIntact) {
-                finalizer.run();
-                return true;
+        if (!fromWorld.addFreshEntity(indicatorEntity)) return false;
+
+        class Generation implements qouteall.q_misc_util.my_util.MyTaskList.MyTask {
+            FrameSearching.Search<PortalGenInfo> search;
+            int ticks;
+            boolean closed;
+
+            @Override
+            public void onCancelled() {
+                if (closed) return;
+                closed = true;
+                try {
+                    indicatorEntity.discard();
+                }
+                finally {
+                    ImmPtlChunkTracking.removeGlobalAdditionalChunkLoader(server, chunkLoader);
+                }
             }
-            
-            int loadedChunks = chunkLoader.getLoadedChunkNum(server);
-            int allChunksNeedsLoading = chunkLoader.getChunkNum();
-            if (loadedChunks < allChunksNeedsLoading) {
-                indicatorEntity.inform(Component.translatable(
-                    "imm_ptl.loading_chunks", loadedChunks, allChunksNeedsLoading
-                ));
-                return false;
+
+            @Override
+            public boolean runAndGetIsFinished() {
+                boolean finished = true;
+                try {
+                    finished = advance();
+                    return finished;
+                }
+                finally {
+                    if (finished) onCancelled();
+                }
             }
-            
-            if (!otherSideChunkAlreadyGenerated) {
+
+            private boolean advance() {
+                if (++ticks > 1200 || !server.isRunning() || indicatorEntity.isRemoved() ||
+                    server.getLevel(fromWorld.dimension()) != fromWorld || server.getLevel(toDimension) != toWorld ||
+                    !IPConfig.getConfig().enableImmPtlChunkLoading ||
+                    !portalIntegrityChecker.getAsBoolean()) return true;
+
+                int loaded = chunkLoader.getLoadedChunkNum(server);
+                if (loaded < chunkLoader.getChunkNum()) {
+                    search = null;
+                    indicatorEntity.inform(Component.translatable(
+                        "imm_ptl.loading_chunks", loaded, chunkLoader.getChunkNum()
+                    ));
+                    return false;
+                }
+                if (otherSideChunkAlreadyGenerated) {
+                    if (search == null) {
+                        indicatorEntity.inform(Component.translatable("imm_ptl.searching_for_frame"));
+                        search = new FrameSearching.Search<>(chunkLoader.createFastBlockAccess(toWorld),
+                            toPos, frameSearchingRadius - 1);
+                    }
+                    PortalGenInfo info = search.step(otherSideFramePredicate, matchShapeByFramePos);
+                    if (info != null) {
+                        if (!insideBorder(toWorld, info.toShape)) return true;
+                        portalEntityGeneratingFunc.accept(info.bind(server));
+                        O_O.postPortalSpawnEventForge(info);
+                        return true;
+                    }
+                    if (!search.finished()) return false;
+                }
                 onGenerateNewFrame.run();
-                finalizer.run();
                 return true;
             }
-            
-            ChunkLoader chunkLoader1 = new ChunkLoader(
-                chunkLoader.getCenter(), frameSearchingRadius
-            );
-            ServerLevel world = McHelper.getServerWorld(server, chunkLoader1.dimension());
-            
-            FastBlockAccess chunkRegion = chunkLoader1.createFastBlockAccess(world);
-            
-            indicatorEntity.inform(Component.translatable("imm_ptl.searching_for_frame"));
-            
-            FrameSearching.startSearchingPortalFrameAsync(
-                chunkRegion,
-                frameSearchingRadius, toPos,
-                otherSideFramePredicate,
-                matchShapeByFramePos,
-                (info) -> {
-                    portalEntityGeneratingFunc.accept(info);
-                    finalizer.run();
-                    
-                    O_O.postPortalSpawnEventForge(info);
-                }, () -> {
-                    onGenerateNewFrame.run();
-                    finalizer.run();
-                });
-            
+        }
+        Generation job = new Generation();
+        try {
+            ImmPtlChunkTracking.addGlobalAdditionalChunkLoader(server, chunkLoader);
+            ServerTaskList.of(server).addTask(job);
             return true;
-        });
+        }
+        catch (Throwable failure) {
+            job.onCancelled();
+            throw failure;
+        }
     }
-    
+
+    private static boolean insideBorder(ServerLevel world, BlockPortalShape shape) {
+        return world.getWorldBorder().isWithinBounds(shape.totalAreaBox.l) &&
+            world.getWorldBorder().isWithinBounds(shape.totalAreaBox.h);
+    }
+
     public static boolean isOtherGenerationRunning(ServerLevel fromWorld, Vec3 indicatorPos) {
         
         boolean isOtherGenerationRunning = McHelper.getEntitiesNearby(

@@ -39,7 +39,7 @@ public class PortalCollisionHandler {
     
     public void update(Entity entity) {
         portalCollisions.removeIf(p -> {
-            if (p.portal.level() != entity.level()) {
+            if (p.portal.isRemoved() || p.portal.level() != entity.level()) {
                 return true;
             }
             
@@ -378,14 +378,13 @@ public class PortalCollisionHandler {
     }
     
     public void notifyCollidingWithPortal(Entity entity, Portal portal) {
-        if (portalCollisions.size() >= maxCollidingPortals) {
-            return;
-        }
+        if (portal.isRemoved()) return;
         
         long timing = getTiming(entity);
         
         int i = Helper.indexOf(portalCollisions, p -> p.portal == portal);
         if (i == -1) {
+            if (portalCollisions.size() >= maxCollidingPortals) return;
             portalCollisions.add(new PortalCollisionEntry(portal, timing));
         }
         else {

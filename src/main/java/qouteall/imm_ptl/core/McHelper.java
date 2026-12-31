@@ -433,9 +433,13 @@ public class McHelper {
      * Only check whether the region file exists now.
      */
     public static boolean getDoesRegionFileExist(ResourceKey<Level> toDimension, BlockPos toPos) {
+        return getDoesRegionFileExist(MiscHelper.getServer(), toDimension, toPos);
+    }
+
+    public static boolean getDoesRegionFileExist(MinecraftServer server, ResourceKey<Level> toDimension, BlockPos toPos) {
         ChunkPos chunkPos = ChunkPos.containing(toPos);
         
-        LevelStorageSource.LevelStorageAccess storageSource = MiscHelper.getServer().storageSource;
+        LevelStorageSource.LevelStorageAccess storageSource = server.storageSource;
         
         Path regionFilePath = storageSource.getDimensionPath(toDimension).resolve("region")
             .resolve("r." + chunkPos.getRegionX() + "." + chunkPos.getRegionZ() + ".mca");
@@ -512,7 +516,7 @@ public class McHelper {
     
     public static boolean isServerChunkFullyLoaded(ServerLevel world, ChunkPos chunkPos) {
         LevelChunk chunk = getServerChunkIfPresent(
-            world.dimension(), chunkPos.x(), chunkPos.z()
+            world, chunkPos.x(), chunkPos.z()
         );
         
         if (chunk == null) {

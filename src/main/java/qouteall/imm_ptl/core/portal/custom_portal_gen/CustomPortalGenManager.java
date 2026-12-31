@@ -54,10 +54,16 @@ public class CustomPortalGenManager {
             (server, resourceManager, success) -> onDataPackReloaded(server)
         );
         
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.START_SERVER_TICK.register(server -> {
+            if (IPGlobal.enableDatapackPortalGen != (IPPerServerInfo.of(server).customPortalGenManager != null)) {
+                onDataPackReloaded(server);
+            }
+        });
         ServerLifecycleEvents.SERVER_STARTED.register(CustomPortalGenManager::onDataPackReloaded);
     }
     
     private static void onDataPackReloaded(MinecraftServer server) {
+        IPPerServerInfo.of(server).customPortalGenManager = null;
         if (!IPGlobal.enableDatapackPortalGen) {
             return;
         }
@@ -158,6 +164,10 @@ public class CustomPortalGenManager {
         }
     }
     
+    public boolean active(MinecraftServer server) {
+        return IPGlobal.enableDatapackPortalGen && IPPerServerInfo.of(server).customPortalGenManager == this;
+    }
+
     public void onItemUse(UseOnContext context, InteractionResult actionResult) {
         if (context.getLevel().isClientSide()) {
             return;
@@ -170,17 +180,19 @@ public class CustomPortalGenManager {
             // perform it in the second tick
             ServerTaskList.of(server).addTask(() -> {
                 for (CustomPortalGeneration gen : useItemGen.get(item)) {
+                    var stack = context.getItemInHand();
+                    var player = context.getPlayer();
+                    boolean consume = gen.trigger instanceof PortalGenTrigger.UseItemTrigger trigger &&
+                        trigger.shouldConsume(context);
+                    // Optimistic reservation. A move, use or disconnect invalidates the pending payment.
                     boolean result = gen.perform(
-                        ((ServerLevel) context.getLevel()),
-                        context.getClickedPos().relative(context.getClickedFace()),
-                        context.getPlayer()
+                        (ServerLevel) context.getLevel(), context.getClickedPos().relative(context.getClickedFace()),
+                        player, () -> active(server) && (player == null || (!player.isRemoved() &&
+                            player.level() == context.getLevel() && player.getItemInHand(context.getHand()) == stack)) &&
+                            stack.is(item) && !stack.isEmpty(),
+                        () -> { if (consume) stack.shrink(1); }
                     );
                     if (result) {
-                        if (gen.trigger instanceof PortalGenTrigger.UseItemTrigger trigger) {
-                            if (trigger.shouldConsume(context)) {
-                                context.getItemInHand().shrink(1);
-                            }
-                        }
                         break;
                     }
                 }
@@ -205,15 +217,17 @@ public class CustomPortalGenManager {
             return;
         }
         
-        ServerTaskList.of(entity.level().getServer()).addTask(() -> {
+        var stack = entity.getItem();
+        var level = (ServerLevel) entity.level();
+        ServerTaskList.of(level.getServer()).addTask(() -> {
             for (CustomPortalGeneration gen : gens) {
                 boolean result = gen.perform(
-                    ((ServerLevel) entity.level()),
-                    entity.blockPosition(),
-                    entity
+                    level, entity.blockPosition(), entity,
+                    () -> active(level.getServer()) && !entity.isRemoved() && entity.level() == level &&
+                        entity.getItem() == stack && !stack.isEmpty() && stack.is(item),
+                    () -> stack.shrink(1)
                 );
                 if (result) {
-                    entity.getItem().shrink(1);
                     break;
                 }
             }
@@ -245,7 +259,8 @@ public class CustomPortalGenManager {
             BlockPos startPos = BlockPos.containing(startCoord.value());
             
             for (CustomPortalGeneration gen : convGen) {
-                boolean succeeded = gen.perform(startWorld, startPos, player);
+                boolean succeeded = gen.perform(startWorld, startPos, player,
+                    () -> active(startWorld.getServer()) && !player.isRemoved(), () -> {});
                 
                 if (succeeded) {
                     playerPosBeforeTravel.remove(uuid);

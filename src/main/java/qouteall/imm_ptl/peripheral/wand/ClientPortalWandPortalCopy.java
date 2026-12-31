@@ -93,6 +93,12 @@ public class ClientPortalWandPortalCopy {
         0.0
     );
     
+    public static class RemoteCallables {
+        public static void placed() {
+            reset();
+        }
+    }
+
     public static void reset() {
         status = new Status_SelectPortal();
         cursor.clearTarget();
@@ -120,7 +126,7 @@ public class ClientPortalWandPortalCopy {
                 eyePos,
                 eyePos.add(viewVec.scale(64)),
                 false,
-                p -> true,
+                p -> p.getType() == Portal.ENTITY_TYPE,
                 0
             ).orElse(null);
             
@@ -268,7 +274,6 @@ public class ClientPortalWandPortalCopy {
                     statusPlacingPortal.pendingPlacement.position(),
                     statusPlacingPortal.pendingPlacement.orientation()
                 );
-                status = new Status_SelectPortal();
             }
         }
     }
